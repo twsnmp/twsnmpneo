@@ -23,6 +23,7 @@
 ## Documentation
 
 * **[English Manual (GitHub Pages)](https://twsnmp.github.io/twsnmpneo/)**
+* **[High Availability (Active-Standby HA) Guide](https://twsnmp.github.io/twsnmpneo/ha.html)**
 * **[日本語マニュアル (GitHub Pages)](https://twsnmp.github.io/twsnmpneo/index_ja.html)**
 * **[MCP Server Specification & Guide](https://twsnmp.github.io/twsnmpneo/mcp.html)**
 * **[AI Prompts & Diagnostics](https://twsnmp.github.io/twsnmpneo/prompt.html)**

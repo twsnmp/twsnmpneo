@@ -3,7 +3,7 @@ title: Getting Started with TWSNMP NEO
 layout: default
 ---
 
-[日本語マニュアルはこちら (Japanese)](./index_ja.html)
+[日本語マニュアルはこちら (Japanese)](./index_ja.html) | [High Availability (HA)](./ha.html) | [MCP Server](./mcp.html) | [AI Prompts](./prompt.html)
 
 # Getting Started with TWSNMP NEO
 Next-Generation Container-Native & Web-Based Network Management System
