@@ -487,11 +487,32 @@ TWSNMP NEO のすべての画面・コンポーネント開発において、統
   - `?embed=true` クエリパラメータによるヘッダー縮小・余白最適化コンパクト表示モード。
   - システム設定画面での iframe 埋め込みタグワンクリックコピー機能。
 
+### 4.16 冗長化（Active-Standby HA）システム
+
+Windows・macOS・Linux・Docker・クラウド環境で OS を問わず動作し、外部ロードバランサ（LB）や Keepalived（VRRP）とも透過的に連携できる自律型 Active-Standby 冗長化機能（`backend/internal/ha`）：
+
+* **自律フェイルオーバー & 外部ヘルスチェック連携**:
+  - **OS 非依存のピア協調動作**: Active と Standby の `twsnmpneo` 同士が直接ハートビート監視とデータ Pull 同期を行い、Active ダウン時に Standby が自律的に Active へ昇格してポーリング監視・通知・ログ保存を引き継ぐ。
+  - **認証不要の LB / VIP 用ヘルスチェック (`GET /api/health?ha=active`)**: `active` 稼働時（および HA 無効 `standalone` 時）は `200 OK`、`standby` 待機時は `503 Service Unavailable` を返却（通常の `GET /api/health` は両系とも `200 OK` と `role` 情報を返却）。クラウド LB・HAProxy・Nginx・Keepalived は切替認証情報を持たず、このエンドポイントの `200`/`503` を参照するだけで通信先・VIP を自動切替できる。
+* **ローカル分離設定 & ピア間暗号認証**:
+  - **ノード固有設定の分離 (`<datadir>/ha.json`, 権限 `0600`)**: DB 同期で自身の対向 URL や優先度が上書きされないよう、HA 設定（有効化、ノードID、優先度 `primary`/`secondary`、対向 URL、共有鍵、Witness IP、周期設定、Parquet 同期有無、Standby レシーバ動作等）を DB 外に保持。
+  - **Web UI と CLI / 環境変数の両対応**: システム設定モーダル（`admin` 権限、256-bit 共有鍵のワンクリック生成・コピー対応）および CLI フラグ／環境変数（`-ha-enable` / `TWSNMP_HA_ENABLE` 等）の双方から設定可能。
+  - **リプレイ防止付き HMAC-SHA256 署名 & 対向 IP 制限**: ピア間 API（`/api/ha/peer/*`）は `X-HA-Timestamp`（±60秒検査）、`X-HA-Nonce`（リプレイ拒否キャッシュ）、`X-HA-Signature`（リクエスト＋ボディ SHA-256 の HMAC-SHA256 署名）と対向ホスト／IP 制限で保護し、共有鍵平文をネットワーク上に流さない。
+* **スプリットブレイン防止・非プリエンプト復帰・計画 Switchover**:
+  - **Witness（証人）疎通ガード**: ハートビート連続失敗検知時、設定された `witness_ips`（未指定時は登録済み監視対象ノードから最大3台）への Ping / TCP 疎通が1つ以上成功した場合のみ自動昇格し、Standby 自身のネットワーク孤立による二重 Active を防止。
+  - **二重 Active 検知時の自動降格**: ネットワーク分断復旧時などに両系 Active を検知した場合は、`epoch`（世代番号）＞ `priority`（`primary` > `secondary`）＞ `node_id` 辞書順の優先ルールにより敗者側が即座に Standby へ自動降格。
+  - **非プリエンプト復帰 (`nopreempt`) と手動 Switchover**: 障害復旧した旧 Active は対向が Active 稼働中であれば自動的に Standby として起動・同期してデータ巻き戻しを防ぎ、Web UI の「手動切替（Switchover）」実行時にバッファフラッシュ→最終差分同期→降格／昇格を無停止で遂行する。
+* **データ同期・二重通知抑止・Standby 制御・相互監視アラート**:
+  - **同期対象**: `twsnmpneo.db`（`tx.CopyFile` 安全スナップショット）、付帯アセット（`images/`, `extmibs/`, `geoip.mmdb`）、およびフラッシュ済み `logs/*.parquet` のファイル差分（狭帯域向けに Parquet 同期 ON/OFF 選択可、大容量ローカル LLM は対象外）。
+  - **二重通知抑止 (`lastNotifyTime`)**: 最終通知済みイベント時刻を `bbolt` に永続化し、再起動やフェイルオーバー昇格時に過去1時間分の通知が再送される問題を防止。
+  - **Standby 待機制御とレシーバモード**: Standby 中はポーリング・通知・トポロジー監視・AI 異常計算および変更系 API（`409 Conflict`）を停止。レシーバは DB/Parquet への保存を停止し、ソケット挙動として `silent_drop`（既定：Dual-Send 機器への ICMP Port Unreachable 抑止）と `close`（ポート閉鎖）を選択可能。
+  - **HA 相互死活監視と連携テンプレート**: 昇格・降格時だけでなく、Active が Standby の応答断・同期遅延（`warn`）および復旧（`repair`）を自動検知してイベントログ記録＆通知を実行。また `deploy/ha/` に Docker Compose + HAProxy、Nginx LB、Keepalived の実践設定例を同梱。
+
 ---
 
 ## 5. テスト & 品質保証方針
 
-* **テストカバレッジ**: Go バックエンドの全主要パッケージ（`polling`, `datastore`, `importer`, `receiver`, `api`, `report`, `pki`, `discover`, `topology`）において C1カバレッジ（分岐網羅）80%以上を維持する。
+* **テストカバレッジ**: Go バックエンドの全主要パッケージ（`polling`, `datastore`, `importer`, `receiver`, `api`, `report`, `pki`, `discover`, `topology`, `ha`）において C1カバレッジ（分岐網羅）80%以上を維持する。
 * **テストの独立性**: 外部ネットワーク通信、ハードウェア機器、LLM API等はすべてモック/フェイクサーバーに抽象化し、自律的にCI環境で実行可能とする。
 * **レースコンディション検証**: すべての自動テストは `go test -race ./...` をパスすること。
 * **フロントエンド品質**: TypeScript strict mode、Svelte a11y 警告ゼロ、本番ビルドの正常終了を保証する。

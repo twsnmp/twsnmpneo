@@ -2198,6 +2198,31 @@ func (s *Store) Close() error {
 	return s.Flush()
 }
 
+// Dir returns the root directory path of the Parquet log store.
+func (s *Store) Dir() string {
+	if s == nil {
+		return ""
+	}
+	return s.dir
+}
+
+// ReloadDiskCache invalidates in-memory row/count/polling caches after HA file synchronization
+// and triggers an asynchronous recount of disk Parquet files.
+func (s *Store) ReloadDiskCache() {
+	if s == nil {
+		return
+	}
+	s.cacheMu.Lock()
+	s.pollingLogCache = make(map[string]cachedPollingEntry)
+	s.diskCountCache = make(map[string]cachedDiskCountEntry)
+	s.fileRowsCache = make(map[string]int64)
+	s.totalCountCache = make(map[string]int64)
+	s.totalCountLoaded = false
+	s.cacheMu.Unlock()
+
+	go s.warmupTotalCounts()
+}
+
 // GetTotalSize returns the total size in bytes of all files stored in the parquet log directory.
 func (s *Store) GetTotalSize() int64 {
 	if s == nil || s.dir == "" {

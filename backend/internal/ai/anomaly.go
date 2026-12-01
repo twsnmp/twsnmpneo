@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	go_iforest "github.com/codegaudi/go-iforest"
@@ -818,6 +819,15 @@ type AnomalyService struct {
 	store    datastore.DataStore
 	logStore *parquet.Store
 	lastCalc sync.Map
+	paused   atomic.Bool
+}
+
+// SetPaused pauses or resumes periodic AI anomaly calculations (used in HA Standby mode).
+func (s *AnomalyService) SetPaused(paused bool) {
+	if s == nil {
+		return
+	}
+	s.paused.Store(paused)
 }
 
 // NewAnomalyService creates a new AnomalyService instance.
@@ -837,7 +847,9 @@ func (s *AnomalyService) Start(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			s.CheckAll(ctx)
+			if !s.paused.Load() {
+				s.CheckAll(ctx)
+			}
 		}
 	}
 }

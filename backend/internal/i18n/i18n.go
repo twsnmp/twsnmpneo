@@ -341,6 +341,42 @@ var transMap = map[string]map[string]string{
 	"invalid or expired token": {
 		"ja": "トークンが無効または期限切れです",
 	},
+	"HA initial election: promoted to ACTIVE": {
+		"ja": "HA 初期選出により ACTIVE に昇格しました",
+	},
+	"HA startup: Primary node started as ACTIVE": {
+		"ja": "HA 起動: プライマリノードとして ACTIVE 稼働を開始しました",
+	},
+	"HA split-brain resolved: demoted to STANDBY": {
+		"ja": "HA スプリットブレイン解消: 優先度判定により STANDBY に降格しました",
+	},
+	"HA election: both nodes were STANDBY, promoted to ACTIVE": {
+		"ja": "HA 選出: 両系待状態を検知したため ACTIVE に昇格しました",
+	},
+	"HA automatic failover: promoted to ACTIVE (peer unreachable)": {
+		"ja": "HA 自動フェイルオーバー: 対向ノード応答断のため ACTIVE に昇格しました",
+	},
+	"HA Standby node is unreachable (redundancy degraded)": {
+		"ja": "HA 待機系 (Standby) ノードと通信できません（冗長性が低下しています）",
+	},
+	"HA Standby synchronization is delayed": {
+		"ja": "HA 待機系 (Standby) ノードのデータ同期が遅延しています",
+	},
+	"HA Standby node recovered and synchronized": {
+		"ja": "HA 待機系 (Standby) ノードとの通信・同期が復旧しました",
+	},
+	"HA planned switchover: promoted to ACTIVE": {
+		"ja": "HA 計画切替 (Switchover): ACTIVE に昇格しました",
+	},
+	"HA planned switchover: promoted to ACTIVE by administrator": {
+		"ja": "HA 計画切替 (Switchover): 管理者操作により ACTIVE に昇格しました",
+	},
+	"HA planned switchover: yielded ACTIVE role to peer": {
+		"ja": "HA 計画切替 (Switchover): 対向ノードへ ACTIVE を譲渡し STANDBY に移行しました",
+	},
+	"standby mode: write operations are disabled on the standby node": {
+		"ja": "待機系 (STANDBY) モードのため書き込み操作は無効です",
+	},
 }
 
 func init() {

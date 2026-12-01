@@ -428,11 +428,90 @@ func (s *Store) RestoreDB(backupFile string) error {
 	s.pendingEvents = nil
 	s.pendingEventsMu.Unlock()
 	s.eventLogCount.Store(0)
+	s.lastNotifyTime.Store(0)
 	if err := s.loadCache(); err != nil {
 		slog.Warn("Failed to reload cache after restore", "error", err)
 	}
 
 	slog.Info("Database restore completed successfully", "source", backupFile)
+	return nil
+}
+
+// SyncRestoreDB atomically replaces the database file from an HA peer snapshot
+// and reloads all in-memory caches without generating .pre_restore backup files.
+func (s *Store) SyncRestoreDB(snapshotFile string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if _, err := os.Stat(snapshotFile); err != nil {
+		return fmt.Errorf("snapshot file does not exist: %w", err)
+	}
+
+	if s.db != nil && !s.closed {
+		_ = s.db.Close()
+		s.closed = true
+	}
+
+	tmpDst := s.path + ".ha_sync.tmp"
+	_ = os.Remove(tmpDst)
+	if err := copyRawFile(snapshotFile, tmpDst); err != nil {
+		_ = os.Remove(tmpDst)
+		// Reopen existing database on copy failure
+		if db, rErr := bbolt.Open(s.path, 0600, &bbolt.Options{Timeout: 5 * time.Second}); rErr == nil {
+			s.db = db
+			s.closed = false
+		}
+		return fmt.Errorf("copy snapshot to temp path: %w", err)
+	}
+	if err := os.Rename(tmpDst, s.path); err != nil {
+		_ = os.Remove(tmpDst)
+		if db, rErr := bbolt.Open(s.path, 0600, &bbolt.Options{Timeout: 5 * time.Second}); rErr == nil {
+			s.db = db
+			s.closed = false
+		}
+		return fmt.Errorf("replace database with snapshot: %w", err)
+	}
+
+	db, err := bbolt.Open(s.path, 0600, &bbolt.Options{Timeout: 5 * time.Second})
+	if err != nil {
+		return fmt.Errorf("reopen synced database: %w", err)
+	}
+	s.db = db
+	s.closed = false
+
+	s.nodes = sync.Map{}
+	s.lines = sync.Map{}
+	s.networks = sync.Map{}
+	s.items = sync.Map{}
+	s.pollings = sync.Map{}
+	s.otelMetrics = sync.Map{}
+	s.mqttStats = sync.Map{}
+	s.sensors = sync.Map{}
+	s.users = sync.Map{}
+	s.aiResults = sync.Map{}
+	s.arpTable = sync.Map{}
+	s.certMonitors = sync.Map{}
+	s.pkiCerts = sync.Map{}
+	s.logReports = sync.Map{}
+	s.dirtyNodes = sync.Map{}
+	s.dirtyPollings = sync.Map{}
+	s.dirtyArp = sync.Map{}
+	s.dirtyLogReports = sync.Map{}
+	s.recentEventsMu.Lock()
+	s.recentEvents = nil
+	s.recentEventsMu.Unlock()
+	s.pendingEventsMu.Lock()
+	s.pendingEvents = nil
+	s.pendingEventsMu.Unlock()
+	s.eventLogCount.Store(0)
+	s.lastNotifyTime.Store(0)
+	s.tokenMu.Lock()
+	s.notifyOAuth2Token = nil
+	s.tokenMu.Unlock()
+
+	if err := s.loadCache(); err != nil {
+		slog.Warn("Failed to reload cache after HA sync", "error", err)
+	}
 	return nil
 }
 

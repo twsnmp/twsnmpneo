@@ -109,6 +109,7 @@ twsnmpneo/
 │   │   │   ├── bbolt/            # Document database (Nodes, Lines, Networks, DrawItems, Polling, etc.)
 │   │   │   └── parquet/          # Columnar log store (Syslog, Trap, NetFlow, sFlow, Metrics)
 │   │   ├── discover/             # Network discovery engine (Ping/SNMP/ARP sweep)
+│   │   ├── ha/                   # Active-Standby High Availability (Heartbeat, Sync, Witness, HMAC Auth)
 │   │   ├── importer/             # Legacy TWSNMP FC / FK database migration
 │   │   ├── mib/                  # MIB module parser, OID tree resolver, SNMP Walk engine
 │   │   ├── notify/               # Notification dispatchers (SMTP, Slack, Teams, LINE, Webhook)
@@ -849,12 +850,39 @@ Consolidating and extending the public dashboard capabilities ported from **TWSN
   - Compact mode via `?embed=true` query parameter for seamless embedding without redundant headers.
   - One-click copy for iframe HTML tags in System Configuration.
 
+---
+
+### 4.16 High Availability (Active-Standby Redundancy)
+
+Cross-platform, autonomous Active-Standby High Availability (`backend/internal/ha`) supporting Windows, macOS, Linux, Docker, and cloud deployments, with seamless external Load Balancer and Keepalived (VRRP) integration:
+
+* **Autonomous Failover & External Health-Check Integration**:
+  - **OS-Independent Peer Coordination**: Active and Standby `twsnmpneo` instances directly exchange signed heartbeats and replicate state without requiring OS-specific cluster managers.
+  - **Zero-Auth LB / VIP Health Check (`GET /api/health?ha=active`)**: Returns `200 OK` when operating as `active` (or when HA is disabled in `standalone` mode) and `503 Service Unavailable` when operating as `standby` (`GET /api/health` without `ha=active` continues to return `200 OK` with `"role"` metadata for liveness monitoring). Cloud Load Balancers (ALB/NLB), HAProxy, Nginx, and Keepalived switch traffic or Virtual IPs automatically by polling this read-only endpoint without storing or transmitting promotion credentials.
+* **Local Node Configuration & Cryptographic Peer Security**:
+  - **Isolated Local Config (`<datadir>/ha.json`, `0600`)**: Node-specific HA settings (`enable`, `node_id`, `priority` [`primary` / `secondary`], `peer_url`, `secret`, `witness_ips`, `heartbeat_sec`, `fail_threshold`, `sync_interval_sec`, `sync_parquet`, `standby_receiver`, `insecure_skip_verify`) are stored outside `twsnmpneo.db` so database replication never overwrites local node identity or peer URLs.
+  - **Dual Configuration Pathways**: Configurable via Web UI (`ConfigModal.svelte`, `admin` role, including one-click 256-bit secret generation and clipboard copy) and CLI flags / environment variables (`-ha-enable` / `TWSNMP_HA_ENABLE`, `-ha-priority`, `-ha-peer`, `-ha-secret`, `-ha-witness`, `-ha-sync-interval`, `-ha-sync-parquet`, `-ha-standby-receiver`).
+  - **Replay-Resistant HMAC-SHA256 Peer Authentication & IP Restriction**: All peer endpoints (`/api/ha/peer/*`) authenticate requests using `X-HA-Timestamp` (±60s clock-skew check), `X-HA-Nonce` (replay cache rejection), and `X-HA-Signature` (`HMAC-SHA256(secret, method + path + timestamp + nonce + bodySHA256)`), combined with peer IP/host source verification. Raw shared secrets are never transmitted over the wire.
+* **Split-Brain Prevention, Non-Preemptive Recovery & Planned Switchover**:
+  - **Witness Reachability Guard**: Upon consecutive peer heartbeat failures (`fail_threshold`, default: 3 × 5s = 15s), Standby verifies reachability (ICMP/TCP) to at least one configured `witness_ips` target (or up to 3 registered monitored nodes if `witness_ips` is empty) before promoting to `active`, preventing self-promotion when the Standby host itself is network-isolated.
+  - **Deterministic Dual-Active Resolution**: If both nodes ever report `active` after a network partition heals, the loser automatically demotes to `standby` using monotonic `epoch` comparison (`higher epoch` > `priority: primary > secondary` > `lexicographical node_id`).
+  - **Non-Preemptive Failback (`nopreempt`)**: A recovering former Active node detects an already-running Active peer at startup and joins automatically as `standby`, syncing the latest data before resuming standby duty.
+  - **Planned Switchover (`POST /api/ha/switchover`)**: Admin-triggered zero-data-loss role swap that flushes Active's `bbolt` and Parquet buffers, triggers a final Standby pull sync, demotes the current Active, and promotes Standby with an incremented `epoch`.
+* **Data Synchronization, Duplicate-Alert Prevention & Standby Subsystem Control**:
+  - **Replication Scope**: Standby periodically pulls transaction-safe `twsnmpneo.db` snapshots (`tx.CopyFile`), auxiliary assets (`images/`, `extmibs/`, `geoip.mmdb`), and incremental flushed `logs/*.parquet` chunks (`sync_parquet: true` by default; toggleable for low-bandwidth WAN links). Multi-GB/OS-specific local LLM files (`models/`, `lib/`) are excluded.
+  - **Notification Deduplication (`lastNotifyTime`)**: Persists the last notified event-log timestamp in `bbolt` (`config` bucket) so restarts and Standby-to-Active failovers never re-dispatch historical alerts from the preceding hour.
+  - **Standby Subsystem & Receiver Gating**: While in `standby`, active polling (`polling.Manager`), alert/report dispatch (`notify`), background network port polling (`topology`), AI anomaly jobs, and mutating Web/REST API requests (`409 Conflict`, except admin HA config/switchover and auth endpoints) are paused. Protocol receivers pause persistence to prevent duplicate logs in Dual-Send topologies, supporting either `silent_drop` (default: sockets remain open and drop packets silently to avoid ICMP Port Unreachable) or `close` (listeners stopped for TCP-port-probing load balancers).
+  - **Mutual HA Health Monitoring & Alerts**: Active continuously monitors Standby heartbeat and sync freshness, recording `EventLog` (`Type: "ha"`, `Level: "warn"` on Standby timeout/lag and `Level: "repair"` on recovery) as well as failover/switchover events so existing notification channels immediately alert operators of redundancy degradation.
+* **UI Indicators & Deployment Templates**:
+  - Top header displays a prominent `STANDBY (Read-Only)` status badge with sync age when viewing a Standby node, and `SystemView.svelte` renders an HA status & switchover card when HA is enabled.
+  - Reference deployment templates under `deploy/ha/` provide turnkey Docker Compose + HAProxy failover, Nginx LB, and Linux Keepalived (VRRP) configurations.
+
 
 ---
 
 ## 5. Testing & Quality Policy
 
-* **Coverage Requirement**: Maintain at least 80% statement and branch coverage across all Go backend packages (`internal/polling`, `internal/datastore`, `internal/importer`, `internal/receiver`, `internal/api`, `internal/report`, `internal/pki`, `internal/discover`).
+* **Coverage Requirement**: Maintain at least 80% statement and branch coverage across all Go backend packages (`internal/polling`, `internal/datastore`, `internal/importer`, `internal/receiver`, `internal/api`, `internal/report`, `internal/pki`, `internal/discover`, `internal/ha`).
 * **Test Isolation**: Abstract network protocols, external agents, and LLM APIs behind mockable interfaces.
 * **Race Detection**: All automated tests must pass cleanly with `go test -race ./...`.
 * **Frontend Verification**: TypeScript strict mode, lint checks, and successful production asset bundle compilation.

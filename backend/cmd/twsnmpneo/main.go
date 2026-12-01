@@ -21,6 +21,7 @@ import (
 	"github.com/twsnmp/twsnmpneo/backend/internal/datastore"
 	"github.com/twsnmp/twsnmpneo/backend/internal/datastore/bbolt"
 	"github.com/twsnmp/twsnmpneo/backend/internal/datastore/parquet"
+	"github.com/twsnmp/twsnmpneo/backend/internal/ha"
 	"github.com/twsnmp/twsnmpneo/backend/internal/i18n"
 	"github.com/twsnmp/twsnmpneo/backend/internal/importer"
 	"github.com/twsnmp/twsnmpneo/backend/internal/mib"
@@ -100,6 +101,7 @@ type serverConfig struct {
 	ipAddr          string
 	mcpFrom         string
 	mcpMode         string
+	haOverrides     ha.CLIOverrides
 	explicitFlags   map[string]bool
 }
 
@@ -439,6 +441,21 @@ func main() {
 		// MCP server flags
 		mcpFrom = fs.String("mcpFrom", "", "Allowed client IPs or CIDRs for MCP server (comma-separated)")
 		mcpMode = fs.String("mcpMode", "", "MCP server authentication mode (auth or noauth)")
+
+		// High Availability (Active-Standby) flags
+		haEnable          = fs.Bool("ha-enable", false, "Enable Active-Standby High Availability mode")
+		haNodeID          = fs.String("ha-node-id", "", "Unique HA node identifier")
+		haPriority        = fs.String("ha-priority", "", "HA node priority (primary or secondary)")
+		haPeer            = fs.String("ha-peer", "", "Peer TWSNMP NEO base URL (e.g. https://192.168.1.102:8080)")
+		haSecret          = fs.String("ha-secret", "", "256-bit shared secret for HA peer HMAC authentication")
+		haAllowedIPs      = fs.String("ha-allowed-ips", "", "Optional comma-separated allowed peer IPs/CIDRs")
+		haWitness         = fs.String("ha-witness", "", "Comma-separated Witness IPs or host:port targets for split-brain protection")
+		haHeartbeat       = fs.Int("ha-heartbeat", 0, "HA peer heartbeat interval in seconds (default 5)")
+		haFailThreshold   = fs.Int("ha-fail-threshold", 0, "Consecutive heartbeat failures before Witness failover (default 3)")
+		haSyncInterval    = fs.Int("ha-sync-interval", 0, "Standby replication pull interval in seconds (default 60)")
+		haSyncParquet     = fs.Bool("ha-sync-parquet", true, "Replicate Parquet raw/metric log files to Standby")
+		haStandbyReceiver = fs.String("ha-standby-receiver", "", "Standby receiver socket mode (silent_drop or close)")
+		haInsecureTLS     = fs.Bool("ha-insecure-tls", false, "Skip TLS certificate verification for HA peer URL")
 	)
 
 	// Environment variable overrides (TWSNMP_<NAME> and legacy TWSNMPFC_<NAME>)
@@ -479,6 +496,15 @@ func main() {
 	}
 	if os.Getenv("TWSNMP_MCPMODE") != "" {
 		explicitFlags["mcpMode"] = true
+	}
+	if os.Getenv("TWSNMP_HA_ENABLE") != "" {
+		explicitFlags["ha-enable"] = true
+	}
+	if os.Getenv("TWSNMP_HA_SYNC_PARQUET") != "" {
+		explicitFlags["ha-sync-parquet"] = true
+	}
+	if os.Getenv("TWSNMP_HA_INSECURE_TLS") != "" {
+		explicitFlags["ha-insecure-tls"] = true
 	}
 	normalizedMCPMode, err := normalizeMCPMode(*mcpMode)
 	if err != nil {
@@ -683,7 +709,25 @@ func main() {
 		ipAddr:          *ipAddr,
 		mcpFrom:         *mcpFrom,
 		mcpMode:         *mcpMode,
-		explicitFlags:   explicitFlags,
+		haOverrides: ha.CLIOverrides{
+			HasEnable:          explicitFlags["ha-enable"],
+			Enable:             *haEnable,
+			NodeID:             *haNodeID,
+			Priority:           *haPriority,
+			PeerURL:            *haPeer,
+			Secret:             *haSecret,
+			AllowedPeerIPs:     *haAllowedIPs,
+			WitnessIPs:         *haWitness,
+			HeartbeatSec:       *haHeartbeat,
+			FailThreshold:      *haFailThreshold,
+			SyncIntervalSec:    *haSyncInterval,
+			HasSyncParquet:     explicitFlags["ha-sync-parquet"],
+			SyncParquet:        *haSyncParquet,
+			StandbyReceiver:    *haStandbyReceiver,
+			HasInsecureSkipTLS: explicitFlags["ha-insecure-tls"],
+			InsecureSkipTLS:    *haInsecureTLS,
+		},
+		explicitFlags: explicitFlags,
 	}
 
 	// If running under Windows Service Control Manager, dispatch to service runner
@@ -938,8 +982,28 @@ func runServer(ctx context.Context, cfg serverConfig) error {
 	})
 	sysMon.Start(ctx)
 
-	// Start Notify Manager
-	notify.Start(ctx, store, sysMon, pqStore)
+	// Initialize Notify Manager (started after HA configures initial Active/Standby pause state)
+	notifyMgr := notify.New(store, sysMon, pqStore)
+
+	// Initialize High Availability (Active-Standby) Manager
+	haMgr, err := ha.NewManager(ha.Options{
+		DataDir:   cfg.dataDir,
+		Version:   version,
+		Store:     store,
+		LogStore:  pqStore,
+		Overrides: cfg.haOverrides,
+		SetSubsystemsStandby: func(standby bool, receiverMode string) {
+			pollMgr.SetPaused(standby)
+			notifyMgr.SetPaused(standby)
+			topology.SetPaused(standby)
+			anomalySvc.SetPaused(standby)
+			recvMgr.SetStandbyMode(standby, receiverMode)
+		},
+	})
+	if err != nil {
+		slog.Warn("Failed to initialize HA manager", "error", err)
+	}
+	notifyMgr.Start(ctx)
 
 	// Initialize MCP Server (configured via MapConf with optional CLI overrides)
 	mcpServer := ai.NewMCPServer(buildMCPConfig(cfg, store, pqStore, sysMon, pollMgr, recvMgr))
@@ -1010,6 +1074,7 @@ func runServer(ctx context.Context, cfg serverConfig) error {
 		PollingManager: pollMgr,
 		Receivers:      receiversInfo,
 		CertManager:    certMgr,
+		HAManager:      haMgr,
 		Updater:        upd,
 		HTTPPort:       cfg.httpPort,
 		UseTLS:         useTLS,
@@ -1027,6 +1092,11 @@ func runServer(ctx context.Context, cfg serverConfig) error {
 			serverErr <- err
 		}
 	}()
+
+	// Start HA heartbeat, Witness, and replication loops once HTTP server is launching
+	if haMgr != nil {
+		haMgr.Start(ctx)
+	}
 
 	// Trigger initial ACME request if needed once listeners are active
 	if useTLS {

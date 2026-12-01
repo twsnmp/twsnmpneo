@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/twsnmp/twsnmpneo/backend/internal/datastore"
@@ -25,6 +26,7 @@ type SyslogConfig struct {
 	Store    datastore.DataStore
 	LogStore *parquet.Store
 	Reporter logreport.Reporter
+	Drop     *atomic.Bool
 }
 
 // SyslogServer receives and parses Syslog messages over UDP and TCP using go-syslog.
@@ -34,6 +36,7 @@ type SyslogServer struct {
 	store    datastore.DataStore
 	logStore *parquet.Store
 	reporter logreport.Reporter
+	drop     *atomic.Bool
 	mu       sync.Mutex
 	running  bool
 }
@@ -56,6 +59,7 @@ func NewSyslogServer(cfg SyslogConfig) *SyslogServer {
 		store:    cfg.Store,
 		logStore: cfg.LogStore,
 		reporter: cfg.Reporter,
+		drop:     cfg.Drop,
 	}
 }
 
@@ -182,7 +186,7 @@ func (s *SyslogServer) Start(ctx context.Context) error {
 }
 
 func (s *SyslogServer) handleLogParts(sl format.LogParts) {
-	if sl == nil {
+	if sl == nil || (s.drop != nil && s.drop.Load()) {
 		return
 	}
 	host, _ := sl["hostname"].(string)

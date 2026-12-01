@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/gosnmp/gosnmp"
@@ -474,6 +475,13 @@ func CheckNetworkPortState(ctx context.Context, nw *datastore.NetworkEnt, timeou
 	return nil
 }
 
+var networkPaused atomic.Bool
+
+// SetPaused pauses or resumes background network port discovery/polling (used in HA Standby mode).
+func SetPaused(paused bool) {
+	networkPaused.Store(paused)
+}
+
 // StartNetworkBackend runs a background daemon checking for unpopulated networks and polling port states.
 func StartNetworkBackend(ctx context.Context, store datastore.DataStore) {
 	go func() {
@@ -485,6 +493,9 @@ func StartNetworkBackend(ctx context.Context, store datastore.DataStore) {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
+				if networkPaused.Load() {
+					continue
+				}
 				nets, err := store.ListNetworks(ctx)
 				if err != nil {
 					continue

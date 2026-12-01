@@ -9,6 +9,7 @@ import (
 	"net"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/tehmaze/netflow"
@@ -28,6 +29,7 @@ type NetFlowConfig struct {
 	Store    datastore.DataStore
 	LogStore *parquet.Store
 	Reporter logreport.Reporter
+	Drop     *atomic.Bool
 }
 
 // NetFlowServer ingests NetFlow v5, v9, and IPFIX (v10) packets over UDP.
@@ -36,6 +38,7 @@ type NetFlowServer struct {
 	store    datastore.DataStore
 	logStore *parquet.Store
 	reporter logreport.Reporter
+	drop     *atomic.Bool
 	mu       sync.Mutex
 	decoders map[string]*netflow.Decoder
 }
@@ -47,6 +50,7 @@ func NewNetFlowServer(cfg NetFlowConfig) *NetFlowServer {
 		store:    cfg.Store,
 		logStore: cfg.LogStore,
 		reporter: cfg.Reporter,
+		drop:     cfg.Drop,
 		decoders: make(map[string]*netflow.Decoder),
 	}
 }
@@ -118,7 +122,7 @@ func (s *NetFlowServer) getDecoder(remoteStr string) *netflow.Decoder {
 }
 
 func (s *NetFlowServer) handlePacket(data []byte, fromIP string, remoteStr string) {
-	if len(data) < 4 {
+	if len(data) < 4 || (s.drop != nil && s.drop.Load()) {
 		return
 	}
 

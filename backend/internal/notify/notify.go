@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/dustin/go-humanize"
@@ -24,22 +25,103 @@ var (
 
 // Manager holds the DataStore reference for all notify operations.
 type Manager struct {
-	store    datastore.DataStore
-	monitor  *monitor.Monitor
-	logStore *parquet.Store
+	store      datastore.DataStore
+	monitor    *monitor.Monitor
+	logStore   *parquet.Store
+	paused     atomic.Bool
+	reloadLast atomic.Bool
+	wakeCh     chan struct{}
 }
 
-var defaultManager *Manager
+var (
+	defaultManagerMu sync.RWMutex
+	defaultManager   *Manager
+)
 
-// Start initializes the notify background manager and starts the goroutine.
-func Start(ctx context.Context, store datastore.DataStore, mon *monitor.Monitor, logStore ...*parquet.Store) {
+// New constructs a notify Manager without starting its background goroutine yet,
+// allowing HA to configure initial Standby pause state before Start(ctx) is called.
+func New(store datastore.DataStore, mon *monitor.Monitor, logStore ...*parquet.Store) *Manager {
 	lastExecLevel = -1
 	var ls *parquet.Store
 	if len(logStore) > 0 {
 		ls = logStore[0]
 	}
-	defaultManager = &Manager{store: store, monitor: mon, logStore: ls}
-	go defaultManager.notifyBackend(ctx)
+	mgr := &Manager{
+		store:    store,
+		monitor:  mon,
+		logStore: ls,
+		wakeCh:   make(chan struct{}, 1),
+	}
+	defaultManagerMu.Lock()
+	defaultManager = mgr
+	defaultManagerMu.Unlock()
+	return mgr
+}
+
+// Start launches the notify background goroutine on this Manager.
+func (m *Manager) Start(ctx context.Context) {
+	if m == nil {
+		return
+	}
+	go m.notifyBackend(ctx)
+}
+
+// Start initializes the notify background manager and starts the goroutine.
+func Start(ctx context.Context, store datastore.DataStore, mon *monitor.Monitor, logStore ...*parquet.Store) *Manager {
+	mgr := New(store, mon, logStore...)
+	mgr.Start(ctx)
+	return mgr
+}
+
+// SetPaused pauses or resumes alert notifications and periodic reports (used in HA Standby mode).
+func SetPaused(paused bool) {
+	defaultManagerMu.RLock()
+	mgr := defaultManager
+	defaultManagerMu.RUnlock()
+	if mgr != nil {
+		mgr.SetPaused(paused)
+	}
+}
+
+// TriggerCheck wakes the notify loop to dispatch newly logged events (e.g. HA failover alerts).
+func TriggerCheck() {
+	defaultManagerMu.RLock()
+	mgr := defaultManager
+	defaultManagerMu.RUnlock()
+	if mgr != nil {
+		mgr.TriggerCheck()
+	}
+}
+
+// SetPaused pauses or resumes alert notifications on this Manager instance.
+func (m *Manager) SetPaused(paused bool) {
+	if m == nil {
+		return
+	}
+	wasPaused := m.paused.Swap(paused)
+	if wasPaused && !paused {
+		m.reloadLast.Store(true)
+		m.TriggerCheck()
+	}
+}
+
+// IsPaused reports whether the notify manager is paused.
+func (m *Manager) IsPaused() bool {
+	if m == nil {
+		return false
+	}
+	return m.paused.Load()
+}
+
+// TriggerCheck requests an immediate notification scan when active.
+func (m *Manager) TriggerCheck() {
+	if m == nil || m.paused.Load() {
+		return
+	}
+	select {
+	case m.wakeCh <- struct{}{}:
+	default:
+	}
 }
 
 // SetLogStore sets the Parquet log store for log size calculations.
@@ -47,12 +129,23 @@ func (m *Manager) SetLogStore(ls *parquet.Store) {
 	m.logStore = ls
 }
 
+func (m *Manager) resolveInitialLastLog() int64 {
+	if m.store != nil {
+		if saved := m.store.GetLastNotifyTime(); saved > 0 {
+			return saved
+		}
+	}
+	return time.Now().Add(-1 * time.Hour).UnixNano()
+}
+
 func (m *Manager) notifyBackend(ctx context.Context) {
 	slog.Info("start notify")
 	conf := m.getNotifyConf()
 	lastSendReport := time.Now().Add(time.Hour * time.Duration(-24))
-	lastLog := time.Now().Add(time.Hour * time.Duration(-1)).UnixNano()
-	lastLog = m.checkNotify(lastLog)
+	lastLog := m.resolveInitialLastLog()
+	if !m.paused.Load() {
+		lastLog = m.checkNotify(lastLog)
+	}
 	timer := time.NewTicker(time.Second * 60)
 	i := 0
 	for {
@@ -61,7 +154,26 @@ func (m *Manager) notifyBackend(ctx context.Context) {
 			slog.Info("stop notify")
 			timer.Stop()
 			return
+		case <-m.wakeCh:
+			if m.paused.Load() {
+				continue
+			}
+			if m.reloadLast.Swap(false) {
+				if saved := m.store.GetLastNotifyTime(); saved > lastLog {
+					lastLog = saved
+				}
+			}
+			lastLog = m.checkNotify(lastLog)
+			i = 0
 		case <-timer.C:
+			if m.paused.Load() {
+				continue
+			}
+			if m.reloadLast.Swap(false) {
+				if saved := m.store.GetLastNotifyTime(); saved > lastLog {
+					lastLog = saved
+				}
+			}
 			conf = m.getNotifyConf()
 			i++
 			if i >= conf.Interval {
@@ -131,10 +243,14 @@ func (m *Manager) checkNotify(last int64) int64 {
 		m.sendNotifyMail(list)
 		m.webhookNotify(list)
 	}
+	nextLast := time.Now().UnixNano()
 	if lastLogTime > 0 {
-		return lastLogTime
+		nextLast = lastLogTime
 	}
-	return time.Now().UnixNano()
+	if m.store != nil && nextLast > last {
+		_ = m.store.SaveLastNotifyTime(nextLast)
+	}
+	return nextLast
 }
 
 type notifyData struct {

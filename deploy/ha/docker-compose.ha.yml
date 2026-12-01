@@ -1,0 +1,62 @@
+# Docker Compose Active-Standby HA Verification & Deployment Stack
+# Usage:
+#   TWSNMP_HA_SHARED_SECRET=$(openssl rand -hex 32) docker compose -f deploy/ha/docker-compose.ha.yml up -d
+#   Open http://localhost:8080 (routed via HAProxy to whichever node is ACTIVE)
+
+services:
+  twsnmpneo-primary:
+    image: ghcr.io/twsnmp/twsnmpneo:latest
+    container_name: twsnmpneo-primary
+    restart: unless-stopped
+    volumes:
+      - ./data-primary:/data
+    environment:
+      - TZ=Asia/Tokyo
+      - TWSNMP_DATADIR=/data
+      - TWSNMP_HA_ENABLE=true
+      - TWSNMP_HA_NODE_ID=twsnmp-primary
+      - TWSNMP_HA_PRIORITY=primary
+      - TWSNMP_HA_PEER=http://twsnmpneo-secondary:8080
+      - TWSNMP_HA_SECRET=${TWSNMP_HA_SHARED_SECRET:-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}
+      - TWSNMP_HA_HEARTBEAT=5
+      - TWSNMP_HA_FAIL_THRESHOLD=3
+      - TWSNMP_HA_SYNC_INTERVAL=30
+      - TWSNMP_HA_SYNC_PARQUET=true
+      - TWSNMP_HA_STANDBY_RECEIVER=silent_drop
+    ports:
+      - "18081:8080" # Direct access to Primary Web UI for inspection
+
+  twsnmpneo-secondary:
+    image: ghcr.io/twsnmp/twsnmpneo:latest
+    container_name: twsnmpneo-secondary
+    restart: unless-stopped
+    volumes:
+      - ./data-secondary:/data
+    environment:
+      - TZ=Asia/Tokyo
+      - TWSNMP_DATADIR=/data
+      - TWSNMP_HA_ENABLE=true
+      - TWSNMP_HA_NODE_ID=twsnmp-secondary
+      - TWSNMP_HA_PRIORITY=secondary
+      - TWSNMP_HA_PEER=http://twsnmpneo-primary:8080
+      - TWSNMP_HA_SECRET=${TWSNMP_HA_SHARED_SECRET:-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}
+      - TWSNMP_HA_HEARTBEAT=5
+      - TWSNMP_HA_FAIL_THRESHOLD=3
+      - TWSNMP_HA_SYNC_INTERVAL=30
+      - TWSNMP_HA_SYNC_PARQUET=true
+      - TWSNMP_HA_STANDBY_RECEIVER=silent_drop
+    ports:
+      - "18082:8080" # Direct access to Secondary Web UI for inspection
+
+  haproxy:
+    image: haproxy:2.9-alpine
+    container_name: twsnmpneo-lb
+    restart: unless-stopped
+    depends_on:
+      - twsnmpneo-primary
+      - twsnmpneo-secondary
+    ports:
+      - "8080:8080" # Unified HA Web UI / REST API / MCP endpoint
+      - "4318:4318" # Unified OpenTelemetry OTLP HTTP endpoint
+    volumes:
+      - ./haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro

@@ -75,11 +75,13 @@ type DataStore interface {
 	GetDiscoverConf(ctx context.Context) (*DiscoverConfEnt, error)
 	SaveDiscoverConf(ctx context.Context, conf *DiscoverConfEnt) error
 
-	// Notify OAuth2 Token
+	// Notify OAuth2 Token & Deduplication State
 	GetNotifyOAuth2Token() *oauth2.Token
 	SaveNotifyOAuth2Token(token *oauth2.Token)
 	DeleteNotifyOAuth2Token()
 	HasValidNotifyOAuth2Token(n *NotifyConfEnt) bool
+	GetLastNotifyTime() int64
+	SaveLastNotifyTime(t int64) error
 
 	// Mail Templates
 	LoadMailTemplate(t string) string
@@ -199,7 +201,9 @@ type DataStore interface {
 	DeleteBackup(backupDir, name string) error
 	GetBackupFilePath(backupDir, name string) (string, error)
 	RestoreDB(backupFile string) error
+	SyncRestoreDB(snapshotFile string) error
 	CompactDB(dstFile string) error
+	FlushAll()
 }
 
 

@@ -8,6 +8,7 @@ import (
 	"net"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gosnmp/gosnmp"
@@ -24,6 +25,7 @@ type TrapConfig struct {
 	Store     datastore.DataStore
 	LogStore  *parquet.Store
 	Reporter  logreport.Reporter
+	Drop      *atomic.Bool
 }
 
 // TrapServer receives SNMP TRAP v1 and v2c/v3 packets.
@@ -33,6 +35,7 @@ type TrapServer struct {
 	store     datastore.DataStore
 	logStore  *parquet.Store
 	reporter  logreport.Reporter
+	drop      *atomic.Bool
 	listener  *gosnmp.TrapListener
 	mu        sync.Mutex
 }
@@ -55,6 +58,7 @@ func NewTrapServer(cfg TrapConfig) *TrapServer {
 		store:     cfg.Store,
 		logStore:  cfg.LogStore,
 		reporter:  cfg.Reporter,
+		drop:      cfg.Drop,
 	}
 }
 
@@ -142,7 +146,7 @@ func (s *TrapServer) Start(ctx context.Context) error {
 }
 
 func (s *TrapServer) handleTrap(packet *gosnmp.SnmpPacket, addr *net.UDPAddr) {
-	if packet == nil {
+	if packet == nil || (s.drop != nil && s.drop.Load()) {
 		return
 	}
 

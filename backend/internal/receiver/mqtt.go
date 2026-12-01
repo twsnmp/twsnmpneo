@@ -12,6 +12,7 @@ import (
 	"net"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/twsnmp/twsnmpneo/backend/internal/datastore"
@@ -27,6 +28,7 @@ type MQTTConfig struct {
 	Reporter     logreport.Reporter
 	ArpWatch     *ArpWatchServer
 	MqttToSyslog bool
+	Drop         *atomic.Bool
 }
 
 // MQTTServer is an embedded MQTT message broker for IoT sensor data.
@@ -37,6 +39,7 @@ type MQTTServer struct {
 	reporter     logreport.Reporter
 	arpWatch     *ArpWatchServer
 	mqttToSyslog bool
+	drop         *atomic.Bool
 	listener     net.Listener
 	mu           sync.Mutex
 	statMu       sync.RWMutex
@@ -52,6 +55,7 @@ func NewMQTTServer(cfg MQTTConfig) *MQTTServer {
 		reporter:     cfg.Reporter,
 		arpWatch:     cfg.ArpWatch,
 		mqttToSyslog: cfg.MqttToSyslog,
+		drop:         cfg.Drop,
 		stats:        make(map[string]*datastore.MqttStatEnt),
 	}
 }
@@ -197,6 +201,13 @@ func (s *MQTTServer) handleClient(ctx context.Context, conn net.Conn) {
 					}
 
 					msgContent := string(payload[offset:])
+					if s.drop != nil && s.drop.Load() {
+						if qos == 1 {
+							puback := []byte{0x40, 0x02, byte(packetID >> 8), byte(packetID & 0xFF)}
+							_, _ = conn.Write(puback)
+						}
+						continue
+					}
 
 					// Update MQTT statistics
 					s.updateStat(clientID, srcIP, topic, []byte(msgContent))

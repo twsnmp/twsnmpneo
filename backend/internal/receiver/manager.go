@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/twsnmp/twsnmpneo/backend/internal/datastore"
@@ -74,6 +75,10 @@ type Manager struct {
 	otelRunner    *receiverRunner
 	mqttRunner    *receiverRunner
 	arpRunner     *receiverRunner
+
+	standby     atomic.Bool
+	standbyDrop atomic.Bool
+	standbyMode string // "silent_drop" or "close"
 }
 
 // NewManager creates an instance of the receiver manager.
@@ -176,27 +181,7 @@ func (m *Manager) Start(ctx context.Context) error {
 		_ = m.reporter.Start(ctx)
 	}
 
-	if m.cfg.EnableSyslogd {
-		m.startSyslogLocked()
-	}
-	if m.cfg.EnableTrapd {
-		m.startTrapLocked()
-	}
-	if m.cfg.EnableNetflowd {
-		m.startNetFlowLocked()
-	}
-	if m.cfg.EnableSFlowd {
-		m.startSFlowLocked()
-	}
-	if m.cfg.EnableOTel {
-		m.startOTelLocked()
-	}
-	if m.cfg.EnableMqtt {
-		m.startMQTTLocked()
-	}
-	if m.cfg.EnableArpWatch {
-		m.startArpWatchLocked()
-	}
+	m.applyRunningStateLocked()
 	m.mu.Unlock()
 
 	// Periodic Parquet log rotation & datastore retention cleaner
@@ -251,90 +236,122 @@ func (m *Manager) UpdateConf(conf *datastore.MapConfEnt) {
 		return
 	}
 
-	// Syslog
-	if conf.EnableSyslogd {
+	if m.arpWatch != nil && m.arpRunner != nil && (m.arpWatch.cfg.Range != conf.ArpWatchRange || m.arpWatch.cfg.Timeout != conf.ArpTimeout) {
+		m.stopArpWatchLocked()
+	}
+	if m.mqtt != nil && m.mqttRunner != nil {
+		m.mqtt.SetMqttToSyslog(conf.MqttToSyslog)
+	}
+	m.applyRunningStateLocked()
+}
+
+// SetStandbyMode configures HA Standby receiver behavior ("silent_drop" or "close").
+// When standby is true, persistence and active ARP probing are paused; when mode is "close",
+// network listeners are also stopped until standby becomes false.
+func (m *Manager) SetStandbyMode(standby bool, mode string) {
+	if m == nil {
+		return
+	}
+	if mode != "close" {
+		mode = "silent_drop"
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	m.standby.Store(standby)
+	m.standbyDrop.Store(standby)
+	m.standbyMode = mode
+
+	if !standby && m.cfg.Store != nil && m.rootCtx != nil && m.rootCtx.Err() == nil {
+		if conf, err := m.cfg.Store.GetMapConf(m.rootCtx); err == nil && conf != nil {
+			m.cfg.EnableSyslogd = conf.EnableSyslogd
+			m.cfg.EnableTrapd = conf.EnableTrapd
+			m.cfg.EnableNetflowd = conf.EnableNetflowd
+			m.cfg.EnableSFlowd = conf.EnableSFlowd
+			m.cfg.EnableArpWatch = conf.EnableArpWatch
+			m.cfg.EnableOTel = conf.EnableOTel
+			m.cfg.EnableMqtt = conf.EnableMqtt
+			m.cfg.ArpWatchRange = conf.ArpWatchRange
+			m.cfg.ArpTimeout = conf.ArpTimeout
+			m.cfg.MqttToSyslog = conf.MqttToSyslog
+			if conf.OTelRetention > 0 {
+				m.cfg.OTelRetention = conf.OTelRetention
+			}
+			m.cfg.OTelFrom = conf.OTelFrom
+		}
+	}
+
+	if m.rootCtx != nil && m.rootCtx.Err() == nil {
+		m.applyRunningStateLocked()
+	}
+}
+
+func (m *Manager) applyRunningStateLocked() {
+	isStandby := m.standby.Load()
+	closePorts := isStandby && m.standbyMode == "close"
+
+	if m.cfg.EnableSyslogd && !closePorts {
 		if m.syslogRunner == nil {
 			m.startSyslogLocked()
 		}
-	} else {
-		if m.syslogRunner != nil {
-			m.stopSyslogLocked()
-		}
+	} else if m.syslogRunner != nil {
+		m.stopSyslogLocked()
 	}
 
-	// Trap
-	if conf.EnableTrapd {
+	if m.cfg.EnableTrapd && !closePorts {
 		if m.trapRunner == nil {
 			m.startTrapLocked()
 		}
-	} else {
-		if m.trapRunner != nil {
-			m.stopTrapLocked()
-		}
+	} else if m.trapRunner != nil {
+		m.stopTrapLocked()
 	}
 
-	// NetFlow
-	if conf.EnableNetflowd {
+	if m.cfg.EnableNetflowd && !closePorts {
 		if m.netflowRunner == nil {
 			m.startNetFlowLocked()
 		}
-	} else {
-		if m.netflowRunner != nil {
-			m.stopNetFlowLocked()
-		}
+	} else if m.netflowRunner != nil {
+		m.stopNetFlowLocked()
 	}
 
-	// sFlow
-	if conf.EnableSFlowd {
+	if m.cfg.EnableSFlowd && !closePorts {
 		if m.sflowRunner == nil {
 			m.startSFlowLocked()
 		}
-	} else {
-		if m.sflowRunner != nil {
-			m.stopSFlowLocked()
-		}
+	} else if m.sflowRunner != nil {
+		m.stopSFlowLocked()
 	}
 
-	// OTel
-	if conf.EnableOTel {
+	if m.cfg.EnableOTel && !closePorts {
 		if m.otelRunner == nil {
 			m.startOTelLocked()
 		}
-	} else {
-		if m.otelRunner != nil {
-			m.stopOTelLocked()
-		}
+	} else if m.otelRunner != nil {
+		m.stopOTelLocked()
 	}
 
-	// MQTT
-	if conf.EnableMqtt {
+	if m.cfg.EnableMqtt && !closePorts {
 		if m.mqttRunner == nil {
 			m.startMQTTLocked()
-		} else if m.mqtt != nil {
-			m.mqtt.SetMqttToSyslog(conf.MqttToSyslog)
 		}
-	} else {
-		if m.mqttRunner != nil {
-			m.stopMQTTLocked()
-		}
+	} else if m.mqttRunner != nil {
+		m.stopMQTTLocked()
 	}
 
-	// ARP Watch
-	if conf.EnableArpWatch {
+	// ARP Watch performs active LAN probing and mutates DB; always stop in Standby.
+	if m.cfg.EnableArpWatch && !isStandby {
 		if m.arpRunner == nil {
 			m.startArpWatchLocked()
-		} else if m.arpWatch != nil && (m.arpWatch.cfg.Range != conf.ArpWatchRange || m.arpWatch.cfg.Timeout != conf.ArpTimeout) {
-			m.stopArpWatchLocked()
-			m.startArpWatchLocked()
 		}
-	} else {
-		if m.arpRunner != nil {
-			m.stopArpWatchLocked()
-		}
+	} else if m.arpRunner != nil {
+		m.stopArpWatchLocked()
 	}
 }
 
 func (m *Manager) logReceiverEvent(event string) {
+	if m.standby.Load() {
+		return
+	}
 	if m.cfg.Store != nil && m.rootCtx != nil && m.rootCtx.Err() == nil {
 		_ = m.cfg.Store.AddEventLog(m.rootCtx, &datastore.EventLogEnt{
 			Time:  time.Now().UnixNano(),
@@ -360,6 +377,7 @@ func (m *Manager) startSyslogLocked() {
 		Store:    m.cfg.Store,
 		LogStore: m.cfg.LogStore,
 		Reporter: m.reporter,
+		Drop:     &m.standbyDrop,
 	})
 	childCtx, cancel := context.WithCancel(m.rootCtx)
 	done := make(chan struct{})
@@ -399,6 +417,7 @@ func (m *Manager) startTrapLocked() {
 		Store:    m.cfg.Store,
 		LogStore: m.cfg.LogStore,
 		Reporter: m.reporter,
+		Drop:     &m.standbyDrop,
 	})
 	childCtx, cancel := context.WithCancel(m.rootCtx)
 	done := make(chan struct{})
@@ -438,6 +457,7 @@ func (m *Manager) startNetFlowLocked() {
 		Store:    m.cfg.Store,
 		LogStore: m.cfg.LogStore,
 		Reporter: m.reporter,
+		Drop:     &m.standbyDrop,
 	})
 	childCtx, cancel := context.WithCancel(m.rootCtx)
 	done := make(chan struct{})
@@ -477,6 +497,7 @@ func (m *Manager) startSFlowLocked() {
 		Store:    m.cfg.Store,
 		LogStore: m.cfg.LogStore,
 		Reporter: m.reporter,
+		Drop:     &m.standbyDrop,
 	})
 	childCtx, cancel := context.WithCancel(m.rootCtx)
 	done := make(chan struct{})
@@ -521,6 +542,7 @@ func (m *Manager) startOTelLocked() {
 		LogStore:  m.cfg.LogStore,
 		Retention: retention,
 		From:      m.cfg.OTelFrom,
+		Drop:      &m.standbyDrop,
 	})
 	childCtx, cancel := context.WithCancel(m.rootCtx)
 	done := make(chan struct{})
@@ -562,6 +584,7 @@ func (m *Manager) startMQTTLocked() {
 		Reporter:     m.reporter,
 		ArpWatch:     m.arpWatch,
 		MqttToSyslog: m.cfg.MqttToSyslog,
+		Drop:         &m.standbyDrop,
 	})
 	childCtx, cancel := context.WithCancel(m.rootCtx)
 	done := make(chan struct{})
@@ -634,7 +657,7 @@ func (m *Manager) startSensorEvaluator(ctx context.Context) {
 	ticker := time.NewTicker(1 * time.Minute)
 	defer ticker.Stop()
 
-	if m.cfg.Store != nil {
+	if m.cfg.Store != nil && !m.standby.Load() {
 		m.cfg.Store.EvaluateSensorStates(ctx)
 	}
 
@@ -643,7 +666,7 @@ func (m *Manager) startSensorEvaluator(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if m.cfg.Store != nil {
+			if m.cfg.Store != nil && !m.standby.Load() {
 				m.cfg.Store.EvaluateSensorStates(ctx)
 			}
 		}
@@ -654,14 +677,18 @@ func (m *Manager) startRetentionCleaner(ctx context.Context) {
 	ticker := time.NewTicker(10 * time.Minute)
 	defer ticker.Stop()
 
-	m.cleanOldData(ctx)
+	if !m.standby.Load() {
+		m.cleanOldData(ctx)
+	}
 
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			m.cleanOldData(ctx)
+			if !m.standby.Load() {
+				m.cleanOldData(ctx)
+			}
 		}
 	}
 }

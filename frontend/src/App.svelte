@@ -14,7 +14,7 @@
   import ConfigModal from "./lib/components/ConfigModal.svelte";
   import HelpDialog from "./lib/components/HelpDialog.svelte";
   import GlobalModalHost from "./lib/components/common/GlobalModalHost.svelte";
-  import { fetchMapConf, fetchCustomIcons, fetchMe, fetchUpdateCheck, login, logout, setStoredToken, type UserEnt } from "./lib/api";
+  import { fetchMapConf, fetchCustomIcons, fetchMe, fetchUpdateCheck, fetchHAStatus, login, logout, setStoredToken, type UserEnt, type HAStatus } from "./lib/api";
   import { setCustomIcons } from "./lib/common";
   import { _ } from "svelte-i18n";
   import { switchLocale, getSavedLocale, type SupportedLocale } from "./lib/i18n";
@@ -38,6 +38,7 @@
     UserCircle,
     Loader2,
     Sparkles,
+    ArrowLeftRight,
   } from "@lucide/svelte";
 
   type PageType = "map" | "location" | "list" | "logs" | "otel" | "mqtt" | "reports" | "system" | "pki";
@@ -50,8 +51,10 @@
       : true
   );
   let showConfig = $state(false);
+  let configInitialTab = $state<"map" | "ha">("map");
   let showHelp = $state(false);
   let mapName = $state("My Network");
+  let haStatus = $state<HAStatus | null>(null);
 
   let isPublicDashboard = $state(false);
   let publicDashboardKey = $state("");
@@ -83,6 +86,15 @@
     }
   };
 
+  const refreshHAStatus = async () => {
+    if (!isAuthenticated) return;
+    try {
+      haStatus = await fetchHAStatus();
+    } catch {
+      // ignore
+    }
+  };
+
   const refreshConf = async () => {
     try {
       const [conf, icons] = await Promise.all([
@@ -92,6 +104,7 @@
       if (conf?.MapName) mapName = conf.MapName;
       if (icons) setCustomIcons(icons);
       void checkForUpdates();
+      void refreshHAStatus();
     } catch {
       // default
     }
@@ -223,9 +236,29 @@
     };
     window.addEventListener("twsnmp:change-page", onPageChange);
 
+    const onOpenConfigTab = (e: Event) => {
+      const customEvent = e as CustomEvent<"map" | "ha">;
+      configInitialTab = customEvent.detail || "map";
+      showConfig = true;
+    };
+    const onHAUpdated = () => {
+      void refreshHAStatus();
+    };
+    window.addEventListener("twsnmp:open-config", onOpenConfigTab);
+    window.addEventListener("twsnmp:ha-updated", onHAUpdated);
+
+    const haInterval = setInterval(() => {
+      if (isAuthenticated) {
+        void refreshHAStatus();
+      }
+    }, 10000);
+
     return () => {
+      clearInterval(haInterval);
       window.removeEventListener("twsnmp:unauthorized", onUnauthorized);
       window.removeEventListener("twsnmp:change-page", onPageChange);
+      window.removeEventListener("twsnmp:open-config", onOpenConfigTab);
+      window.removeEventListener("twsnmp:ha-updated", onHAUpdated);
     };
   });
 
@@ -322,6 +355,50 @@
 
       <!-- Right Controls -->
       <div class="flex items-center gap-2">
+        <!-- HA Active / Standby Status Indicator -->
+        {#if haStatus?.enable}
+          {#if haStatus.role === "standby"}
+            <button
+              type="button"
+              data-testid="ha-header-badge"
+              onclick={() => {
+                if (currentUser?.role === "admin") {
+                  configInitialTab = "ha";
+                  showConfig = true;
+                } else {
+                  currentPage = "system";
+                }
+              }}
+              title={$_('ha.standbyBannerHint')}
+              class="flex h-8 items-center gap-1.5 px-2.5 rounded-xl border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-300 dark:hover:bg-amber-900/40 transition-colors text-xs font-bold cursor-pointer"
+            >
+              <span class="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse shrink-0"></span>
+              <span>STANDBY</span>
+              <span class="hidden xl:inline text-[10px] font-normal opacity-80">
+                ({$_('ha.standbyBanner')}{haStatus.last_sync_time ? ` · ${haStatus.sync_lag_sec}s` : ''})
+              </span>
+            </button>
+          {:else if haStatus.role === "active"}
+            <button
+              type="button"
+              data-testid="ha-header-badge"
+              onclick={() => {
+                if (currentUser?.role === "admin") {
+                  configInitialTab = "ha";
+                  showConfig = true;
+                } else {
+                  currentPage = "system";
+                }
+              }}
+              title={haStatus.peer_reachable ? `${$_('ha.title')} (ACTIVE)` : $_('ha.peerUnreachable')}
+              class="flex h-8 items-center gap-1.5 px-2.5 rounded-xl border transition-colors text-xs font-bold cursor-pointer {haStatus.peer_reachable ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300' : 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-300'}"
+            >
+              <span class="h-1.5 w-1.5 rounded-full shrink-0 {haStatus.peer_reachable ? 'bg-emerald-500' : 'bg-amber-500'}"></span>
+              <span>HA ACTIVE</span>
+            </button>
+          {/if}
+        {/if}
+
         <!-- Current User Profile Badge -->
         {#if currentUser}
           <div
@@ -351,7 +428,7 @@
         <!-- Settings Button -->
         <button
           data-testid="btn-config"
-          onclick={() => (showConfig = true)}
+          onclick={() => { configInitialTab = "map"; showConfig = true; }}
           title={$_('nav.settings')}
           class="flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-slate-700 dark:hover:text-white transition-colors"
         >
@@ -418,7 +495,7 @@
     </main>
 
     <!-- Global Modals & Drawers -->
-    <ConfigModal bind:show={showConfig} onSaved={refreshConf} currentUser={currentUser} />
+    <ConfigModal bind:show={showConfig} initialTab={configInitialTab} onSaved={refreshConf} currentUser={currentUser} />
     <HelpDialog bind:show={showHelp} currentPage={currentPage} />
 
     <!-- Preload Material Design Icons font so browser immediately fetches woff2 -->

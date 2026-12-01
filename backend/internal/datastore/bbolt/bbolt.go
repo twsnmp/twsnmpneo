@@ -56,6 +56,7 @@ var (
 	keyAuthSecret        = []byte("authSecret")
 	keyPKIConf           = []byte("pkiConf")
 	keyBackupConf        = []byte("backupConf")
+	keyLastNotifyTime    = []byte("lastNotifyTime")
 )
 
 
@@ -123,6 +124,7 @@ type Store struct {
 	// Notify OAuth2 token (in-memory cache)
 	notifyOAuth2Token *oauth2.Token
 	tokenMu           sync.RWMutex
+	lastNotifyTime    atomic.Int64
 
 	// Mail templates (in-memory cache loaded from disk or embedded defaults)
 	mailTemplates map[string]string
@@ -307,6 +309,8 @@ func (s *Store) loadCache() error {
 		}
 		// Load configs
 		if b := tx.Bucket(bucketConfig); b != nil {
+			s.confMu.Lock()
+			s.mapConf = datastore.MapConfEnt{}
 			if v := b.Get(keyMapConf); v != nil {
 				_ = json.Unmarshal(v, &s.mapConf)
 				var rawMap map[string]any
@@ -350,6 +354,7 @@ func (s *Store) loadCache() error {
 			} else {
 				s.initDefaultMapConf()
 			}
+			s.notifyConf = datastore.NotifyConfEnt{}
 			if v := b.Get(keyNotifyConf); v != nil {
 				_ = json.Unmarshal(v, &s.notifyConf)
 				if s.notifyConf.Interval <= 0 {
@@ -358,6 +363,7 @@ func (s *Store) loadCache() error {
 			} else {
 				s.initDefaultNotifyConf()
 			}
+			s.locConf = datastore.LocConfEnt{}
 			if v := b.Get(keyLocConf); v != nil {
 				_ = json.Unmarshal(v, &s.locConf)
 				if s.locConf.Center == "" {
@@ -372,10 +378,12 @@ func (s *Store) loadCache() error {
 			} else {
 				s.initDefaultLocConf()
 			}
+			s.backImage = datastore.BackImageEnt{}
 			if v := b.Get(keyBackImage); v != nil {
 				_ = json.Unmarshal(v, &s.backImage)
 			}
 			if v := b.Get(keyDiscoverConf); v != nil {
+				s.discoverConf = datastore.DiscoverConfEnt{}
 				_ = json.Unmarshal(v, &s.discoverConf)
 			} else {
 				s.discoverConf = datastore.DiscoverConfEnt{
@@ -386,20 +394,6 @@ func (s *Store) loadCache() error {
 					AddNetwork:  true,
 					AutoLayout:  datastore.AutoLayoutNone,
 					SnmpConfigs: []datastore.SnmpConfEnt{},
-				}
-			}
-			// Load OAuth2 token
-			if v := b.Get(keyNotifyOAuth2Token); v != nil {
-				var t oauth2.Token
-				if err := json.Unmarshal(v, &t); err == nil {
-					s.notifyOAuth2Token = &t
-				}
-			}
-			// Load Custom Icons
-			if v := b.Get(keyCustomIcons); v != nil {
-				var icons []*datastore.IconEnt
-				if err := json.Unmarshal(v, &icons); err == nil {
-					s.customIcons = icons
 				}
 			}
 			// Load PKI Conf
@@ -425,6 +419,38 @@ func (s *Store) loadCache() error {
 					s.backupConf.ScheduleTime = "03:00"
 				}
 			}
+			s.confMu.Unlock()
+
+			// Load OAuth2 token
+			s.tokenMu.Lock()
+			s.notifyOAuth2Token = nil
+			if v := b.Get(keyNotifyOAuth2Token); v != nil {
+				var t oauth2.Token
+				if err := json.Unmarshal(v, &t); err == nil {
+					s.notifyOAuth2Token = &t
+				}
+			}
+			s.tokenMu.Unlock()
+
+			// Load last notify timestamp
+			if v := b.Get(keyLastNotifyTime); len(v) == 8 {
+				s.lastNotifyTime.Store(int64(binary.BigEndian.Uint64(v)))
+			} else if len(v) > 0 {
+				if parsed, err := strconv.ParseInt(string(v), 10, 64); err == nil {
+					s.lastNotifyTime.Store(parsed)
+				}
+			}
+
+			// Load Custom Icons
+			s.iconsMu.Lock()
+			s.customIcons = nil
+			if v := b.Get(keyCustomIcons); v != nil {
+				var icons []*datastore.IconEnt
+				if err := json.Unmarshal(v, &icons); err == nil {
+					s.customIcons = icons
+				}
+			}
+			s.iconsMu.Unlock()
 		}
 		// Load OTel metrics
 		if b := tx.Bucket(bucketOTelMetric); b != nil {

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/twsnmp/twsnmpneo/backend/internal/datastore"
@@ -30,7 +31,24 @@ type Manager struct {
 	pollers      map[string]Poller
 	mu           sync.RWMutex
 	running      bool
+	paused       atomic.Bool
 	inFlight     sync.Map // pollingID -> struct{}
+}
+
+// SetPaused pauses or resumes scheduled background polling (used in HA Standby mode).
+func (m *Manager) SetPaused(paused bool) {
+	if m == nil {
+		return
+	}
+	m.paused.Store(paused)
+}
+
+// IsPaused reports whether scheduled background polling is currently paused.
+func (m *Manager) IsPaused() bool {
+	if m == nil {
+		return false
+	}
+	return m.paused.Load()
 }
 
 // NewManager creates an initialized PollingManager with default pollers.
@@ -109,7 +127,9 @@ func (m *Manager) Start(ctx context.Context) error {
 			m.mu.Unlock()
 			return nil
 		case <-ticker.C:
-			m.checkAndSchedule(ctx)
+			if !m.paused.Load() {
+				m.checkAndSchedule(ctx)
+			}
 		}
 	}
 }

@@ -29,6 +29,7 @@ import (
 	"github.com/twsnmp/twsnmpneo/backend/internal/datastore/parquet"
 	"github.com/twsnmp/twsnmpneo/backend/internal/diagnose"
 	"github.com/twsnmp/twsnmpneo/backend/internal/discover"
+	"github.com/twsnmp/twsnmpneo/backend/internal/ha"
 	"github.com/twsnmp/twsnmpneo/backend/internal/i18n"
 	"github.com/twsnmp/twsnmpneo/backend/internal/layout"
 	"github.com/twsnmp/twsnmpneo/backend/internal/logreport"
@@ -53,6 +54,7 @@ type Server struct {
 	pki        *pki.Manager
 	authMgr    *auth.Manager
 	certMgr    *certmgr.Manager
+	haMgr      *ha.Manager
 	httpPort   int
 	useTLS     bool
 	httpServer *http.Server
@@ -85,6 +87,7 @@ type Config struct {
 	Receivers       map[string]any
 	AuthManager     *auth.Manager
 	CertManager     *certmgr.Manager
+	HAManager       *ha.Manager
 	Updater         *updater.Updater
 	HTTPPort        int
 	UseTLS          bool
@@ -214,10 +217,11 @@ func NewServer(cfg Config) (*Server, error) {
 		return func(c echo.Context) error {
 			path := c.Path()
 			reqPath := c.Request().URL.Path
-			// Exclude public endpoints
+			// Exclude public endpoints and HMAC-authenticated HA peer endpoints
 			if path == "/api/login" || reqPath == "/api/login" ||
 				path == "/api/logout" || reqPath == "/api/logout" ||
 				path == "/api/health" || reqPath == "/api/health" ||
+				strings.HasPrefix(path, "/api/ha/peer/") || strings.HasPrefix(reqPath, "/api/ha/peer/") ||
 				strings.HasPrefix(path, "/api/public/") || strings.HasPrefix(reqPath, "/api/public/") ||
 				(cfg.MCPServer != nil && cfg.MCPServer.Mode() != "auth" && (strings.HasPrefix(path, "/api/mcp") || strings.HasPrefix(reqPath, "/api/mcp"))) ||
 				path == "/api/notify/oauth2/callback" || reqPath == "/api/notify/oauth2/callback" ||
@@ -279,6 +283,31 @@ func NewServer(cfg Config) (*Server, error) {
 						if !isAllowed {
 							return c.JSON(http.StatusForbidden, map[string]string{"error": "permission denied: read-only user cannot perform write operations"})
 						}
+					}
+				}
+			}
+
+			// Enforce HA Standby read-only protection on mutating endpoints
+			if cfg.HAManager != nil && cfg.HAManager.IsStandbyReadOnly() {
+				method := c.Request().Method
+				if method == http.MethodPost || method == http.MethodPut || method == http.MethodDelete || method == http.MethodPatch {
+					allowedOnStandby := reqPath == "/api/logout" ||
+						reqPath == "/api/ha/config" ||
+						reqPath == "/api/ha/secret/generate" ||
+						reqPath == "/api/ha/switchover" ||
+						reqPath == "/api/ha/sync" ||
+						strings.HasPrefix(reqPath, "/api/tools/ping") ||
+						strings.HasPrefix(reqPath, "/api/tools/snmp") ||
+						strings.HasPrefix(reqPath, "/api/ai/ask") ||
+						strings.HasPrefix(reqPath, "/api/ai/diagnose") ||
+						strings.HasPrefix(reqPath, "/api/ai/polling") ||
+						strings.HasPrefix(reqPath, "/api/ai/mib") ||
+						strings.HasPrefix(reqPath, "/api/ai/explain") ||
+						strings.HasPrefix(reqPath, "/api/correlation/")
+					if !allowedOnStandby {
+						return c.JSON(http.StatusConflict, map[string]string{
+							"error": i18n.Trans("standby mode: write operations are disabled on the standby node"),
+						})
 					}
 				}
 			}
@@ -560,12 +589,30 @@ func NewServer(cfg Config) (*Server, error) {
 		})
 	}
 	apiGroup.GET("/health", func(c echo.Context) error {
+		role := ha.RoleStandalone
+		if cfg.HAManager != nil {
+			role = cfg.HAManager.GetRole()
+		}
+		requireActive := strings.EqualFold(c.QueryParam("ha"), "active") ||
+			c.QueryParam("require_active") == "1" ||
+			strings.EqualFold(c.QueryParam("require_active"), "true")
+		if requireActive && cfg.HAManager != nil && !cfg.HAManager.IsActiveForHealth() {
+			return c.JSON(http.StatusServiceUnavailable, map[string]any{
+				"status":  "standby",
+				"role":    role,
+				"time":    time.Now().Format(time.RFC3339),
+				"version": cfg.Version,
+			})
+		}
 		return c.JSON(http.StatusOK, map[string]any{
 			"status":  "ok",
+			"role":    role,
 			"time":    time.Now().Format(time.RFC3339),
 			"version": cfg.Version,
 		})
 	})
+
+	registerHARoutes(apiGroup, cfg.HAManager)
 
 
 	// System Information & Resource Monitor
@@ -601,6 +648,13 @@ func NewServer(cfg Config) (*Server, error) {
 				}
 			}
 		}
+		haStatus := ha.Status{
+			Enable: false,
+			Role:   ha.RoleStandalone,
+		}
+		if cfg.HAManager != nil {
+			haStatus = cfg.HAManager.GetStatus()
+		}
 		return c.JSON(http.StatusOK, map[string]any{
 			"version":    cfg.Version,
 			"commit":     cfg.Commit,
@@ -611,6 +665,7 @@ func NewServer(cfg Config) (*Server, error) {
 			"poll_count": pollCount,
 			"ping_mode":  ping.GetPingMode(),
 			"receivers":  receivers,
+			"ha":         haStatus,
 		})
 	})
 

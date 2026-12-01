@@ -79,6 +79,36 @@ func (s *Store) HasValidNotifyOAuth2Token(n *datastore.NotifyConfEnt) bool {
 	return s.notifyOAuth2Token != nil
 }
 
+// GetLastNotifyTime returns the nanosecond timestamp of the last notified event log.
+func (s *Store) GetLastNotifyTime() int64 {
+	return s.lastNotifyTime.Load()
+}
+
+// SaveLastNotifyTime persists the nanosecond timestamp of the last notified event log.
+func (s *Store) SaveLastNotifyTime(t int64) error {
+	if t <= 0 {
+		return nil
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.closed || s.db == nil {
+		return datastore.ErrDBNotOpen
+	}
+	var buf [8]byte
+	binary.BigEndian.PutUint64(buf[:], uint64(t))
+	if err := s.db.Update(func(tx *bbolt.Tx) error {
+		b, err := tx.CreateBucketIfNotExists(bucketConfig)
+		if err != nil {
+			return err
+		}
+		return b.Put(keyLastNotifyTime, buf[:])
+	}); err != nil {
+		return err
+	}
+	s.lastNotifyTime.Store(t)
+	return nil
+}
+
 // --- Mail Templates ---
 
 //go:embed conf/*.html

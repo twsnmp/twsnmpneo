@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"sync/atomic"
 	"time"
 
 	"github.com/Cistern/sflow"
@@ -24,6 +25,7 @@ type SFlowConfig struct {
 	Store    datastore.DataStore
 	LogStore *parquet.Store
 	Reporter logreport.Reporter
+	Drop     *atomic.Bool
 }
 
 // SFlowServer ingests sFlow v5 flow and counter samples over UDP.
@@ -32,6 +34,7 @@ type SFlowServer struct {
 	store    datastore.DataStore
 	logStore *parquet.Store
 	reporter logreport.Reporter
+	drop     *atomic.Bool
 }
 
 // NewSFlowServer creates a new sFlow receiver instance.
@@ -41,6 +44,7 @@ func NewSFlowServer(cfg SFlowConfig) *SFlowServer {
 		store:    cfg.Store,
 		logStore: cfg.LogStore,
 		reporter: cfg.Reporter,
+		drop:     cfg.Drop,
 	}
 }
 
@@ -101,6 +105,9 @@ func (s *SFlowServer) Start(ctx context.Context) error {
 }
 
 func (s *SFlowServer) handlePacket(data []byte, fromIP string) {
+	if s.drop != nil && s.drop.Load() {
+		return
+	}
 	r := bytes.NewReader(data)
 	d := sflow.NewDecoder(r)
 	dg, err := d.Decode()

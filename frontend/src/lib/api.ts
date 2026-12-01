@@ -317,6 +317,45 @@ export interface ReceiverStatusInfo {
   range?: string;
 }
 
+export interface HAStatus {
+  enable: boolean;
+  role: "standalone" | "active" | "standby";
+  node_id: string;
+  priority: "primary" | "secondary" | string;
+  epoch: number;
+  peer_url: string;
+  peer_reachable: boolean;
+  peer_role: string;
+  peer_node_id: string;
+  peer_version: string;
+  peer_last_seen: string;
+  last_sync_time: string;
+  sync_lag_sec: number;
+  last_sync_error?: string;
+  fail_count: number;
+  fail_threshold: number;
+  standby_receiver: "silent_drop" | "close" | string;
+  sync_parquet: boolean;
+}
+
+export interface HAConfig {
+  enable: boolean;
+  node_id: string;
+  priority: "primary" | "secondary";
+  peer_url: string;
+  secret?: string;
+  has_secret?: boolean;
+  allowed_peer_ips: string;
+  witness_ips: string;
+  heartbeat_sec: number;
+  fail_threshold: number;
+  sync_interval_sec: number;
+  sync_parquet: boolean;
+  standby_receiver: "silent_drop" | "close";
+  insecure_skip_verify: boolean;
+  epoch?: number;
+}
+
 export interface SystemInfo {
   version: string;
   commit?: string;
@@ -328,6 +367,7 @@ export interface SystemInfo {
   poll_count: number;
   ping_mode?: string;
   receivers?: Record<string, ReceiverStatusInfo>;
+  ha?: HAStatus;
 }
 
 export interface UpdateInfo {
@@ -4360,6 +4400,76 @@ export async function discoverPollingCorrelations(
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
     throw new Error(data.error || `Correlation discovery failed: ${res.statusText}`);
+  }
+  return await res.json();
+}
+
+export async function fetchHAStatus(): Promise<HAStatus> {
+  const res = await apiFetch(`${API_BASE}/ha/status`);
+  if (!res.ok) {
+    throw new Error(`Failed to fetch HA status: ${res.statusText}`);
+  }
+  return await res.json();
+}
+
+export async function fetchHAConfig(): Promise<HAConfig> {
+  const res = await apiFetch(`${API_BASE}/ha/config`);
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || `Failed to fetch HA config: ${res.statusText}`);
+  }
+  return await res.json();
+}
+
+export async function saveHAConfig(
+  cfg: HAConfig,
+): Promise<{ status: string; config: HAConfig; ha_status: HAStatus }> {
+  const res = await apiFetch(`${API_BASE}/ha/config`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(cfg),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || `Failed to save HA config: ${res.statusText}`);
+  }
+  return await res.json();
+}
+
+export async function generateHASecret(): Promise<string> {
+  const res = await apiFetch(`${API_BASE}/ha/secret/generate`, {
+    method: "POST",
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || `Failed to generate HA secret: ${res.statusText}`);
+  }
+  const data = await res.json();
+  return data.secret || "";
+}
+
+export async function triggerHASwitchover(): Promise<{
+  status: string;
+  role: string;
+  epoch: number;
+}> {
+  const res = await apiFetch(`${API_BASE}/ha/switchover`, {
+    method: "POST",
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || `Switchover failed: ${res.statusText}`);
+  }
+  return await res.json();
+}
+
+export async function triggerHASync(): Promise<HAStatus> {
+  const res = await apiFetch(`${API_BASE}/ha/sync`, {
+    method: "POST",
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || `HA sync failed: ${res.statusText}`);
   }
   return await res.json();
 }

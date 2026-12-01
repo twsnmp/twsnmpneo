@@ -6,6 +6,8 @@
     execBackup,
     fetchUpdateCheck,
     fetchMe,
+    triggerHASwitchover,
+    triggerHASync,
     type SystemInfo,
     type ReceiverStatusInfo,
     type MonitorDataEnt,
@@ -51,6 +53,7 @@
     Table as TableIcon,
     Sparkles,
     Download,
+    ArrowLeftRight,
   } from "@lucide/svelte";
 
   type TabMode = "status" | "monitor";
@@ -105,6 +108,54 @@
   let backupStatus = $state<{ file: string; size: number; time: string } | null>(null);
   let backupError = $state<string | null>(null);
   let backupLoading = $state(false);
+  let haSwitching = $state(false);
+  let haSyncing = $state(false);
+
+  const handleHASwitchover = async () => {
+    const confirmed = await showConfirm({
+      title: $_("ha.switchoverTitle"),
+      message: $_("ha.switchoverConfirm"),
+      confirmText: $_("ha.btnSwitchover"),
+    });
+    if (!confirmed) return;
+    haSwitching = true;
+    try {
+      await triggerHASwitchover();
+      await loadData();
+      window.dispatchEvent(new CustomEvent("twsnmp:ha-updated"));
+      window.dispatchEvent(new CustomEvent("twsnmp:reload-map"));
+    } catch (e: any) {
+      showAlert({
+        title: $_("ha.switchoverTitle"),
+        message: e.message || $_("ha.switchoverError"),
+        type: "danger",
+      });
+    } finally {
+      haSwitching = false;
+    }
+  };
+
+  const handleHASync = async () => {
+    haSyncing = true;
+    try {
+      await triggerHASync();
+      await loadData();
+      window.dispatchEvent(new CustomEvent("twsnmp:ha-updated"));
+      window.dispatchEvent(new CustomEvent("twsnmp:reload-map"));
+    } catch (e: any) {
+      showAlert({
+        title: $_("ha.title"),
+        message: e.message || $_("ha.syncError"),
+        type: "danger",
+      });
+    } finally {
+      haSyncing = false;
+    }
+  };
+
+  const openHAConfig = () => {
+    window.dispatchEvent(new CustomEvent("twsnmp:open-config", { detail: "ha" }));
+  };
 
   // Table State
   let tableSearch = $state("");
@@ -670,6 +721,92 @@
           </div>
         </div>
       </div>
+
+      <!-- High Availability (Active-Standby) Card -->
+      {#if sysInfo?.ha?.enable}
+        <div data-testid="system-ha-card" class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/80 p-5 shadow-sm dark:shadow-lg space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
+            <div class="flex items-center gap-2.5">
+              <ArrowLeftRight class="h-4 w-4 text-cyan-600 dark:text-cyan-400" />
+              <h3 class="text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider">{$_('ha.title')}</h3>
+              {#if sysInfo.ha.role === "active"}
+                <span class="inline-flex items-center gap-1.5 rounded px-1.5 py-0.5 text-[9px] font-bold uppercase border leading-none bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60">
+                  <span class="h-1.5 w-1.5 rounded-full bg-emerald-500 shrink-0"></span>
+                  ACTIVE
+                </span>
+              {:else}
+                <span class="inline-flex items-center gap-1.5 rounded px-1.5 py-0.5 text-[9px] font-bold uppercase border leading-none bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/60">
+                  <span class="h-1.5 w-1.5 rounded-full bg-amber-500 shrink-0"></span>
+                  STANDBY
+                </span>
+              {/if}
+              <span class="text-xs font-mono text-slate-500 dark:text-slate-400">
+                Epoch #{sysInfo.ha.epoch} · {sysInfo.ha.priority.toUpperCase()}
+              </span>
+            </div>
+
+            {#if isAdmin}
+              <div class="flex items-center gap-2">
+                {#if sysInfo.ha.role === "standby"}
+                  <button
+                    type="button"
+                    onclick={handleHASync}
+                    disabled={haSyncing}
+                    class="flex items-center gap-1.5 rounded-xl border border-blue-300 dark:border-blue-800/60 bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-900/40 px-3 py-1.5 text-xs font-semibold text-blue-800 dark:text-blue-300 transition-colors cursor-pointer disabled:opacity-40"
+                  >
+                    <RotateCcw class="h-3.5 w-3.5 {haSyncing ? 'animate-spin' : ''}" />
+                    <span>{$_('ha.btnSyncNow')}</span>
+                  </button>
+                {/if}
+                <button
+                  type="button"
+                  onclick={handleHASwitchover}
+                  disabled={haSwitching}
+                  class="flex items-center gap-1.5 rounded-xl border border-indigo-300 dark:border-indigo-800/60 bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 px-3 py-1.5 text-xs font-semibold text-indigo-800 dark:text-indigo-300 transition-colors cursor-pointer disabled:opacity-40"
+                >
+                  <ArrowLeftRight class="h-3.5 w-3.5 {haSwitching ? 'animate-spin' : ''}" />
+                  <span>{$_('ha.btnSwitchover')}</span>
+                </button>
+                <button
+                  type="button"
+                  onclick={openHAConfig}
+                  class="flex items-center gap-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
+                >
+                  <span>{$_('ha.btnConfigure')}</span>
+                </button>
+              </div>
+            {/if}
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-4 gap-3 text-xs">
+            <div class="rounded-xl border border-slate-200/80 dark:border-slate-800/60 bg-slate-50 dark:bg-slate-950/60 p-3">
+              <div class="text-[10px] text-slate-500 dark:text-slate-400">{$_('ha.nodeId')}</div>
+              <div class="font-mono font-semibold text-slate-900 dark:text-slate-100 truncate mt-0.5">{sysInfo.ha.node_id}</div>
+            </div>
+            <div class="rounded-xl border border-slate-200/80 dark:border-slate-800/60 bg-slate-50 dark:bg-slate-950/60 p-3">
+              <div class="text-[10px] text-slate-500 dark:text-slate-400">{$_('ha.peerStatus')}</div>
+              <div class="font-semibold mt-0.5 {sysInfo.ha.peer_reachable ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}">
+                {sysInfo.ha.peer_reachable ? `ONLINE (${(sysInfo.ha.peer_role || '').toUpperCase()})` : $_('ha.peerUnreachable')}
+              </div>
+            </div>
+            <div class="rounded-xl border border-slate-200/80 dark:border-slate-800/60 bg-slate-50 dark:bg-slate-950/60 p-3">
+              <div class="text-[10px] text-slate-500 dark:text-slate-400">{$_('ha.peerUrl')}</div>
+              <div class="font-mono text-slate-800 dark:text-slate-200 truncate mt-0.5">{sysInfo.ha.peer_url || '-'}</div>
+            </div>
+            <div class="rounded-xl border border-slate-200/80 dark:border-slate-800/60 bg-slate-50 dark:bg-slate-950/60 p-3">
+              <div class="text-[10px] text-slate-500 dark:text-slate-400">{$_('ha.lastSync')}</div>
+              <div class="font-mono text-slate-800 dark:text-slate-200 mt-0.5">
+                {sysInfo.ha.last_sync_time ? `${sysInfo.ha.sync_lag_sec}s ${$_('ha.ago')}` : '-'}
+              </div>
+            </div>
+          </div>
+          {#if sysInfo.ha.last_sync_error}
+            <div class="text-[11px] text-rose-600 dark:text-rose-400 font-mono break-all">
+              {$_('ha.syncError')}: {sysInfo.ha.last_sync_error}
+            </div>
+          {/if}
+        </div>
+      {/if}
 
       <!-- Protocol Servers Overview Card -->
       <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/80 p-5 shadow-sm dark:shadow-lg space-y-4">

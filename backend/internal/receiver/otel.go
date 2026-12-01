@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/twsnmp/twsnmpneo/backend/internal/datastore"
@@ -33,6 +34,7 @@ type OTelConfig struct {
 	LogStore  *parquet.Store
 	Retention int
 	From      string
+	Drop      *atomic.Bool
 }
 
 // OTelServer receives OpenTelemetry OTLP Protobuf/JSON data over HTTP.
@@ -42,6 +44,7 @@ type OTelServer struct {
 	logStore  *parquet.Store
 	retention int
 	from      string
+	drop      *atomic.Bool
 	server    *http.Server
 	mu        sync.Mutex
 	metricMu  sync.Mutex
@@ -74,6 +77,7 @@ func NewOTelServer(cfg OTelConfig) *OTelServer {
 		logStore:   cfg.LogStore,
 		retention:  ret,
 		from:       cfg.From,
+		drop:       cfg.Drop,
 		allowedIPs: allowed,
 	}
 }
@@ -146,6 +150,11 @@ func (s *OTelServer) Start(ctx context.Context) error {
 func (s *OTelServer) handleRequest(w http.ResponseWriter, r *http.Request, kind string) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if s.drop != nil && s.drop.Load() {
+		_, _ = io.Copy(io.Discard, io.LimitReader(r.Body, 20*1024*1024))
+		w.WriteHeader(http.StatusAccepted)
 		return
 	}
 
