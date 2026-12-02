@@ -1270,6 +1270,8 @@
     "paramsHelp": "Parameter format depends on the polling type.",
     "pingParamsHelp": "Normal/line: size or size=64,ttl=64. Ping statistics: count=10,size=64,ttl=64.",
     "otelParamsHelp": "Metric: service=...,name=... (or host,service,scope,name). Trace: service=... Heartbeat: service=... or host=...",
+    "wafParamsHelp": "Filters for log mode: e.g. action=blocked,ip=192.168.1.10,rule=942100,uri=/api/login (leave empty for stats mode)",
+    "wafScriptHelp": "stats mode: checked_delta, detected_delta, blocked_delta, total_events_delta, active, mode / log mode: count, detected, blocked, unique_ips, unique_rules",
     "otelFilterHelp": "Heartbeat mode: Timeout threshold in seconds (e.g. 300. Defaults to 2x interval).",
     "otelScriptHelp": "Script example: gauge < 80.0 (metric) or errorRate < 5.0 && p95Dur < 1.0 (trace).",
     "envParamsHelp": "Example: lat=35.68,lon=139.75,radius=20 (auto-resolves from node location or map center when empty).",

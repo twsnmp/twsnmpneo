@@ -799,5 +799,46 @@
     "Script": "flare_score < 3.5 && kp_index < 6.0",
     "Level": "warn",
     "Descr": "Detect M5+ solar flares or G2+ geomagnetic storms that can degrade GPS/PTP timing or HF/satellite links"
+  },
+  {
+    "Name": "WAF Detection & Block Monitor",
+    "Type": "waf",
+    "Mode": "stats",
+    "Params": "",
+    "Script": "detected_delta == 0 && blocked_delta == 0",
+    "Level": "warn",
+    "LogMode": 1,
+    "Descr": "Monitor built-in Coraza WAF interval detections (detected_delta) and blocks (blocked_delta)"
+  },
+  {
+    "Name": "WAF Traffic & Block AI Anomaly Detection",
+    "Type": "waf",
+    "Mode": "stats",
+    "Params": "",
+    "Script": "blocked_delta < 10",
+    "Level": "high",
+    "LogMode": 3,
+    "AIMode": "iforest",
+    "VectorCols": "checked_delta,detected_delta,blocked_delta",
+    "Descr": "Detect anomalous spikes in WAF checked, detected, and blocked requests using AI (Isolation Forest)"
+  },
+  {
+    "Name": "WAF Active Status Monitor",
+    "Type": "waf",
+    "Mode": "stats",
+    "Params": "",
+    "Script": "active == 1",
+    "Level": "high",
+    "Descr": "Verify that the built-in Coraza WAF engine is active (detection or on mode)"
+  },
+  {
+    "Name": "WAF Blocked Log Aggregation Monitor",
+    "Type": "waf",
+    "Mode": "log",
+    "Params": "action=blocked",
+    "Script": "blocked < 5",
+    "Level": "warn",
+    "LogMode": 1,
+    "Descr": "Aggregate Parquet WAF blocked logs per interval and alert when thresholds or filters match"
   }
 ]

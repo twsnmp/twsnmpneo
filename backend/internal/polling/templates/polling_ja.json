@@ -923,5 +923,46 @@
     "Script": "flare_score < 3.5 && kp_index < 6.0",
     "Level": "warn",
     "Descr": "NTP/PTPのGPS時刻同期劣化や短波・衛星通信障害(デリンジャー現象)を引き起こすM5クラス以上の太陽フレア・磁気嵐を検知"
+  },
+  {
+    "Name": "WAF 検知・ブロック監視",
+    "Type": "waf",
+    "Mode": "stats",
+    "Params": "",
+    "Script": "detected_delta == 0 && blocked_delta == 0",
+    "Level": "warn",
+    "LogMode": 1,
+    "Descr": "組み込みCoraza WAFの区間内の検知数(detected_delta)およびブロック数(blocked_delta)を監視"
+  },
+  {
+    "Name": "WAF トラフィック・ブロック AI異常検知",
+    "Type": "waf",
+    "Mode": "stats",
+    "Params": "",
+    "Script": "blocked_delta < 10",
+    "Level": "high",
+    "LogMode": 3,
+    "AIMode": "iforest",
+    "VectorCols": "checked_delta,detected_delta,blocked_delta",
+    "Descr": "組み込みWAFの検査・検知・ブロック数の急増をAI(Isolation Forest)で異常検知"
+  },
+  {
+    "Name": "WAF 稼働状態監視",
+    "Type": "waf",
+    "Mode": "stats",
+    "Params": "",
+    "Script": "active == 1",
+    "Level": "high",
+    "Descr": "組み込みCoraza WAFが有効(detection/on)で稼働しているかを監視"
+  },
+  {
+    "Name": "WAF ブロックログ集計監視",
+    "Type": "waf",
+    "Mode": "log",
+    "Params": "action=blocked",
+    "Script": "blocked < 5",
+    "Level": "warn",
+    "LogMode": 1,
+    "Descr": "Parquetに記録されたWAFブロックログを区間集計し、しきい値超過や特定条件を検知"
   }
 ]

@@ -523,6 +523,7 @@ Windows・macOS・Linux・Docker・クラウド環境で OS を問わず動作�
 * **IP 偽装防止と Parquet ログ検索・分析画面 (`WAFView.svelte`)**:
   - `TrustedProxies`（CIDR リスト）に一致するプロキシ経由時のみ `X-Forwarded-For` / `X-Real-IP` を信頼し、未設定時は常に `RemoteAddr` を採用。
   - 1 リクエスト最大 1 件に集約してメモリ内リングバッファ（最大 50 件）へ記録するとともに、`EventLog`（bbolt）ではなく **Apache Parquet（`type: "waf"`）** へ永続化し、専用の検索・分析画面（`WAFView.svelte`）で可視化・検索・CSV 出力が可能。
+  - 組み込み WAF 専用ポーリング（`type: "waf"`、`stats` / `log` モード）および日英テンプレートを備え、検知数・ブロック数・稼働状態の監視、アラート通知、AI 異常検知と連携可能。
 
 ---
 

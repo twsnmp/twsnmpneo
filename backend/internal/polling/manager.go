@@ -96,6 +96,7 @@ func NewManager(cfg Config) *Manager {
 	m.RegisterPoller("twlogeye", NewTwLogEyePoller())
 	m.RegisterPoller("otel", NewOTelPoller(cfg.Store))
 	m.RegisterPoller("env", NewEnvPoller(cfg.Store))
+	m.RegisterPoller("waf", NewWAFPoller(nil, cfg.LogStore))
 	m.RegisterPoller("report", NewCmdPoller()) // Placeholder for report type
 
 	return m

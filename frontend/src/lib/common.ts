@@ -445,6 +445,7 @@ export const typeList = [
   { name: 'MQTT', value: 'mqtt' },
   { name: 'EMAIL', value: 'email' },
   { name: 'STUN', value: 'stun' },
+  { name: 'WAF', value: 'waf' },
 ];
 
 const pollingTypeMap = new Map<string, string>();

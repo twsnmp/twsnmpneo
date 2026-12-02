@@ -1270,6 +1270,8 @@
     "paramsHelp": "形式はポーリング種別ごとに異なります。",
     "pingParamsHelp": "通常/ライン: サイズ または size=64,ttl=64。連続Ping: count=10,size=64,ttl=64。",
     "otelParamsHelp": "メトリック: service=...,name=... (または host,service,scope,name)。トレース: service=...。ハートビート: service=... または host=...。",
+    "wafParamsHelp": "logモード用フィルタ例: action=blocked,ip=192.168.1.10,rule=942100,uri=/api/login (statsモード時は空欄)",
+    "wafScriptHelp": "statsモード: checked_delta, detected_delta, blocked_delta, total_events_delta, active, mode / logモード: count, detected, blocked, unique_ips, unique_rules",
     "otelFilterHelp": "ハートビート監視: 許容停止秒数 (例: 300。未指定時はポーリング間隔の2倍)。",
     "otelScriptHelp": "判定スクリプト例: gauge < 80.0 (メトリック) または errorRate < 5.0 && p95Dur < 1.0 (トレース)。",
     "envParamsHelp": "例: lat=35.68,lon=139.75,radius=20 (空欄時はノードの位置情報・地図中心を自動使用)。",

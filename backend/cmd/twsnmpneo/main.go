@@ -1019,6 +1019,7 @@ func runServer(ctx context.Context, cfg serverConfig) error {
 		}
 		_ = store.SaveWAFConf(ctx, &wafConf)
 	}
+	pollMgr.RegisterPoller("waf", polling.NewWAFPoller(wafMgr, pqStore))
 
 	// Initialize HA Manager (Active-Standby Redundancy)
 	haMgr, err := ha.NewManager(ha.Options{

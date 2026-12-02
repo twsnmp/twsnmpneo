@@ -134,6 +134,7 @@
     { value: "stun", label: "STUN" },
     { value: "otel", label: "OpenTelemetry" },
     { value: "env", label: "Env / Disaster (Open API)" },
+    { value: "waf", label: "WAF (Built-in Coraza)" },
   ];
 
   const controlClass =
@@ -351,6 +352,11 @@
                 <option value="liden">liden (落雷・雷雨リスク / 気象庁LIDEN・Open-Meteo)</option>
                 <option value="space">space (宇宙天気・太陽フレア・Kp指数 / NOAA)</option>
               </select>
+            {:else if type === "waf"}
+              <select id="poll-mode" bind:value={mode} class={controlClass}>
+                <option value="stats">stats (ランタイムカウンタ・差分監視)</option>
+                <option value="log">log (Parquet WAFログ集計監視)</option>
+              </select>
             {:else if type === "tcp" || type === "tls"}
               <select id="poll-mode" bind:value={mode} class={controlClass}>
                 <option value="">{type === "tls" ? "verify" : $_("polling.modeDefault")}</option>
@@ -462,6 +468,8 @@
               {$_("polling.otelParamsHelp")}
             {:else if type === "env"}
               {$_("polling.envParamsHelp") || "例: lat=35.68,lon=139.75,radius=20 (空欄時はノードの位置情報・地図中心を自動使用)"}
+            {:else if type === "waf"}
+              {$_("polling.wafParamsHelp")}
             {:else if (type === "http" || type === "https") && mode.startsWith("llm")}
               {$_("polling.llmParamsHelp")}
             {:else if type === "ping"}
@@ -519,6 +527,8 @@
               {$_("polling.otelScriptHelp")}
             {:else if type === "env"}
               {$_("polling.envScriptHelp") || "利用可能変数: quake(intensity,magnitude,distance_km), liden(strike_count,close_count,nearest_km), space(flare_score,kp_index), weather(temp,humidity,pressure,pressure_diff_3h,cape,wind_gust)"}
+            {:else if type === "waf"}
+              {$_("polling.wafScriptHelp")}
             {:else if (type === "http" || type === "https") && mode.startsWith("llm")}
               {$_("polling.llmScriptHelp")}
             {:else}

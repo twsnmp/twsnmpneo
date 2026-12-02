@@ -382,6 +382,7 @@ The application provides a top navbar (or collapsible sidebar) allowing users to
         - `heartbeat` / `last`: Verifies heartbeat activity by measuring seconds since the most recent telemetry was ingested against configured threshold (`pe.Timeout`).
         - Supports Otto JavaScript scripting and custom severity thresholding.
     23. **STUN (`stun`)**: Discovers mapped public IP, external port, and local socket via `internal/stun` (UDP4/UDP6). Tracks external IP changes and supports Otto VM evaluation.
+    24. **Built-in WAF (`waf`)**: Monitors the embedded Coraza WAF (`internal/waf`) via two modes: `stats` (runtime counter deltas `checked_delta`, `detected_delta`, `blocked_delta`, `rate_limited_drops_delta`, per-second rates, and `active`/`mode` status with Otto JS and AI anomaly detection support) and `log` (Parquet `waf` log window aggregation with `action`, `ip`, `rule`, `uri` parameter filters and regex `Filter`, computing `count`, `detected`, `blocked`, `unique_ips`, `unique_rules`, `unique_uris`).
 
 * **Otto JavaScript VM Script Engine & Built-in Functions**:
   - Full compatibility with TWSNMP FK script execution engine:
@@ -897,6 +898,7 @@ Pure-Go embedded WAF (`backend/internal/waf`) protecting the main Echo Web/API s
 * **Anti-Spoofing & Parquet Log Analytics (`WAFView.svelte`)**:
   - `TrustedProxies` CIDR list controls whether `X-Forwarded-For` / `X-Real-IP` headers are honored for `clientIP` extraction and `AllowedIPs` bypass; when empty, `RemoteAddr` is always used.
   - Summarizes matched rules into at most 1 event per request in an in-memory 50-entry ring buffer and persists logs to **Apache Parquet** (`type: "waf"`, `<datadir>/logs/waf/*.parquet`) instead of `EventLog` (bbolt), with a dedicated search and analytics view (`WAFView.svelte`).
+  - Integrated with `WAFPoller` (`type: "waf"`, `stats` and `log` modes) and bilingual polling templates so WAF detections, blocks, and engine active status can trigger alerts, notifications, and AI anomaly detection.
 
 ---
 
