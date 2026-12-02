@@ -1,4 +1,4 @@
-export type LogCategory = "event" | "syslog" | "trap" | "netflow" | "sflow" | "arp";
+export type LogCategory = "event" | "syslog" | "trap" | "netflow" | "sflow" | "arp" | "waf";
 
 export interface ColumnDef {
   key: string;

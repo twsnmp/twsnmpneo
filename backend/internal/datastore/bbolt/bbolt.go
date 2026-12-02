@@ -56,6 +56,7 @@ var (
 	keyAuthSecret        = []byte("authSecret")
 	keyPKIConf           = []byte("pkiConf")
 	keyBackupConf        = []byte("backupConf")
+	keyWAFConf           = []byte("wafConf")
 	keyLastNotifyTime    = []byte("lastNotifyTime")
 )
 
@@ -116,6 +117,7 @@ type Store struct {
 	pkiConf      datastore.PKIConfEnt
 	aiConf       datastore.AIConfEnt
 	backupConf   datastore.BackupConfEnt
+	wafConf      datastore.WAFConfEnt
 	confMu       sync.RWMutex
 
 	customIcons []*datastore.IconEnt
@@ -418,6 +420,12 @@ func (s *Store) loadCache() error {
 				if s.backupConf.ScheduleTime == "" {
 					s.backupConf.ScheduleTime = "03:00"
 				}
+			}
+			// Load WAF Conf
+			s.wafConf = datastore.DefaultWAFConf()
+			if v := b.Get(keyWAFConf); v != nil {
+				_ = json.Unmarshal(v, &s.wafConf)
+				_ = datastore.NormalizeWAFConf(&s.wafConf)
 			}
 			s.confMu.Unlock()
 

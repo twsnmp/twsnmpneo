@@ -41,6 +41,7 @@ import (
 	"github.com/twsnmp/twsnmpneo/backend/internal/polling"
 	"github.com/twsnmp/twsnmpneo/backend/internal/topology"
 	"github.com/twsnmp/twsnmpneo/backend/internal/updater"
+	"github.com/twsnmp/twsnmpneo/backend/internal/waf"
 	"github.com/twsnmp/twsnmpneo/backend/internal/wol"
 	"github.com/twsnmp/twsnmpneo/backend/web"
 )
@@ -55,6 +56,7 @@ type Server struct {
 	authMgr    *auth.Manager
 	certMgr    *certmgr.Manager
 	haMgr      *ha.Manager
+	wafMgr     *waf.Manager
 	httpPort   int
 	useTLS     bool
 	httpServer *http.Server
@@ -88,6 +90,7 @@ type Config struct {
 	AuthManager     *auth.Manager
 	CertManager     *certmgr.Manager
 	HAManager       *ha.Manager
+	WAFManager      *waf.Manager
 	Updater         *updater.Updater
 	HTTPPort        int
 	UseTLS          bool
@@ -144,6 +147,10 @@ func NewServer(cfg Config) (*Server, error) {
 		if aErr != nil {
 			return nil, fmt.Errorf("init auth manager: %w", aErr)
 		}
+	}
+
+	if cfg.WAFManager != nil {
+		e.Use(cfg.WAFManager.EchoMiddleware(authMgr, cfg.HAManager))
 	}
 
 	if cfg.ACMEBaseURL != "" && cfg.PKI == nil {
@@ -551,6 +558,7 @@ func NewServer(cfg Config) (*Server, error) {
 	if cfg.Store != nil {
 		registerGNMIToolRoutes(apiGroup, cfg.Store)
 	}
+	registerWAFRoutes(apiGroup, cfg.WAFManager, cfg.Store)
 	if cfg.PKI != nil {
 		registerPKIRoutes(apiGroup, cfg.PKI, cfg.Store)
 
@@ -655,6 +663,10 @@ func NewServer(cfg Config) (*Server, error) {
 		if cfg.HAManager != nil {
 			haStatus = cfg.HAManager.GetStatus()
 		}
+		wafStatus := waf.WAFStatus{Mode: "off"}
+		if cfg.WAFManager != nil {
+			wafStatus = cfg.WAFManager.GetSummary()
+		}
 		return c.JSON(http.StatusOK, map[string]any{
 			"version":    cfg.Version,
 			"commit":     cfg.Commit,
@@ -666,6 +678,7 @@ func NewServer(cfg Config) (*Server, error) {
 			"ping_mode":  ping.GetPingMode(),
 			"receivers":  receivers,
 			"ha":         haStatus,
+			"waf":        wafStatus,
 		})
 	})
 
@@ -4164,6 +4177,8 @@ func NewServer(cfg Config) (*Server, error) {
 		pki:        cfg.PKI,
 		authMgr:    authMgr,
 		certMgr:    cfg.CertManager,
+		haMgr:      cfg.HAManager,
+		wafMgr:     cfg.WAFManager,
 		httpPort:   cfg.HTTPPort,
 		useTLS:     cfg.UseTLS,
 	}, nil

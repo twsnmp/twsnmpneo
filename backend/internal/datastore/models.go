@@ -1,6 +1,12 @@
 package datastore
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"fmt"
+	"net"
+	"sort"
+	"strings"
+)
 
 // DrawItemType represents the shape/type of a draw item on the map.
 type DrawItemType int
@@ -814,6 +820,134 @@ type BackupStatusEnt struct {
 	LastBackupSize int64            `json:"last_backup_size"`
 	NextBackupTime int64            `json:"next_backup_time"` // UnixNano
 	Backups        []*BackupFileInfo `json:"backups"`
+}
+
+// WAFConfEnt holds built-in Coraza WAF configuration stored in config/wafConf.
+type WAFConfEnt struct {
+	Mode                    string   `json:"Mode"`                    // "off" (default), "detection", "on"
+	ParanoiaLevel           int      `json:"ParanoiaLevel"`           // 1..4 (default: 1)
+	InboundAnomalyThreshold int      `json:"InboundAnomalyThreshold"` // >= 1 (default: 5)
+	MaxRequestBodyKB        int      `json:"MaxRequestBodyKB"`        // default: 1024 (1 MiB), range: 64..16384
+	ApplyTWSNMPPreset       bool     `json:"ApplyTWSNMPPreset"`       // default: true
+	TrustedProxies          []string `json:"TrustedProxies"`          // Proxy IP/CIDRs trusted for XFF/X-Real-IP
+	AllowedIPs              []string `json:"AllowedIPs"`              // Client IP/CIDRs exempted from WAF inspection
+	ExcludedPaths           []string `json:"ExcludedPaths"`           // Paths exempted from WAF inspection
+	DisabledRuleIDs         []int    `json:"DisabledRuleIDs"`         // CRS rule IDs to disable via SecRuleRemoveById
+	RateLimitPerMin         int      `json:"RateLimitPerMin"`         // Max EventLog writes per minute (default: 30, 0=disabled)
+}
+
+// DefaultWAFConf returns the default WAF configuration (off, zero overhead).
+func DefaultWAFConf() WAFConfEnt {
+	return WAFConfEnt{
+		Mode:                    "off",
+		ParanoiaLevel:           1,
+		InboundAnomalyThreshold: 5,
+		MaxRequestBodyKB:        1024,
+		ApplyTWSNMPPreset:       true,
+		TrustedProxies:          []string{},
+		AllowedIPs:              []string{},
+		ExcludedPaths:           []string{},
+		DisabledRuleIDs:         []int{},
+		RateLimitPerMin:         30,
+	}
+}
+
+// NormalizeWAFConf validates and normalizes a WAFConfEnt in-place.
+func NormalizeWAFConf(c *WAFConfEnt) error {
+	if c == nil {
+		return ErrInvalidParams
+	}
+	c.Mode = strings.ToLower(strings.TrimSpace(c.Mode))
+	switch c.Mode {
+	case "", "off":
+		c.Mode = "off"
+	case "detection", "on":
+	default:
+		return fmt.Errorf("invalid WAF mode %q: must be off, detection, or on", c.Mode)
+	}
+	if c.ParanoiaLevel < 1 {
+		c.ParanoiaLevel = 1
+	} else if c.ParanoiaLevel > 4 {
+		c.ParanoiaLevel = 4
+	}
+	if c.InboundAnomalyThreshold < 1 {
+		c.InboundAnomalyThreshold = 5
+	}
+	if c.MaxRequestBodyKB <= 0 {
+		c.MaxRequestBodyKB = 1024
+	} else if c.MaxRequestBodyKB < 64 {
+		c.MaxRequestBodyKB = 64
+	} else if c.MaxRequestBodyKB > 16384 {
+		c.MaxRequestBodyKB = 16384
+	}
+	if c.RateLimitPerMin < 0 {
+		c.RateLimitPerMin = 0
+	}
+
+	var err error
+	if c.TrustedProxies, err = normalizeCIDRList(c.TrustedProxies, "trusted proxy"); err != nil {
+		return err
+	}
+	if c.AllowedIPs, err = normalizeCIDRList(c.AllowedIPs, "allowed IP"); err != nil {
+		return err
+	}
+
+	paths := make([]string, 0, len(c.ExcludedPaths))
+	seenPath := make(map[string]struct{}, len(c.ExcludedPaths))
+	for _, raw := range c.ExcludedPaths {
+		p := strings.TrimSpace(raw)
+		if p == "" {
+			continue
+		}
+		if !strings.HasPrefix(p, "/") {
+			p = "/" + p
+		}
+		if _, exists := seenPath[p]; !exists {
+			seenPath[p] = struct{}{}
+			paths = append(paths, p)
+		}
+	}
+	c.ExcludedPaths = paths
+
+	ruleMap := make(map[int]struct{}, len(c.DisabledRuleIDs))
+	rules := make([]int, 0, len(c.DisabledRuleIDs))
+	for _, id := range c.DisabledRuleIDs {
+		if id < 1 || id > 99999999 {
+			return fmt.Errorf("invalid CRS rule ID %d: must be between 1 and 99999999", id)
+		}
+		if _, exists := ruleMap[id]; !exists {
+			ruleMap[id] = struct{}{}
+			rules = append(rules, id)
+		}
+	}
+	sort.Ints(rules)
+	c.DisabledRuleIDs = rules
+	return nil
+}
+
+func normalizeCIDRList(items []string, label string) ([]string, error) {
+	out := make([]string, 0, len(items))
+	seen := make(map[string]struct{}, len(items))
+	for _, raw := range items {
+		s := strings.TrimSpace(raw)
+		if s == "" {
+			continue
+		}
+		if strings.Contains(s, "/") {
+			if _, _, err := net.ParseCIDR(s); err != nil {
+				return nil, fmt.Errorf("invalid %s CIDR %q: %w", label, s, err)
+			}
+		} else {
+			if net.ParseIP(s) == nil {
+				return nil, fmt.Errorf("invalid %s IP %q", label, s)
+			}
+		}
+		if _, exists := seen[s]; !exists {
+			seen[s] = struct{}{}
+			out = append(out, s)
+		}
+	}
+	return out, nil
 }
 
 

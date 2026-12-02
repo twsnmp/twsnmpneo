@@ -368,6 +368,7 @@ export interface SystemInfo {
   ping_mode?: string;
   receivers?: Record<string, ReceiverStatusInfo>;
   ha?: HAStatus;
+  waf?: WAFStatus;
 }
 
 export interface UpdateInfo {
@@ -4472,6 +4473,97 @@ export async function triggerHASync(): Promise<HAStatus> {
     throw new Error(data.error || `HA sync failed: ${res.statusText}`);
   }
   return await res.json();
+}
+
+export interface WAFConfEnt {
+  Mode: "off" | "detection" | "on";
+  ParanoiaLevel: number;
+  InboundAnomalyThreshold: number;
+  MaxRequestBodyKB: number;
+  ApplyTWSNMPPreset: boolean;
+  TrustedProxies: string[];
+  AllowedIPs: string[];
+  ExcludedPaths: string[];
+  DisabledRuleIDs: number[];
+  RateLimitPerMin: number;
+}
+
+export interface WAFEventEnt {
+  time: number;
+  client_ip: string;
+  method: string;
+  uri: string;
+  action: "blocked" | "detected";
+  rule_ids: number[];
+  message: string;
+}
+
+export interface WAFStatus {
+  mode: "off" | "detection" | "on";
+  active: boolean;
+  checked: number;
+  detected: number;
+  blocked: number;
+  rate_limited_drops: number;
+  recent_event_count: number;
+}
+
+export async function fetchWAFStatus(): Promise<WAFStatus> {
+  const res = await apiFetch(`${API_BASE}/waf/status`);
+  if (!res.ok) {
+    throw new Error(`Failed to fetch WAF status: ${res.statusText}`);
+  }
+  return await res.json();
+}
+
+export async function fetchWAFConfig(): Promise<{
+  config: WAFConfEnt;
+  events: WAFEventEnt[];
+  status: WAFStatus;
+}> {
+  const res = await apiFetch(`${API_BASE}/waf/config`);
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || `Failed to fetch WAF config: ${res.statusText}`);
+  }
+  return await res.json();
+}
+
+export async function saveWAFConfig(
+  cfg: WAFConfEnt,
+): Promise<{ status: string; config: WAFConfEnt; waf_status: WAFStatus }> {
+  const res = await apiFetch(`${API_BASE}/waf/config`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(cfg),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || `Failed to save WAF config: ${res.statusText}`);
+  }
+  return await res.json();
+}
+
+export async function resetWAFStats(): Promise<void> {
+  const res = await apiFetch(`${API_BASE}/waf/stats/reset`, {
+    method: "POST",
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || `Failed to reset WAF stats: ${res.statusText}`);
+  }
+}
+
+export async function disableWAFRule(ruleId: number): Promise<void> {
+  const res = await apiFetch(`${API_BASE}/waf/rules/disable`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ rule_id: ruleId }),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || `Failed to disable WAF rule: ${res.statusText}`);
+  }
 }
 
 

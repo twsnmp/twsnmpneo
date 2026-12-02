@@ -808,6 +808,38 @@
         </div>
       {/if}
 
+      {#if sysInfo?.waf}
+        <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/80 p-5 shadow-sm dark:shadow-lg space-y-3">
+          <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
+            <div class="flex items-center gap-2">
+              <ShieldCheck class="h-4 w-4 text-cyan-600 dark:text-cyan-400" />
+              <h3 class="text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider">{$_('waf.title')}</h3>
+            </div>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase {sysInfo.waf.mode === 'on' ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400' : sysInfo.waf.mode === 'detection' ? 'bg-amber-500/20 text-amber-600 dark:text-amber-400' : 'bg-slate-200 dark:bg-slate-800 text-slate-500'}">
+              {sysInfo.waf.mode}
+            </span>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+            <div class="rounded-xl border border-slate-200/80 dark:border-slate-800/60 bg-slate-50 dark:bg-slate-950/60 p-3">
+              <div class="text-[10px] text-slate-500 dark:text-slate-400">{$_('waf.checked')}</div>
+              <div class="font-mono font-semibold text-slate-900 dark:text-slate-100 mt-0.5">{sysInfo.waf.checked}</div>
+            </div>
+            <div class="rounded-xl border border-slate-200/80 dark:border-slate-800/60 bg-slate-50 dark:bg-slate-950/60 p-3">
+              <div class="text-[10px] text-slate-500 dark:text-slate-400">{$_('waf.detected')}</div>
+              <div class="font-mono font-semibold text-amber-600 dark:text-amber-400 mt-0.5">{sysInfo.waf.detected}</div>
+            </div>
+            <div class="rounded-xl border border-slate-200/80 dark:border-slate-800/60 bg-slate-50 dark:bg-slate-950/60 p-3">
+              <div class="text-[10px] text-slate-500 dark:text-slate-400">{$_('waf.blocked')}</div>
+              <div class="font-mono font-semibold text-rose-600 dark:text-rose-400 mt-0.5">{sysInfo.waf.blocked}</div>
+            </div>
+            <div class="rounded-xl border border-slate-200/80 dark:border-slate-800/60 bg-slate-50 dark:bg-slate-950/60 p-3">
+              <div class="text-[10px] text-slate-500 dark:text-slate-400">{$_('waf.rateDropped')}</div>
+              <div class="font-mono font-semibold text-slate-700 dark:text-slate-300 mt-0.5">{sysInfo.waf.rate_limited_drops}</div>
+            </div>
+          </div>
+        </div>
+      {/if}
+
       <!-- Protocol Servers Overview Card -->
       <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/80 p-5 shadow-sm dark:shadow-lg space-y-4">
         <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">

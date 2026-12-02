@@ -195,6 +195,8 @@ type DataStore interface {
 	// Database Backup, Rotation & Restore
 	GetBackupConf(ctx context.Context) (*BackupConfEnt, error)
 	SaveBackupConf(ctx context.Context, conf *BackupConfEnt) error
+	GetWAFConf(ctx context.Context) (*WAFConfEnt, error)
+	SaveWAFConf(ctx context.Context, conf *WAFConfEnt) error
 	BackupDB(ctx context.Context, dstFile string, configOnly bool) (int64, error)
 	RotateBackups(backupDir string, maxGenerations int) error
 	ListBackups(backupDir string) ([]*BackupFileInfo, error)

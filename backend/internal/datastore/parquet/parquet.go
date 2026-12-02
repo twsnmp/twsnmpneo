@@ -202,6 +202,7 @@ func (s *Store) Flush() error {
 	tc := 0
 	ac := 0
 	sf := 0
+	wc := 0
 	oc := 0
 
 	type flushTarget struct {
@@ -226,6 +227,8 @@ func (s *Store) Flush() error {
 			ac += count
 		case "sflow", "sflowCounter":
 			sf += count
+		case "waf":
+			wc += count
 		default:
 			oc += count
 		}
@@ -265,7 +268,7 @@ func (s *Store) Flush() error {
 	}
 	wg.Wait()
 
-	slog.Info("Flush completed", "syslog", sc, "netflow", nfc, "trap", tc, "arplog", ac, "sflow", sf, "other", oc, "duration", time.Since(st))
+	slog.Info("Flush completed", "syslog", sc, "netflow", nfc, "trap", tc, "arplog", ac, "sflow", sf, "waf", wc, "other", oc, "duration", time.Since(st))
 	return firstErr
 }
 

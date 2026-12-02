@@ -1,6 +1,6 @@
 <script lang="ts">
   import { _ } from "svelte-i18n";
-  import { FileText, Server, AlertTriangle, BarChart3, Activity } from "@lucide/svelte";
+  import { FileText, Server, AlertTriangle, BarChart3, Activity, Shield } from "@lucide/svelte";
   import type { LogCategory } from "./types";
 
   interface Props {
@@ -34,6 +34,7 @@
     { id: "netflow", name: $_('log.categories.netflow'), icon: BarChart3 },
     { id: "sflow", name: $_('log.categories.sflow'), icon: Activity },
     { id: "arp", name: $_('log.categories.arp'), icon: Server },
+    { id: "waf", name: $_('log.categories.waf'), icon: Shield },
   ]);
 </script>
 

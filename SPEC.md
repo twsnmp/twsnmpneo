@@ -75,6 +75,7 @@ Google Antigravity 2.0 must treat this document as the Single Source of Truth (S
   * Embedded MQTT Broker & Client
   * Private PKI (Certificate Authority, SCEP, ACME, EST RFC 7030, OCSP)
   * Web & API Server TLS / ACME Client: `github.com/go-acme/lego/v4` for automated server certificate issuance and zero-downtime hot-reload.
+  * Built-in Web Application Firewall (WAF): `github.com/corazawaf/coraza/v3` + embedded OWASP Core Rule Set v4 (`github.com/corazawaf/coraza-coreruleset/crs/v4`).
 * **Notifications**:
   * Email (SMTP / OAuth2), Slack, LINE, Microsoft Teams, Discord, Mattermost, Chatwork, and Webhooks.
 * **Internationalization (i18n)**:
@@ -116,7 +117,8 @@ twsnmpneo/
 │   │   ├── pki/                  # Private Root CA, TLS cert issuance, SCEP, ACME
 │   │   ├── polling/              # Monitoring pollers (Ping, SNMP, HTTP, TCP, DNS, NTP, TLS, Script, gNMI, Env)
 │   │   ├── receiver/             # Ingestion servers (Syslog, TRAP, NetFlow, sFlow, OTel, MQTT, ARPWatch)
-│   │   └── report/               # Aggregation engine (IPAM, Devices, Flows, Windows, Sensors, Certs)
+│   │   ├── report/               # Aggregation engine (IPAM, Devices, Flows, Windows, Sensors, Certs)
+│   │   └── waf/                  # Built-in Coraza WAF (v3 + OWASP CRS v4) Echo middleware & audit
 │   └── web/                      # Embedded frontend static assets (web.go)
 ├── frontend/
 │   ├── src/
@@ -877,6 +879,24 @@ Cross-platform, autonomous Active-Standby High Availability (`backend/internal/h
   - Top header displays a prominent `STANDBY (Read-Only)` status badge with sync age when viewing a Standby node, and `SystemView.svelte` renders an HA status & switchover card when HA is enabled.
   - Reference deployment templates under `deploy/ha/` provide turnkey Docker Compose + HAProxy failover, Nginx LB, and Linux Keepalived (VRRP) configurations.
 
+
+---
+
+### 4.17 Built-in Web Application Firewall (Coraza WAF)
+
+Pure-Go embedded WAF (`backend/internal/waf`) protecting the main Echo Web/API server (`backend/internal/api/server.go`) using **OWASP Coraza v3** and embedded **OWASP Core Rule Set (CRS) v4**:
+
+* **3-Mode Operation & Zero-Overhead Default**:
+  - Supports `off` (default — Coraza engine is not compiled, zero startup/memory overhead), `detection` (`SecRuleEngine DetectionOnly`), and `on` (`SecRuleEngine On`).
+  - Configurable via admin-only Web UI (`ConfigTabWaf.svelte` in `ConfigModal.svelte`), REST API (`GET/POST /api/waf/config`, `POST /api/waf/stats/reset`, `GET /api/waf/status`), and CLI flags / environment variables (`-waf-mode` / `TWSNMP_WAF_MODE`, `-waf-trusted-proxies` / `TWSNMP_WAF_TRUSTED_PROXIES`).
+  - Configuration (`WAFConfEnt`) is stored separately from `MapConfEnt` in bbolt (`config/wafConf`) so only `admin` users can modify WAF rules, while still participating in HA database replication and automatic reload upon Standby promotion.
+* **Safe Stream Handling & False-Positive Mitigation**:
+  - Preserves `req.Body` via `io.MultiReader` after bounded inspection (`MaxRequestBodyKB`) so downstream JSON/multipart handlers never encounter premature EOF.
+  - Fast-path bypasses static SPA assets, WebSockets, ACME HTTP-01 challenges, and HMAC-authenticated HA replication (`/api/ha/peer/*`). Dedicated PKI (`pki/httpsvr.go`) and OTel listeners are outside WAF scope.
+  - `ApplyTWSNMPPreset` (default `true`) skips request-body inspection on **verified authenticated** operational routes (`/api/ai/`, `/api/pollings`, `/api/logs/`, `/api/otel/`, `/api/tools/`, `/api/mib/`, `/api/conf/`, `/api/system/backup`, `/api/import/`, `/api/mcp`, and `multipart/form-data`) and disables CRS rule `920350` (numeric IP Host header) without weakening unauthenticated endpoints.
+* **Anti-Spoofing & Parquet Log Analytics (`WAFView.svelte`)**:
+  - `TrustedProxies` CIDR list controls whether `X-Forwarded-For` / `X-Real-IP` headers are honored for `clientIP` extraction and `AllowedIPs` bypass; when empty, `RemoteAddr` is always used.
+  - Summarizes matched rules into at most 1 event per request in an in-memory 50-entry ring buffer and persists logs to **Apache Parquet** (`type: "waf"`, `<datadir>/logs/waf/*.parquet`) instead of `EventLog` (bbolt), with a dedicated search and analytics view (`WAFView.svelte`).
 
 ---
 

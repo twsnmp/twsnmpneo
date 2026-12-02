@@ -18,6 +18,7 @@
   import LogChart from "./log/LogChart.svelte";
   import LogActionBar from "./log/LogActionBar.svelte";
   import LogTable from "./log/LogTable.svelte";
+  import WAFView from "./WAFView.svelte";
   import {
     parseEventLogs,
     parseParquetLogs,
@@ -47,6 +48,7 @@
     netflow: { start: "", end: "", level: "all", type: "", source: "", keyword: "", single: true, srcPort: "", dstAddr: "", dstPort: "", protocol: "", tcpFlags: "" },
     sflow: { start: "", end: "", level: "all", type: "", source: "", keyword: "", single: true, srcPort: "", dstAddr: "", dstPort: "", protocol: "" },
     arp: { start: "", end: "", level: "all", type: "", source: "", keyword: "", mac: "", state: "" },
+    waf: { start: "", end: "", level: "all", type: "", source: "", keyword: "" },
   });
 
   let categoryFilters = $state<Record<LogCategory, FilterState>>(createDefaultFilters());
@@ -141,6 +143,9 @@
     });
     try {
       await refreshCounts();
+      if (activeTab === "waf") {
+        return;
+      }
       const currentFilter = categoryFilters[activeTab];
       let startTime = 0;
       let endTime = 0;
@@ -384,58 +389,64 @@
   />
 
   <!-- Right Main Content Canvas -->
-  <div class="flex-1 overflow-hidden flex flex-col p-4 gap-3 min-w-0">
-    <!-- Top Reception Status Graph (Collapsible) -->
-    <LogChart
-      {activeTab}
-      logs={structuredLogs}
-      bind:chartZoomRange
-    />
+  {#if activeTab === "waf"}
+    <div class="flex-1 overflow-hidden flex flex-col min-w-0">
+      <WAFView onLogsChanged={refreshCounts} />
+    </div>
+  {:else}
+    <div class="flex-1 overflow-hidden flex flex-col p-4 gap-3 min-w-0">
+      <!-- Top Reception Status Graph (Collapsible) -->
+      <LogChart
+        {activeTab}
+        logs={structuredLogs}
+        bind:chartZoomRange
+      />
 
-    <!-- Action Bar: Search, Filters, Column Selector, Report, Export -->
-    <LogActionBar
-      {activeTab}
-      bind:searchQuery
-      filterState={currentFilterState}
-      {currentColumns}
-      {columnVisibility}
-      bind:sflowCounter
-      {loading}
-      onOpenFilter={() => (showFilterModal = true)}
-      onClearFilter={handleClearFilter}
-      onToggleColumn={toggleColumn}
-      onSflowCounterToggle={() => {
-        currentPage = 1;
-        loadCurrentLogs();
-      }}
-      onOpenReport={() => (showReportModal = true)}
-      onDeleteAll={handleDeleteAll}
-      onExportCSV={handleExportCSV}
-      onExportExcel={handleExportExcel}
-      onRefresh={loadCurrentLogs}
-    />
+      <!-- Action Bar: Search, Filters, Column Selector, Report, Export -->
+      <LogActionBar
+        {activeTab}
+        bind:searchQuery
+        filterState={currentFilterState}
+        {currentColumns}
+        {columnVisibility}
+        bind:sflowCounter
+        {loading}
+        onOpenFilter={() => (showFilterModal = true)}
+        onClearFilter={handleClearFilter}
+        onToggleColumn={toggleColumn}
+        onSflowCounterToggle={() => {
+          currentPage = 1;
+          loadCurrentLogs();
+        }}
+        onOpenReport={() => (showReportModal = true)}
+        onDeleteAll={handleDeleteAll}
+        onExportCSV={handleExportCSV}
+        onExportExcel={handleExportExcel}
+        onRefresh={loadCurrentLogs}
+      />
 
-    <!-- Table Container -->
-    <LogTable
-      {activeTab}
-      {visibleColumns}
-      {paginatedLogs}
-      totalLogsCount={sortedLogs.length}
-      {loading}
-      bind:sortColumn
-      bind:sortDirection
-      bind:currentPage
-      bind:pageSize
-      {totalPages}
-      onSort={handleSort}
-      onAskAI={handleAskAI}
-      onPageChange={(page) => (currentPage = page)}
-      onPageSizeChange={(size) => {
-        pageSize = size;
-        currentPage = 1;
-      }}
-    />
-  </div>
+      <!-- Table Container -->
+      <LogTable
+        {activeTab}
+        {visibleColumns}
+        {paginatedLogs}
+        totalLogsCount={sortedLogs.length}
+        {loading}
+        bind:sortColumn
+        bind:sortDirection
+        bind:currentPage
+        bind:pageSize
+        {totalPages}
+        onSort={handleSort}
+        onAskAI={handleAskAI}
+        onPageChange={(page) => (currentPage = page)}
+        onPageSizeChange={(size) => {
+          pageSize = size;
+          currentPage = 1;
+        }}
+      />
+    </div>
+  {/if}
 
   <!-- Search Criteria Modal -->
   <LogFilterModal

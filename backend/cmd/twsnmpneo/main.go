@@ -33,6 +33,7 @@ import (
 	"github.com/twsnmp/twsnmpneo/backend/internal/service"
 	"github.com/twsnmp/twsnmpneo/backend/internal/topology"
 	"github.com/twsnmp/twsnmpneo/backend/internal/updater"
+	"github.com/twsnmp/twsnmpneo/backend/internal/waf"
 )
 
 var (
@@ -99,9 +100,11 @@ type serverConfig struct {
 	httpPort        int
 	hostName        string
 	ipAddr          string
-	mcpFrom         string
-	mcpMode         string
-	haOverrides     ha.CLIOverrides
+	mcpFrom           string
+	mcpMode           string
+	wafMode           string
+	wafTrustedProxies string
+	haOverrides       ha.CLIOverrides
 	explicitFlags   map[string]bool
 }
 
@@ -456,6 +459,10 @@ func main() {
 		haSyncParquet     = fs.Bool("ha-sync-parquet", true, "Replicate Parquet raw/metric log files to Standby")
 		haStandbyReceiver = fs.String("ha-standby-receiver", "", "Standby receiver socket mode (silent_drop or close)")
 		haInsecureTLS     = fs.Bool("ha-insecure-tls", false, "Skip TLS certificate verification for HA peer URL")
+
+		// Built-in Coraza WAF flags
+		wafMode           = fs.String("waf-mode", "", "Built-in Coraza WAF mode (off, detection, on)")
+		wafTrustedProxies = fs.String("waf-trusted-proxies", "", "Comma-separated trusted proxy IPs/CIDRs for WAF client IP extraction")
 	)
 
 	// Environment variable overrides (TWSNMP_<NAME> and legacy TWSNMPFC_<NAME>)
@@ -707,8 +714,10 @@ func main() {
 		httpPort:        *httpPort,
 		hostName:        *hostName,
 		ipAddr:          *ipAddr,
-		mcpFrom:         *mcpFrom,
-		mcpMode:         *mcpMode,
+		mcpFrom:           *mcpFrom,
+		mcpMode:           *mcpMode,
+		wafMode:           *wafMode,
+		wafTrustedProxies: *wafTrustedProxies,
 		haOverrides: ha.CLIOverrides{
 			HasEnable:          explicitFlags["ha-enable"],
 			Enable:             *haEnable,
@@ -986,6 +995,32 @@ func runServer(ctx context.Context, cfg serverConfig) error {
 	notifyMgr := notify.New(store, sysMon, pqStore)
 
 	// Initialize High Availability (Active-Standby) Manager
+	// Initialize Built-in Coraza WAF Manager (lazy-compiled when mode != off)
+	wafMgr, err := waf.NewManager(ctx, store, pqStore)
+	if err != nil {
+		return fmt.Errorf("failed to initialize WAF manager: %w", err)
+	}
+	if cfg.wafMode != "" || cfg.wafTrustedProxies != "" {
+		wafConf := wafMgr.GetConfig()
+		if cfg.wafMode != "" {
+			wafConf.Mode = cfg.wafMode
+		}
+		if cfg.wafTrustedProxies != "" {
+			var proxies []string
+			for _, p := range strings.Split(cfg.wafTrustedProxies, ",") {
+				if trimmed := strings.TrimSpace(p); trimmed != "" {
+					proxies = append(proxies, trimmed)
+				}
+			}
+			wafConf.TrustedProxies = proxies
+		}
+		if err := wafMgr.ApplyConfig(wafConf); err != nil {
+			return fmt.Errorf("failed to apply WAF CLI overrides: %w", err)
+		}
+		_ = store.SaveWAFConf(ctx, &wafConf)
+	}
+
+	// Initialize HA Manager (Active-Standby Redundancy)
 	haMgr, err := ha.NewManager(ha.Options{
 		DataDir:   cfg.dataDir,
 		Version:   version,
@@ -998,6 +1033,11 @@ func runServer(ctx context.Context, cfg serverConfig) error {
 			topology.SetPaused(standby)
 			anomalySvc.SetPaused(standby)
 			recvMgr.SetStandbyMode(standby, receiverMode)
+			if !standby && wafMgr != nil {
+				if err := wafMgr.ReloadFromStore(context.Background()); err != nil {
+					slog.Warn("Failed to reload WAF config on HA promotion", "error", err)
+				}
+			}
 		},
 	})
 	if err != nil {
@@ -1075,6 +1115,7 @@ func runServer(ctx context.Context, cfg serverConfig) error {
 		Receivers:      receiversInfo,
 		CertManager:    certMgr,
 		HAManager:      haMgr,
+		WAFManager:     wafMgr,
 		Updater:        upd,
 		HTTPPort:       cfg.httpPort,
 		UseTLS:         useTLS,

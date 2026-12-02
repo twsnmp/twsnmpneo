@@ -508,6 +508,22 @@ Windows・macOS・Linux・Docker・クラウド環境で OS を問わず動作�
   - **Standby 待機制御とレシーバモード**: Standby 中はポーリング・通知・トポロジー監視・AI 異常計算および変更系 API（`409 Conflict`）を停止。レシーバは DB/Parquet への保存を停止し、ソケット挙動として `silent_drop`（既定：Dual-Send 機器への ICMP Port Unreachable 抑止）と `close`（ポート閉鎖）を選択可能。
   - **HA 相互死活監視と連携テンプレート**: 昇格・降格時だけでなく、Active が Standby の応答断・同期遅延（`warn`）および復旧（`repair`）を自動検知してイベントログ記録＆通知を実行。また `deploy/ha/` に Docker Compose + HAProxy、Nginx LB、Keepalived の実践設定例を同梱。
 
+### 4.17 組み込み Web Application Firewall (Coraza WAF)
+
+**OWASP Coraza v3** と組み込み **OWASP Core Rule Set (CRS) v4**（Pure Go / CGO 不要）により、メイン Web/API サーバー（`backend/internal/api/server.go`）を保護する組み込み WAF（`backend/internal/waf`）：
+
+* **3 段階の動作モードと未使用時オーバーヘッドゼロ**:
+  - `off`（既定・Coraza エンジンをコンパイルせず起動時間/メモリ消費ゼロ）、`detection`（`SecRuleEngine DetectionOnly`）、`on`（`SecRuleEngine On`）を切替可能。
+  - 管理者専用 Web UI（`ConfigModal.svelte` 内 `ConfigTabWaf.svelte`）、REST API（`GET/POST /api/waf/config`, `POST /api/waf/stats/reset`, `GET /api/waf/status`）、CLI フラグ／環境変数（`-waf-mode` / `TWSNMP_WAF_MODE`, `-waf-trusted-proxies` / `TWSNMP_WAF_TRUSTED_PROXIES`）で設定可能。
+  - 設定（`WAFConfEnt`）は `MapConfEnt` から分離して bbolt（`config/wafConf`）に保存し、`admin` 権限のみ更新可能としつつ HA レプリケーションおよび Standby 昇格時の自動リロードに対応。
+* **安全なボディ復元と誤検知対策**:
+  - `MaxRequestBodyKB` 上限内で検査したリクエストボディを `io.MultiReader` で `req.Body` に差し戻し、後続の JSON / マルチパートハンドラを破壊しない。
+  - 静的 SPA アセット、WebSocket、ACME HTTP-01 チャレンジ、HMAC 認証済み HA 同期（`/api/ha/peer/*`）はファストパス除外（PKI 専用 HTTP/EST/ACME サーバーおよび OTel レシーバは対象外）。
+  - `ApplyTWSNMPPreset`（既定 `true`）により、有効な JWT 認証済みリクエストに限り運用系 API（`/api/ai/`, `/api/pollings`, `/api/logs/`, `/api/otel/`, `/api/tools/`, `/api/mib/`, `/api/conf/`, `/api/system/backup`, `/api/import/`, `/api/mcp`, `multipart/form-data`）のボディ検査をスキップし、数値 IP の Host ヘッダを検知する CRS ルール `920350` を除外。
+* **IP 偽装防止と Parquet ログ検索・分析画面 (`WAFView.svelte`)**:
+  - `TrustedProxies`（CIDR リスト）に一致するプロキシ経由時のみ `X-Forwarded-For` / `X-Real-IP` を信頼し、未設定時は常に `RemoteAddr` を採用。
+  - 1 リクエスト最大 1 件に集約してメモリ内リングバッファ（最大 50 件）へ記録するとともに、`EventLog`（bbolt）ではなく **Apache Parquet（`type: "waf"`）** へ永続化し、専用の検索・分析画面（`WAFView.svelte`）で可視化・検索・CSV 出力が可能。
+
 ---
 
 ## 5. テスト & 品質保証方針
