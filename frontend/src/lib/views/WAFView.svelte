@@ -220,8 +220,10 @@
 
   const handleDeleteLogs = async () => {
     const ok = await showConfirm({
-      title: $_("wafView.btnDelete"),
+      title: $_("common.confirmDelete") || $_("wafView.btnDelete"),
       message: $_("wafView.deleteConfirm"),
+      type: "danger",
+      confirmText: $_("common.delete") || "削除",
     });
     if (!ok) return;
     try {
@@ -229,7 +231,7 @@
       allLogs = [];
       await loadLogs();
     } catch (e: any) {
-      await showAlert({ title: $_("common.error"), message: e?.message || $_("wafView.deleteError") });
+      await showAlert({ title: $_("common.error"), message: e?.message || $_("wafView.deleteError"), type: "danger" });
     }
   };
 

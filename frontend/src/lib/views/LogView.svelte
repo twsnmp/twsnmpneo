@@ -144,6 +144,8 @@
     try {
       await refreshCounts();
       if (activeTab === "waf") {
+        rawParquetLogs = [];
+        eventLogs = [];
         return;
       }
       const currentFilter = categoryFilters[activeTab];
