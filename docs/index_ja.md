@@ -3,7 +3,7 @@ title: はじめてのTWSNMP NEO
 layout: default
 ---
 
-[English (英語版はこちら)](./index.html) | [ライフサイクル（リリース・導入・自動更新）](./lifecycle_ja.html) | [冗長化 (HA)](./ha_ja.html) | [MCP仕様](./mcp_ja.html) | [AIプロンプト](./prompt_ja.html)
+[English (英語版はこちら)](./index.html) | [ライフサイクル（リリース・導入・自動更新）](./lifecycle_ja.html) | [冗長化 (HA)](./ha_ja.html) | [WAF (Coraza)](./waf_ja.html) | [MCP仕様](./mcp_ja.html) | [AIプロンプト](./prompt_ja.html)
 
 # はじめてのTWSNMP NEO
 次世代コンテナネイティブ・Webベース ネットワーク管理システム

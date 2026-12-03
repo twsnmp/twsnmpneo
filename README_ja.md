@@ -25,6 +25,7 @@
 * **[はじめての TWSNMP NEO（日本語マニュアル）](https://twsnmp.github.io/twsnmpneo/index_ja.html)**
 * **[ライフサイクル（リリース・導入・自動更新）ガイド](https://twsnmp.github.io/twsnmpneo/lifecycle_ja.html)**
 * **[冗長化（Active-Standby HA）ガイド](https://twsnmp.github.io/twsnmpneo/ha_ja.html)**
+* **[組み込み WAF（Coraza WAF）ガイド](https://twsnmp.github.io/twsnmpneo/waf_ja.html)**
 * **[English Manual (英語マニュアル)](https://twsnmp.github.io/twsnmpneo/)**
 * **[MCP サーバー仕様・連携ガイド](https://twsnmp.github.io/twsnmpneo/mcp_ja.html)**
 * **[AI プロンプト・診断ガイド](https://twsnmp.github.io/twsnmpneo/prompt_ja.html)**
