@@ -166,8 +166,8 @@ func buildCorazaWAF(conf datastore.WAFConfEnt) (coraza.WAF, error) {
 	sb.WriteString("Include @owasp_crs/*.conf\n")
 
 	if conf.ApplyTWSNMPPreset {
-		// Allow direct numeric IP Host headers (e.g., http://127.0.0.1:8080 or LAN IP access).
-		sb.WriteString("SecRuleRemoveById 920350\n")
+		// Allow direct numeric IP Host headers (920350) and REST methods PUT/DELETE/PATCH (911100).
+		sb.WriteString("SecRuleRemoveById 920350 911100\n")
 	}
 
 	if len(conf.DisabledRuleIDs) > 0 {

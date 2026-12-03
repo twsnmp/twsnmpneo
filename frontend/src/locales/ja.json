@@ -54,6 +54,7 @@
     "wolSuccess": "Magic Packetを正常に送信しました"
   },
   "common": {
+    "all": "すべて",
     "ok": "OK",
     "cancel": "キャンセル",
     "save": "保存",

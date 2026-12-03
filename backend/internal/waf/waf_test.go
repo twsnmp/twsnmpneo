@@ -169,6 +169,39 @@ func TestWAF_NumericIPHostAllowedWithPreset(t *testing.T) {
 	}
 }
 
+func TestWAF_RESTMethodsAllowed(t *testing.T) {
+	store, pq, cleanup := setupWAFTestStore(t)
+	defer cleanup()
+
+	mgr, err := waf.NewManager(context.Background(), store, pq)
+	if err != nil {
+		t.Fatalf("NewManager: %v", err)
+	}
+	conf := datastore.DefaultWAFConf()
+	conf.Mode = "on"
+	if err := mgr.ApplyConfig(conf); err != nil {
+		t.Fatalf("ApplyConfig: %v", err)
+	}
+
+	e := echo.New()
+	e.Use(mgr.EchoMiddleware(nil, nil))
+	for _, m := range []string{http.MethodDelete, http.MethodPut, http.MethodPatch} {
+		e.Add(m, "/api/logs/events", func(c echo.Context) error {
+			return c.NoContent(http.StatusOK)
+		})
+	}
+
+	for _, m := range []string{http.MethodDelete, http.MethodPut, http.MethodPatch} {
+		req := httptest.NewRequest(m, "/api/logs/events", nil)
+		req.RemoteAddr = "127.0.0.1:54321"
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Errorf("method %s expected 200, got %d (body=%s)", m, rec.Code, rec.Body.String())
+		}
+	}
+}
+
 func TestWAF_DetectionModeAllowsAndLogsParquet(t *testing.T) {
 	store, pq, cleanup := setupWAFTestStore(t)
 	defer cleanup()

@@ -54,6 +54,7 @@
     "wolSuccess": "Magic packet dispatched successfully"
   },
   "common": {
+    "all": "All",
     "ok": "OK",
     "cancel": "Cancel",
     "save": "Save",
