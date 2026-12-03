@@ -10,7 +10,7 @@ WORKDIR /app/frontend
 
 RUN corepack enable && corepack prepare pnpm@latest --activate
 
-COPY frontend/package.json frontend/pnpm-lock.yaml ./
+COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml frontend/.npmrc frontend/.pnpmfile.cjs ./
 RUN pnpm install --frozen-lockfile --ignore-scripts
 
 COPY frontend/ ./
