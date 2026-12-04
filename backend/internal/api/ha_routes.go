@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -130,6 +131,16 @@ func registerHARoutes(apiGroup *echo.Group, haMgr *ha.Manager) {
 					status = http.StatusForbidden
 				} else if errors.Is(err, ha.ErrHADisabled) {
 					status = http.StatusServiceUnavailable
+				}
+				slog.Warn("HA peer request rejected",
+					"method", c.Request().Method,
+					"path", c.Request().URL.Path,
+					"remote", c.Request().RemoteAddr,
+					"status", status,
+					"error", err,
+				)
+				if errors.Is(err, ha.ErrInvalidSig) || errors.Is(err, ha.ErrTimestampSkew) {
+					haMgr.RecordPeerAuthError(err)
 				}
 				return c.JSON(status, map[string]string{"error": err.Error()})
 			}

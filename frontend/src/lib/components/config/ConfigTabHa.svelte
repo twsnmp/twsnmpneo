@@ -6,6 +6,7 @@
     fetchHAStatus,
     saveHAConfig,
     generateHASecret,
+    getHAPeerErrorKey,
     triggerHASwitchover,
     triggerHASync,
     type HAConfig,
@@ -326,6 +327,19 @@
             <span class="font-mono text-slate-800 dark:text-slate-200">{status.node_id}</span>
           </div>
         </div>
+        {#if status.last_peer_error}
+          {@const peerErrKey = getHAPeerErrorKey(status.last_peer_error)}
+          <div class="flex items-start gap-2 rounded-lg border border-rose-300 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/40 px-3 py-2 text-[11px] text-rose-700 dark:text-rose-300">
+            <AlertTriangle class="h-3.5 w-3.5 shrink-0 mt-0.5 text-rose-600 dark:text-rose-400" />
+            <div class="min-w-0 break-all">
+              <span class="font-semibold">{$_("ha.peerError")}: </span>
+              <span>{peerErrKey ? $_(peerErrKey) : status.last_peer_error}</span>
+              {#if peerErrKey}
+                <span class="ml-1 font-mono text-[10px] opacity-80">({status.last_peer_error})</span>
+              {/if}
+            </div>
+          </div>
+        {/if}
         {#if status.last_sync_error}
           <div class="text-[11px] text-rose-600 dark:text-rose-400 font-mono break-all">
             {$_("ha.syncError")}: {status.last_sync_error}

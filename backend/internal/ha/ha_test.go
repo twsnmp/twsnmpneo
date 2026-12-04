@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -581,6 +582,115 @@ func TestDualActiveResolutionAndStandbyInitiatedSwitchover(t *testing.T) {
 	}
 	if mgr3.GetRole() != ha.RoleStandalone || !mgr3.IsActiveForHealth() {
 		t.Errorf("expected standalone after disabling HA, got %s", mgr3.GetRole())
+	}
+}
+
+func TestPeerSecretMismatchErrorStatus(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	dir1 := t.TempDir()
+	store1, err := bbolt.New(filepath.Join(dir1, "twsnmpneo.db"))
+	if err != nil {
+		t.Fatalf("bbolt 1: %v", err)
+	}
+	defer store1.Close()
+
+	dir2 := t.TempDir()
+	store2, err := bbolt.New(filepath.Join(dir2, "twsnmpneo.db"))
+	if err != nil {
+		t.Fatalf("bbolt 2: %v", err)
+	}
+	defer store2.Close()
+
+	mgr1, _ := ha.NewManager(ha.Options{DataDir: dir1, Store: store1})
+	mgr2, _ := ha.NewManager(ha.Options{DataDir: dir2, Store: store2})
+
+	jsonPeerHandler := func(m *ha.Manager) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			body, err := m.Auth().VerifyRequest(r, r.RemoteAddr, m.GetConfig())
+			if err != nil {
+				if err == ha.ErrInvalidSig || err == ha.ErrTimestampSkew {
+					m.RecordPeerAuthError(err)
+				}
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusUnauthorized)
+				_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+				return
+			}
+			var req ha.HeartbeatPayload
+			_ = json.Unmarshal(body, &req)
+			resp := m.HandlePeerHeartbeat(r.Context(), req)
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(resp)
+		})
+	}
+
+	srv1 := httptest.NewServer(jsonPeerHandler(mgr1))
+	defer srv1.Close()
+	srv2 := httptest.NewServer(jsonPeerHandler(mgr2))
+	defer srv2.Close()
+
+	sec1, _ := ha.GenerateSecret()
+	sec2, _ := ha.GenerateSecret()
+
+	_ = mgr1.UpdateConfig(ctx, ha.Config{
+		Enable:        true,
+		NodeID:        "node-1",
+		Priority:      ha.PriorityPrimary,
+		PeerURL:       srv2.URL,
+		Secret:        sec1,
+		HeartbeatSec:  1,
+		FailThreshold: 3,
+	})
+	_ = mgr2.UpdateConfig(ctx, ha.Config{
+		Enable:        true,
+		NodeID:        "node-2",
+		Priority:      ha.PrioritySecondary,
+		PeerURL:       srv1.URL,
+		Secret:        sec2,
+		HeartbeatSec:  1,
+		FailThreshold: 3,
+	})
+	mgr1.Start(ctx)
+	mgr2.Start(ctx)
+
+	deadline := time.Now().Add(4 * time.Second)
+	for time.Now().Before(deadline) {
+		st1 := mgr1.GetStatus()
+		st2 := mgr2.GetStatus()
+		if strings.Contains(st1.LastPeerError, ha.ErrInvalidSig.Error()) &&
+			strings.Contains(st2.LastPeerError, ha.ErrInvalidSig.Error()) {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if !strings.Contains(mgr1.GetStatus().LastPeerError, ha.ErrInvalidSig.Error()) {
+		t.Fatalf("expected mgr1 LastPeerError to contain %q, got %q", ha.ErrInvalidSig.Error(), mgr1.GetStatus().LastPeerError)
+	}
+	if !strings.Contains(mgr2.GetStatus().LastPeerError, ha.ErrInvalidSig.Error()) {
+		t.Fatalf("expected mgr2 LastPeerError to contain %q, got %q", ha.ErrInvalidSig.Error(), mgr2.GetStatus().LastPeerError)
+	}
+
+	// Align secrets and confirm LastPeerError clears once communication succeeds
+	c2 := mgr2.GetConfig()
+	c2.Secret = sec1
+	_ = mgr2.UpdateConfig(ctx, c2)
+
+	deadline = time.Now().Add(4 * time.Second)
+	for time.Now().Before(deadline) {
+		st1 := mgr1.GetStatus()
+		st2 := mgr2.GetStatus()
+		if st1.PeerReachable && st2.PeerReachable && st1.LastPeerError == "" && st2.LastPeerError == "" {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if st1 := mgr1.GetStatus(); !st1.PeerReachable || st1.LastPeerError != "" {
+		t.Fatalf("expected mgr1 to recover and clear LastPeerError, got reachable=%v err=%q", st1.PeerReachable, st1.LastPeerError)
+	}
+	if st2 := mgr2.GetStatus(); !st2.PeerReachable || st2.LastPeerError != "" {
+		t.Fatalf("expected mgr2 to recover and clear LastPeerError, got reachable=%v err=%q", st2.PeerReachable, st2.LastPeerError)
 	}
 }
 

@@ -8,6 +8,7 @@
     fetchMe,
     triggerHASwitchover,
     triggerHASync,
+    getHAPeerErrorKey,
     type SystemInfo,
     type ReceiverStatusInfo,
     type MonitorDataEnt,
@@ -800,6 +801,16 @@
               </div>
             </div>
           </div>
+          {#if sysInfo.ha.last_peer_error}
+            {@const peerErrKey = getHAPeerErrorKey(sysInfo.ha.last_peer_error)}
+            <div class="text-[11px] text-rose-600 dark:text-rose-400 break-all">
+              <span class="font-semibold">{$_('ha.peerError')}: </span>
+              <span>{peerErrKey ? $_(peerErrKey) : sysInfo.ha.last_peer_error}</span>
+              {#if peerErrKey}
+                <span class="ml-1 font-mono text-[10px] opacity-80">({sysInfo.ha.last_peer_error})</span>
+              {/if}
+            </div>
+          {/if}
           {#if sysInfo.ha.last_sync_error}
             <div class="text-[11px] text-rose-600 dark:text-rose-400 font-mono break-all">
               {$_('ha.syncError')}: {sysInfo.ha.last_sync_error}

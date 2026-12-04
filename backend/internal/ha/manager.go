@@ -75,6 +75,7 @@ type Status struct {
 	LastSyncTime    string `json:"last_sync_time"`
 	SyncLagSec      int64  `json:"sync_lag_sec"`
 	LastSyncError   string `json:"last_sync_error,omitempty"`
+	LastPeerError   string `json:"last_peer_error,omitempty"`
 	FailCount       int    `json:"fail_count"`
 	FailThreshold   int    `json:"fail_threshold"`
 	StandbyReceiver string `json:"standby_receiver"`
@@ -102,6 +103,7 @@ type Manager struct {
 	peerLastSyncUnix  int64
 	lastSyncTime      time.Time
 	lastSyncError     string
+	lastPeerError     string
 	failCount         int
 	standbyBothCount  int
 	peerEverSeen      bool
@@ -317,6 +319,7 @@ func (m *Manager) GetStatus() Status {
 		LastSyncTime:    lastSyncStr,
 		SyncLagSec:      syncLag,
 		LastSyncError:   m.lastSyncError,
+		LastPeerError:   m.lastPeerError,
 		FailCount:       m.failCount,
 		FailThreshold:   m.cfg.FailThreshold,
 		StandbyReceiver: m.cfg.StandbyReceiver,
@@ -358,6 +361,7 @@ func (m *Manager) UpdateConfig(ctx context.Context, incoming Config) error {
 	m.cfg = incoming
 	m.failCount = 0
 	m.standbyBothCount = 0
+	m.lastPeerError = ""
 
 	var newRole string
 	if !incoming.Enable {
@@ -583,7 +587,7 @@ func (m *Manager) sendHeartbeat(ctx context.Context, cfg Config) (*HeartbeatPayl
 
 	if resp.StatusCode != http.StatusOK {
 		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
-		return nil, fmt.Errorf("peer heartbeat HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(msg)))
+		return nil, formatPeerHTTPError(resp.StatusCode, msg)
 	}
 
 	var peerResp HeartbeatPayload
@@ -591,6 +595,32 @@ func (m *Manager) sendHeartbeat(ctx context.Context, cfg Config) (*HeartbeatPayl
 		return nil, err
 	}
 	return &peerResp, nil
+}
+
+func formatPeerHTTPError(statusCode int, body []byte) error {
+	raw := strings.TrimSpace(string(body))
+	var errResp struct {
+		Error string `json:"error"`
+	}
+	if json.Unmarshal(body, &errResp) == nil && strings.TrimSpace(errResp.Error) != "" {
+		return fmt.Errorf("peer heartbeat HTTP %d: %s", statusCode, strings.TrimSpace(errResp.Error))
+	}
+	if raw == "" {
+		return fmt.Errorf("peer heartbeat HTTP %d", statusCode)
+	}
+	return fmt.Errorf("peer heartbeat HTTP %d: %s", statusCode, raw)
+}
+
+// RecordPeerAuthError records an incoming peer authentication failure when no outbound error is already recorded.
+func (m *Manager) RecordPeerAuthError(err error) {
+	if m == nil || err == nil {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !m.peerReachable && m.lastPeerError == "" {
+		m.lastPeerError = err.Error()
+	}
 }
 
 // HandlePeerHeartbeat processes an incoming authenticated heartbeat from the peer and returns local state.
@@ -621,6 +651,7 @@ func (m *Manager) handlePeerObservations(ctx context.Context, cfg Config, peer H
 		m.peerLastSyncUnix = peer.LastSyncUnix
 	}
 	m.failCount = 0
+	m.lastPeerError = ""
 
 	var triggerInitialSync bool
 	if myRole == RoleStandby && peer.Role == RoleActive && m.lastSyncTime.IsZero() {
@@ -674,15 +705,26 @@ func (m *Manager) handlePeerObservations(ctx context.Context, cfg Config, peer H
 }
 
 func (m *Manager) handleHeartbeatFailure(ctx context.Context, cfg Config, hbErr error) {
+	errStr := ""
+	if hbErr != nil {
+		errStr = hbErr.Error()
+	}
+
 	m.mu.Lock()
 	m.peerReachable = false
 	m.failCount++
 	fc := m.failCount
 	role := m.role
 	epoch := m.cfg.Epoch
+	prevErr := m.lastPeerError
+	m.lastPeerError = errStr
 	m.mu.Unlock()
 
-	slog.Debug("HA peer heartbeat failed", "failCount", fc, "threshold", cfg.FailThreshold, "error", hbErr)
+	if errStr != "" && errStr != prevErr {
+		slog.Warn("HA peer heartbeat failed", "failCount", fc, "threshold", cfg.FailThreshold, "error", errStr)
+	} else {
+		slog.Debug("HA peer heartbeat failed", "failCount", fc, "threshold", cfg.FailThreshold, "error", hbErr)
+	}
 
 	if role == RoleStandby && fc >= cfg.FailThreshold && !m.switchingOver.Load() {
 		if m.checkWitnesses(ctx, cfg) {

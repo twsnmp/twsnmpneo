@@ -332,6 +332,7 @@ export interface HAStatus {
   last_sync_time: string;
   sync_lag_sec: number;
   last_sync_error?: string;
+  last_peer_error?: string;
   fail_count: number;
   fail_threshold: number;
   standby_receiver: "silent_drop" | "close" | string;
@@ -4447,6 +4448,29 @@ export async function generateHASecret(): Promise<string> {
   }
   const data = await res.json();
   return data.secret || "";
+}
+
+export function getHAPeerErrorKey(rawError: string): string | null {
+  const msg = rawError.toLowerCase();
+  if (msg.includes("invalid ha hmac signature")) {
+    return "ha.peerErrorSecretMismatch";
+  }
+  if (msg.includes("timestamp outside allowed window")) {
+    return "ha.peerErrorTimestampSkew";
+  }
+  if (msg.includes("peer ip is not allowed")) {
+    return "ha.peerErrorIPForbidden";
+  }
+  if (msg.includes("ha is disabled or secret not configured")) {
+    return "ha.peerErrorDisabled";
+  }
+  if (msg.includes("missing ha authentication headers")) {
+    return "ha.peerErrorMissingHeaders";
+  }
+  if (msg.includes("x509:") || msg.includes("tls:")) {
+    return "ha.peerErrorTLS";
+  }
+  return null;
 }
 
 export async function triggerHASwitchover(): Promise<{

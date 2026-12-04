@@ -3265,7 +3265,14 @@
     "switchoverSuccess": "Active / Standby の役割切替が完了しました。",
     "switchoverError": "役割切替に失敗しました。",
     "syncSuccess": "Active からの最新データ同期が完了しました。",
-    "syncError": "データ同期エラー"
+    "syncError": "データ同期エラー",
+    "peerError": "対向通信エラー",
+    "peerErrorSecretMismatch": "共有シークレットが一致しません（両ノードに同じシークレットを設定してください）",
+    "peerErrorTimestampSkew": "対向ノードとの時刻差が許容範囲（±60秒）を超えています（NTP等で時刻同期してください）",
+    "peerErrorIPForbidden": "対向ノードのIP制限（許可IP / Peer URL）により拒否されました",
+    "peerErrorDisabled": "対向ノードでHAが無効、またはシークレットが未設定です",
+    "peerErrorMissingHeaders": "HA認証ヘッダーが欠落しています（プロキシ等の設定を確認してください）",
+    "peerErrorTLS": "TLS証明書エラーです（自己署名証明書を使用している場合は「対向の自己署名 TLS 証明書を許可」を有効にしてください）"
   },
   "waf": {
     "title": "組み込み Coraza WAF",

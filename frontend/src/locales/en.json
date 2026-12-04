@@ -3266,7 +3266,14 @@
     "switchoverSuccess": "Completed Active / Standby role switchover.",
     "switchoverError": "Switchover failed.",
     "syncSuccess": "Synchronized latest data from Active.",
-    "syncError": "Synchronization error"
+    "syncError": "Synchronization error",
+    "peerError": "Peer communication error",
+    "peerErrorSecretMismatch": "Shared secret mismatch (configure the same secret on both nodes)",
+    "peerErrorTimestampSkew": "Clock skew with peer exceeds ±60s (synchronize system clocks via NTP)",
+    "peerErrorIPForbidden": "Rejected by peer IP allowlist (check Allowed Peer IPs / Peer URL)",
+    "peerErrorDisabled": "HA is disabled or secret is not configured on peer",
+    "peerErrorMissingHeaders": "Missing HA authentication headers (check reverse proxy configuration)",
+    "peerErrorTLS": "TLS certificate verification failed (enable 'Allow self-signed peer TLS certificate' if using a self-signed cert)"
   },
   "waf": {
     "title": "Built-in Coraza WAF",
