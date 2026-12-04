@@ -11,6 +11,7 @@ import (
 
 	"github.com/labstack/echo/v4"
 	"github.com/twsnmp/twsnmpneo/backend/internal/auth"
+	"github.com/twsnmp/twsnmpneo/backend/internal/i18n"
 )
 
 // HAStandbyChecker checks whether the node is in HA standby read-only mode.
@@ -146,10 +147,14 @@ func writeBlockedResponse(c echo.Context, reqPath string, status int) error {
 	if status < 400 || status > 599 {
 		status = http.StatusForbidden
 	}
-	if strings.HasPrefix(reqPath, "/api/") || strings.HasPrefix(reqPath, "/public/") {
-		return c.JSON(status, map[string]string{"error": "request blocked by WAF"})
+	msg := i18n.Trans("request blocked by WAF")
+	if strings.Contains(strings.ToLower(c.Request().Header.Get("Accept-Language")), "ja") {
+		msg = "WAF によりリクエストがブロックされました"
 	}
-	return c.String(status, "403 Forbidden - Blocked by WAF")
+	if strings.HasPrefix(reqPath, "/api/") || strings.HasPrefix(reqPath, "/public/") {
+		return c.JSON(status, map[string]string{"error": msg})
+	}
+	return c.String(status, msg)
 }
 
 func isStaticAssetRequest(method, reqPath string) bool {
@@ -202,7 +207,7 @@ func isTWSNMPBodySkipRoute(reqPath, contentType string) bool {
 		return true
 	}
 	prefixes := []string{
-		"/api/system/backup",
+		"/api/system/",
 		"/api/import/",
 		"/api/mcp",
 		"/api/ai/",
@@ -212,6 +217,16 @@ func isTWSNMPBodySkipRoute(reqPath, contentType string) bool {
 		"/api/tools/",
 		"/api/mib/",
 		"/api/conf/",
+		"/api/ha/",
+		"/api/waf/",
+		"/api/pki/",
+		"/api/notify",
+		"/api/nodes",
+		"/api/networks",
+		"/api/lines",
+		"/api/items",
+		"/api/discover",
+		"/api/users",
 	}
 	for _, p := range prefixes {
 		if reqPath == p || strings.HasPrefix(reqPath, p) {

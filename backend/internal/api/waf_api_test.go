@@ -163,4 +163,16 @@ func TestWAFAPI_RBACAndConfigHotReload(t *testing.T) {
 	if aiRec.Code == http.StatusForbidden {
 		t.Errorf("expected authenticated /api/ai/ask not to be blocked by WAF (got 403)")
 	}
+
+	// 7. Authenticated POST /api/ha/config with IP-based peer_url is NOT blocked by rule 931100
+	haBody := `{"enable":true,"priority":"primary","peer_url":"https://192.168.1.43:443","witness_ips":"192.168.1.1"}`
+	haReq := httptest.NewRequest(http.MethodPost, "/api/ha/config", bytes.NewBufferString(haBody))
+	haReq.Header.Set("Authorization", "Bearer "+adminTok)
+	haReq.Header.Set("Content-Type", "application/json")
+	haReq.RemoteAddr = "127.0.0.1:50000"
+	haRec := httptest.NewRecorder()
+	srv.GetEcho().ServeHTTP(haRec, haReq)
+	if haRec.Code == http.StatusForbidden {
+		t.Errorf("expected authenticated /api/ha/config not to be blocked by WAF (got 403: %s)", haRec.Body.String())
+	}
 }

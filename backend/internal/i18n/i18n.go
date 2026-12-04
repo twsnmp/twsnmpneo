@@ -377,6 +377,9 @@ var transMap = map[string]map[string]string{
 	"standby mode: write operations are disabled on the standby node": {
 		"ja": "待機系 (STANDBY) モードのため書き込み操作は無効です",
 	},
+	"request blocked by WAF": {
+		"ja": "WAF によりリクエストがブロックされました",
+	},
 }
 
 func init() {
