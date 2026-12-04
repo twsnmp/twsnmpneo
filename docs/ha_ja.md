@@ -83,6 +83,8 @@ TWSNMP NEO の冗長化は、**「TWSNMP NEO 同士による自律的な死活�
 
 ### Web UI からの設定手順
 
+![冗長化 (HA) 設定画面](./images/ja/settings_ha.png)
+
 両ノードで同じ共有シークレットを設定し、互いの URL を指定します（`admin` ロールでログインしてください）。
 
 1. **1号機（Primary）の設定**

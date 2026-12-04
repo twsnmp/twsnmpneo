@@ -270,7 +270,7 @@ func TestReplicationFailoverSwitchoverAndSplitBrain(t *testing.T) {
 
 	mgr1, err := ha.NewManager(ha.Options{
 		DataDir:  dir1,
-		Version:  "v0.9.0-test",
+		Version:  "v0.10.0-test",
 		Store:    store1,
 		LogStore: pq1,
 		SetSubsystemsStandby: func(standby bool, _ string) {
@@ -286,7 +286,7 @@ func TestReplicationFailoverSwitchoverAndSplitBrain(t *testing.T) {
 
 	mgr2, err := ha.NewManager(ha.Options{
 		DataDir:  dir2,
-		Version:  "v0.9.0-test",
+		Version:  "v0.10.0-test",
 		Store:    store2,
 		LogStore: pq2,
 		SetSubsystemsStandby: func(standby bool, _ string) {
@@ -391,7 +391,7 @@ func TestReplicationFailoverSwitchoverAndSplitBrain(t *testing.T) {
 	dir1Restart := dir1
 	mgr1Restart, err := ha.NewManager(ha.Options{
 		DataDir:  dir1Restart,
-		Version:  "v0.9.0-test",
+		Version:  "v0.10.0-test",
 		Store:    store1,
 		LogStore: pq1,
 		WitnessChecker: func(_ context.Context, _ string) bool {
@@ -453,7 +453,7 @@ func TestDualActiveResolutionAndStandbyInitiatedSwitchover(t *testing.T) {
 
 	mgr1, _ := ha.NewManager(ha.Options{
 		DataDir: dir1,
-		Version: "v0.9.0-test",
+		Version: "v0.10.0-test",
 		Store:   store1,
 		WitnessChecker: func(_ context.Context, _ string) bool {
 			return true
@@ -461,7 +461,7 @@ func TestDualActiveResolutionAndStandbyInitiatedSwitchover(t *testing.T) {
 	})
 	mgr2, _ := ha.NewManager(ha.Options{
 		DataDir: dir2,
-		Version: "v0.9.0-test",
+		Version: "v0.10.0-test",
 		Store:   store2,
 		WitnessChecker: func(_ context.Context, _ string) bool {
 			return true
@@ -552,7 +552,7 @@ func TestDualActiveResolutionAndStandbyInitiatedSwitchover(t *testing.T) {
 
 	mgr3, _ := ha.NewManager(ha.Options{
 		DataDir: dir3,
-		Version: "v0.9.0-test",
+		Version: "v0.10.0-test",
 		Store:   store3,
 	})
 	_ = mgr3.UpdateConfig(ctx, ha.Config{

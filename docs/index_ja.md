@@ -29,6 +29,8 @@ layout: default
 - **安全なデータベース運用 & 自動バックアップ**: トランザクションセーフなスナップショットによる定期バックアップ・自動世代管理、Web UIからの即時バックアップ/ダウンロード/復元管理、およびCLIオフライン復元・DB圧縮に対応。
 - **マルチLLM & 内蔵 MCP サーバー (44 ツール)**: 生成AI（Gemini, OpenAI, Claude, Ollama）と Model Context Protocol (MCP) を標準搭載し、AIによるログ原因調査、ノード・ポーリング管理、NetFlow・AI異常スコア確認、ポーリング相関分析、OTel APM/トレース取得を支援。
 - **ゼロ依存プライベート PKI**: ブラウザから即座に Root CA を立ち上げ、ACME/SCEP による証明書自動配布を実現。
+- **高可用性（Active-Standby HA）**: OS 非依存の内蔵 Active/Standby 冗長化。自律フェイルオーバー、Witness によるスプリットブレイン防止、HMAC 認証付きデータレプリケーション、計画切り替えに対応（[冗長化ガイド](./ha_ja.html)）。
+- **組み込み Coraza WAF**: Pure-Go 版 OWASP Coraza v3 + CRS v4 を内蔵。Parquet ログ永続化、WAF 分析ビュー、1クリックルール無効化、内蔵 `waf` ポーリングに対応（[組み込み WAF ガイド](./waf_ja.html)）。
 
 ---
 
@@ -441,6 +443,9 @@ TWSNMP NEO は、ログストレージに **Apache Parquet** 列指向圧縮フ�
 - **ARP Watch**: IPとMACアドレスのペア変更履歴・不正接続検知
 - **OpenTelemetry**: 分散トレース & OTel ログ
 - **MQTT ログ**: IoT トピック受信履歴
+- **WAF ログ & 分析ビュー**: Pure-Go 版 **OWASP Coraza v3** + **CRS v4** の検知ログを Apache Parquet に保存し、専用の WAF タブ（時系列検知チャート、トップブロックルール・攻撃元 IP、1クリックルール無効化）と内蔵 `waf` ポーリング（`stats` / `log` モード）で監視・分析できます。詳細は **[組み込み WAF ガイド](./waf_ja.html)** をご参照ください。
+
+![](./images/ja/log_waf.png)
 
 ![](./images/ja/log_arp.png)
 
@@ -617,6 +622,27 @@ TWSNMP NEO は、ログイン不要で外部共有できる安全な「公開ダ
 標準の Material Design Icons（MDI）に加えて、オリジナルの PNG/JPEG/SVG 画像アイコンの追加・インポート/エクスポートが可能です。
 
 ![](./images/ja/settings_icon.png)
+
+### 高可用性設定（Active-Standby HA）
+
+![冗長化 (HA) 設定画面](./images/ja/settings_ha.png)
+
+システム設定の「**冗長化 (HA)**」タブ（管理者専用）または起動時フラグ / 環境変数（`-ha-enable`, `TWSNMP_HA_ENABLE`）から、OS 非依存の **Active-Standby 冗長化** を構成できます：
+- **自律フェイルオーバー & Witness 監視**: Standby ノードは HMAC-SHA256 署名付きハートビートで Active を監視し、Witness IP への疎通確認を行った上で昇格するためスプリットブレインを防止します。
+- **データレプリケーション**: `bbolt` スナップショット、Parquet ログ、カスタム `images/`、`extmibs/` を Standby へ自動同期します。
+- **計画切り替え & ステータス監視**: ヘッダーの `HA ACTIVE` / `STANDBY` バッジやシステム状態画面からピア疎通状態・同期ラグを確認でき、データ欠損なしの計画切り替え（Switchover）や即時同期を実行できます。
+
+クラウド（AWS / GCP / Azure）およびオンプレミス（Docker Compose + HAProxy、Keepalived、Windows/macOS）の構築手順は **[冗長化ガイド](./ha_ja.html)** をご参照ください。
+
+### 組み込み WAF 設定（Coraza WAF）
+
+![組み込み WAF (Coraza WAF) 設定画面](./images/ja/settings_waf.png)
+
+システム設定の「**WAF (セキュリティ)**」タブ（管理者専用）から、内蔵 **OWASP Coraza v3** + **CRS v4** Web Application Firewall を設定できます：
+- **3つの動作モード**: `off`（オーバーヘッドゼロ）、`detection`（検知ログ記録のみ）、`on`（アノマリースコア閾値超過時に `403` ブロック）を無停止で動的切り替え可能です。
+- **誤検知抑制とスプーフィング対策**: `TWSNMP Preset` により認証済み運用 API のボディ検査スキップや IP `Host` ヘッダ・REST メソッド（`PUT`/`DELETE`/`PATCH`）を許可できるほか、`TrustedProxies`、`AllowedIPs`、`ExcludedPaths`、`DisabledRuleIDs` を柔軟に設定できます。
+
+詳細なチューニング手順、起動オプション、Parquet ログ分析・ポーリング連携については **[組み込み WAF ガイド](./waf_ja.html)** をご参照ください。
 
 ### ユーザー管理 & アクセス権限
 

@@ -90,7 +90,9 @@ WAF ミドルウェアはメインの Echo Web/API サーバーを保護しま�
 
 ### Web UI からの設定手順（管理者専用）
 
-1. `admin` 権限ユーザーでログインし、システム設定モーダル内の **「WAF」** タブを開きます。
+![組み込み WAF (Coraza WAF) 設定画面](./images/ja/settings_waf.png)
+
+1. `admin` 権限ユーザーでログインし、システム設定モーダル内の **「WAF (セキュリティ)」** タブを開きます。
 2. **動作モード**（`off` / `detection` / `on`）、**Paranoia Level**（`1`〜`4`、既定 `1`）、**異常スコアしきい値**（`InboundAnomalyThreshold`、既定 `5`）を設定します。
 3. 必要に応じて **最大ボディ検査サイズ (KB)**、**TWSNMP プリセット**、**信頼プロキシ (TrustedProxies)**、**許可 IP (AllowedIPs)**、**除外パス (ExcludedPaths)**、**無効化ルール ID**、**ログ記録レート制限 (件/分、既定 `30`、`0` で無制限)** を設定して保存します。
 
@@ -128,6 +130,8 @@ WAF 設定（`WAFConfEnt`）は通常のマップ設定（`MapConfEnt`）から�
 ## 4. ログ分析・ポーリング監視・AI 異常検知
 
 ### Apache Parquet ログ永続化と WAF 分析画面
+
+![WAF ログ検索・分析画面](./images/ja/log_waf.png)
 
 WAF が攻撃や不審なアクセスを検知・ブロックすると、1 リクエストあたり最大 1 件のイベントに集約され、以下の 2 系統に記録されます。
 

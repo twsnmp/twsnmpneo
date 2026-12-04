@@ -29,6 +29,8 @@ It consolidates the container portability of **TWSNMP FC** and the advanced visu
 - **Enterprise Database Backup & Disaster Recovery**: Transaction-safe live snapshots via `bbolt.Tx.CopyFile`, automated recurring schedules, generation rotation, web-based archive management, and offline CLI disaster recovery & compaction.
 - **Native AI & Built-in MCP Server (44 Tools)**: Integrated multi-LLM client (`tensai`) and Model Context Protocol (MCP) server for instant root cause diagnosis, topology/polling automation, NetFlow & AI anomaly inspection, polling correlation analysis, OTel APM metrics/traces inspection, and natural language polling creation.
 - **Self-Contained Private PKI**: Issue, renew, and automate TLS certificates via ACME and SCEP directly within your network manager.
+- **Active-Standby High Availability (HA)**: Built-in cross-platform Active/Standby redundancy with autonomous failover, Witness split-brain guard, HMAC-authenticated data replication, and planned switchover ([High Availability Guide](./ha.html)).
+- **Built-in Coraza WAF**: Pure-Go OWASP Coraza v3 + CRS v4 embedded Web Application Firewall with Parquet log analytics, one-click rule tuning, and `waf` polling ([Built-in WAF Guide](./waf.html)).
 
 ---
 
@@ -430,6 +432,9 @@ Built on **Apache Parquet** columnar compression, TWSNMP NEO processes massive l
 - **ARP Watch**: Continuous IP-MAC binding change and conflict logs.
 - **OpenTelemetry**: Distributed traces and OTLP log ingestion.
 - **MQTT Logs**: Real-time IoT message histories.
+- **WAF Logs & Analytics**: Pure-Go **OWASP Coraza v3** + **CRS v4** detections stored in Apache Parquet, with a dedicated WAF Analytics tab (severity charts, top blocked rules & source IPs, and one-click rule disabling) plus built-in `waf` polling (`stats` / `log`). See the **[Built-in WAF Guide](./waf.html)**.
+
+![](./images/en/log_waf.png)
 
 ![](./images/en/log_arp.png)
 
@@ -609,13 +614,34 @@ Manage built-in Material Design Icons (MDI) and import/export custom PNG/JPEG/SV
 
 ![](./images/en/settings_icon.png)
 
+### High Availability (Active-Standby HA)
+
+![High Availability (HA) Settings](./images/en/settings_ha.png)
+
+Configure built-in **Active-Standby High Availability** from the **High Availability (HA)** tab in System Settings (admin only) or via CLI flags / environment variables (`-ha-enable`, `TWSNMP_HA_ENABLE`):
+- **Autonomous Failover & Witness Guard**: Standby monitors Active via HMAC-SHA256 heartbeats and verifies Witness IP reachability before promoting, preventing split-brain scenarios.
+- **Data Replication**: Automatically synchronizes `bbolt` snapshots, Parquet logs, custom `images/`, and `extmibs/` to the Standby node.
+- **Planned Switchover & Status Monitoring**: Inspect HA role (`HA ACTIVE` / `STANDBY` header badge), peer reachability, and sync lag from the System Status view, and execute zero-data-loss planned switchovers or manual syncs with one click.
+
+For cloud (AWS / GCP / Azure) and on-premises (Docker Compose + HAProxy, Keepalived, Windows/macOS) deployment guides, refer to the **[High Availability Guide](./ha.html)**.
+
+### Built-in WAF (Coraza WAF)
+
+![Built-in WAF (Coraza WAF) Settings](./images/en/settings_waf.png)
+
+Protect the TWSNMP NEO Web UI and REST API with the embedded **OWASP Coraza v3** + **CRS v4** Web Application Firewall from the **WAF (Security)** tab in System Settings (admin only):
+- **3-Mode Operation**: Switch dynamically between `off` (zero overhead), `detection` (log only), and `on` (block requests exceeding `InboundAnomalyThreshold`).
+- **False-Positive Mitigation**: Enable `TWSNMP Preset` to skip body inspection on authenticated operational APIs and allow numeric IP `Host` headers and REST methods (`PUT`/`DELETE`/`PATCH`), plus configure `TrustedProxies`, `AllowedIPs`, `ExcludedPaths`, and `DisabledRuleIDs`.
+
+For tuning, CLI flags, and Parquet log / polling details, refer to the **[Built-in WAF Guide](./waf.html)**.
+
 ### User Account Management & Access Control
 
 Manage multi-user access with granular role-based permissions (`ADMINISTRATOR`, `OPERATOR`, `READ-ONLY`) and secure credential management.
 
 ![](./images/en/settings_user.png)
 
-#### URL Parameter Auto-Login & History Sanitization (`twsnmpmw` Integration)
+- #### URL Parameter Auto-Login & History Sanitization (`twsnmpmw` Integration)
 
 Seamlessly integrates with multi-window managers and centralized monitoring portals like `twsnmpmw`:
 - **Supported Parameters**:

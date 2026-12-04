@@ -81,6 +81,10 @@
 - **Standardized UI Badges & Severity Colors**: Unified uppercase English status indicators (`HIGH`, `LOW`, `WARN`, `INFO`, `NORMAL`, `REPAIR`) across all tables and modals, strict Amber theme coloring for warnings, and integrated line connection health status.
 - **System Administration**: Reorganized two-tab management view (System Status & Resource Monitor) with live update notifications, receiver bind error reporting, backup management modal, and one-click in-place upgrades
 
+### 6. Active-Standby High Availability & Built-in Coraza WAF
+- **Active-Standby High Availability (HA)**: Cross-platform built-in HA cluster redundancy with HMAC-SHA256 peer heartbeat & replication (`bbolt` snapshots, Parquet logs, `images/`, `extmibs/`), Witness reachability guard against split-brain, non-preemptive recovery, zero-auth LB health check (`GET /api/health?ha=active`), and planned switchover. See the **[High Availability Guide](https://twsnmp.github.io/twsnmpneo/ha.html)**.
+- **Built-in Coraza WAF & Analytics**: Pure-Go **OWASP Coraza v3** + **CRS v4** embedded WAF (`off` / `detection` / `on` modes) with `TWSNMP Preset` false-positive mitigation, `TrustedProxies` anti-spoofing, Apache Parquet log persistence, dedicated WAF Analytics View (charts, top blocked rules/IPs, one-click rule disabling), and built-in `waf` polling (`stats` / `log`) with AI anomaly detection. See the **[Built-in WAF Guide](https://twsnmp.github.io/twsnmpneo/waf.html)**.
+
 ---
 
 ## Quick Start

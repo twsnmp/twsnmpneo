@@ -90,7 +90,9 @@ To prevent false positives on legitimate network management workflows, `ApplyTWS
 
 ### Configuring via Web UI (Admin Only)
 
-1. Sign in as an `admin` user and open the **WAF** tab inside the System Settings modal.
+![Built-in WAF (Coraza WAF) Settings](./images/en/settings_waf.png)
+
+1. Sign in as an `admin` user and open the **WAF (Security)** tab inside the System Settings modal.
 2. Choose **Mode** (`off` / `detection` / `on`), **Paranoia Level** (`1`–`4`, default `1`), and **Inbound Anomaly Threshold** (default `5`).
 3. Configure **Max Request Body (KB)**, **TWSNMP Preset**, **Trusted Proxies**, **Allowed IPs**, **Excluded Paths**, **Disabled Rule IDs**, and **Log Rate Limit** (`RateLimitPerMin`, default `30` events/min, `0` = unlimited), then save.
 
@@ -127,6 +129,8 @@ WAF configuration (`WAFConfEnt`) is stored separately from `MapConfEnt` in bbolt
 ## 4. Log Analytics, Polling & AI Anomaly Detection
 
 ### Apache Parquet Persistence & WAF Analytics View
+
+![WAF Log Search & Analytics View](./images/en/log_waf.png)
 
 Matched rules are summarized into at most 1 event per request and recorded to:
 

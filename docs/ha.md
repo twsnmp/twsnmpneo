@@ -75,6 +75,8 @@ TWSNMP NEO separates **cluster state & data replication** (handled natively insi
 
 ### Configuring via Web UI
 
+![High Availability (HA) Settings](./images/en/settings_ha.png)
+
 Log in as an `admin` user on both nodes:
 
 1. **Primary Node**:

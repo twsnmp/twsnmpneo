@@ -82,6 +82,10 @@
 - **UI & ステータス表示の統一**: 全画面で状態・重要度を英語大文字表記（`HIGH`, `LOW`, `WARN`, `INFO`, `NORMAL`, `REPAIR` 等）に完全統一し、WARN の配色を Amber（`#f59e0b`）に統一。ライン接続でのヘルス状態表示にも対応。
 - **システム管理**: システムステータス（デーモン稼働状態・バインドエラー検出、DB容量予測、バックアップ管理、ワンクリックセルフアップデート）とリソースモニターの2タブ構成
 
+### 6. 高可用性（Active-Standby HA）& 組み込み Coraza WAF
+- **Active-Standby 冗長化 (HA)**: OS 非依存の内蔵 HA クラスタ機能。HMAC-SHA256 署名付きピアハートビート＆データレプリケーション（`bbolt` スナップショット、Parquet ログ、`images/`、`extmibs/`）、スプリットブレインを防ぐ Witness 監視、ノンプリエンプティブ復帰、認証不要の LB ヘルスチェック（`GET /api/health?ha=active`）、Web UI からの計画切り替えに対応。詳細は **[冗長化ガイド](https://twsnmp.github.io/twsnmpneo/ha_ja.html)** を参照してください。
+- **組み込み Coraza WAF & 分析・ポーリング**: Pure-Go 版 **OWASP Coraza v3** + **CRS v4** を内蔵（`off` / `detection` / `on` モード切替、`TWSNMP Preset` による誤検知低減、`TrustedProxies` による IP スプーフィング対策）。検知ログを Apache Parquet に永続化し、専用の WAF 分析ビュー（検知チャート、ブロック上位ルール・攻撃元 IP、1クリックルール無効化）および内蔵 `waf` ポーリング（`stats` / `log` モード）による AI 異常検知に対応。詳細は **[組み込み WAF ガイド](https://twsnmp.github.io/twsnmpneo/waf_ja.html)** を参照してください。
+
 ---
 
 ## クイックスタート
