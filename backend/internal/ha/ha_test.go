@@ -576,7 +576,9 @@ func TestDualActiveResolutionAndStandbyInitiatedSwitchover(t *testing.T) {
 	}
 
 	// Disable HA via UpdateConfig -> returns to standalone
-	_ = mgr3.UpdateConfig(ctx, ha.Config{Enable: false})
+	if err := mgr3.UpdateConfig(ctx, ha.Config{Enable: false}); err != nil {
+		t.Fatalf("UpdateConfig disable HA: %v", err)
+	}
 	if mgr3.GetRole() != ha.RoleStandalone || !mgr3.IsActiveForHealth() {
 		t.Errorf("expected standalone after disabling HA, got %s", mgr3.GetRole())
 	}

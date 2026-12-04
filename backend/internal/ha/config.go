@@ -241,13 +241,31 @@ func SaveConfig(dataDir string, cfg Config) error {
 		return fmt.Errorf("marshal ha config: %w", err)
 	}
 	path := filepath.Join(dataDir, configFileName)
-	tmpPath := path + ".tmp"
-	if err := os.WriteFile(tmpPath, data, 0600); err != nil {
+	tmpFile, err := os.CreateTemp(dataDir, configFileName+".tmp-*")
+	if err != nil {
+		return fmt.Errorf("create temp ha config: %w", err)
+	}
+	tmpPath := tmpFile.Name()
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.Remove(tmpPath)
+		}
+	}()
+	if err := tmpFile.Chmod(0600); err != nil {
+		_ = tmpFile.Close()
+		return fmt.Errorf("chmod temp ha config: %w", err)
+	}
+	if _, err := tmpFile.Write(data); err != nil {
+		_ = tmpFile.Close()
 		return fmt.Errorf("write temp ha config: %w", err)
 	}
+	if err := tmpFile.Close(); err != nil {
+		return fmt.Errorf("close temp ha config: %w", err)
+	}
 	if err := os.Rename(tmpPath, path); err != nil {
-		_ = os.Remove(tmpPath)
 		return fmt.Errorf("rename ha config: %w", err)
 	}
+	cleanup = false
 	return nil
 }

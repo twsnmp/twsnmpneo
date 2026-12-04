@@ -819,12 +819,9 @@ func (m *Manager) adoptEpochIfHigher(epoch uint64) {
 	m.mu.Lock()
 	if epoch > m.cfg.Epoch {
 		m.cfg.Epoch = epoch
-		cfgCopy := m.cfg
-		m.mu.Unlock()
 		if m.dataDir != "" {
-			_ = SaveConfig(m.dataDir, cfgCopy)
+			_ = SaveConfig(m.dataDir, m.cfg)
 		}
-		return
 	}
 	m.mu.Unlock()
 }
@@ -843,11 +840,11 @@ func (m *Manager) promoteToActive(ctx context.Context, newEpoch uint64, reason s
 		m.cfg.Epoch = newEpoch
 	}
 	cfgCopy := m.cfg
-	m.mu.Unlock()
-
 	if m.dataDir != "" {
 		_ = SaveConfig(m.dataDir, cfgCopy)
 	}
+	m.mu.Unlock()
+
 	if m.setSubsystemsStandby != nil {
 		m.setSubsystemsStandby(false, cfgCopy.StandbyReceiver)
 	}
@@ -882,11 +879,10 @@ func (m *Manager) demoteToStandby(newEpoch uint64, reason string, logEvent bool)
 		m.cfg.Epoch = newEpoch
 	}
 	cfgCopy := m.cfg
-	m.mu.Unlock()
-
 	if m.dataDir != "" {
 		_ = SaveConfig(m.dataDir, cfgCopy)
 	}
+	m.mu.Unlock()
 
 	if wasActive && logEvent && reason != "" && m.store != nil {
 		_ = m.store.AddEventLog(context.Background(), &datastore.EventLogEnt{
