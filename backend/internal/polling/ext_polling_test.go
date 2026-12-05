@@ -151,6 +151,141 @@ func TestTCPPoller_TLSModes(t *testing.T) {
 	}
 }
 
+func TestTCPPoller_TLSPQC(t *testing.T) {
+	priv, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatalf("failed to generate key: %v", err)
+	}
+	template := x509.Certificate{
+		SerialNumber: big.NewInt(1),
+		Subject: pkix.Name{
+			CommonName: "127.0.0.1",
+		},
+		NotBefore:             time.Now().Add(-1 * time.Hour),
+		NotAfter:              time.Now().Add(30 * 24 * time.Hour),
+		KeyUsage:              x509.KeyUsageKeyEncipherment | x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		BasicConstraintsValid: true,
+		IPAddresses:           []net.IP{net.ParseIP("127.0.0.1")},
+	}
+	derBytes, err := x509.CreateCertificate(rand.Reader, &template, &template, &priv.PublicKey, priv)
+	if err != nil {
+		t.Fatalf("failed to create cert: %v", err)
+	}
+	cert := tls.Certificate{
+		Certificate: [][]byte{derBytes},
+		PrivateKey:  priv,
+	}
+
+	startTLSServer := func(curves []tls.CurveID) (string, func()) {
+		ln, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{
+			Certificates:     []tls.Certificate{cert},
+			MinVersion:       tls.VersionTLS13,
+			CurvePreferences: curves,
+		})
+		if err != nil {
+			t.Fatalf("failed to start TLS server: %v", err)
+		}
+		go func() {
+			for {
+				conn, err := ln.Accept()
+				if err != nil {
+					return
+				}
+				go func(c net.Conn) {
+					defer c.Close()
+					if tc, ok := c.(*tls.Conn); ok {
+						_ = tc.Handshake()
+					}
+				}(conn)
+			}
+		}()
+		_, portStr, _ := net.SplitHostPort(ln.Addr().String())
+		return portStr, func() { ln.Close() }
+	}
+
+	poller := polling.NewTCPPoller()
+	ctx := context.Background()
+	node := &datastore.NodeEnt{IP: "127.0.0.1", Name: "127.0.0.1"}
+
+	// 1. Server supporting X25519MLKEM768
+	pqcPort, stopPQC := startTLSServer([]tls.CurveID{tls.X25519MLKEM768, tls.X25519})
+	defer stopPQC()
+
+	res, err := poller.Poll(ctx, &datastore.PollingEnt{
+		Type:    "tls",
+		Mode:    "pqc",
+		Params:  pqcPort,
+		Timeout: 2,
+	}, node)
+	if err != nil || res.State != polling.StateNormal {
+		t.Fatalf("expected StateNormal for PQC KEX server, got %s (msg: %s, err: %v)", res.State, res.Message, err)
+	}
+	if res.Fields["pqcKex"] != true || res.Fields["pqcStatus"] != "kex" {
+		t.Fatalf("unexpected PQC fields: %+v", res.Fields)
+	}
+	if res.Fields["keyExchange"] != "X25519MLKEM768" {
+		t.Fatalf("expected keyExchange X25519MLKEM768, got %v", res.Fields["keyExchange"])
+	}
+
+	// Explicit curve check
+	res, err = poller.Poll(ctx, &datastore.PollingEnt{
+		Type:    "tls",
+		Mode:    "pqc",
+		Params:  pqcPort,
+		Script:  "X25519MLKEM768",
+		Timeout: 2,
+	}, node)
+	if err != nil || res.State != polling.StateNormal {
+		t.Fatalf("expected StateNormal for explicit X25519MLKEM768, got %s (msg: %s, err: %v)", res.State, res.Message, err)
+	}
+
+	// Full PQC check should fail because cert is RSA
+	res, err = poller.Poll(ctx, &datastore.PollingEnt{
+		Type:    "tls",
+		Mode:    "pqc",
+		Params:  pqcPort,
+		Script:  "full",
+		Level:   "warn",
+		Timeout: 2,
+	}, node)
+	if err != nil || res.State != polling.StateWarn {
+		t.Fatalf("expected StateWarn for full PQC with RSA cert, got %s (err: %v)", res.State, err)
+	}
+
+	// Cert mode should also populate PQC fields
+	res, err = poller.Poll(ctx, &datastore.PollingEnt{
+		Type:    "tls",
+		Mode:    "cert",
+		Params:  pqcPort,
+		Timeout: 2,
+	}, node)
+	if err != nil {
+		t.Fatalf("unexpected error on cert mode: %v", err)
+	}
+	if res.Fields["pqcKex"] != true || res.Fields["pqcStatus"] != "kex" {
+		t.Fatalf("expected PQC fields in cert mode, got %+v", res.Fields)
+	}
+
+	// 2. Classic-only server (X25519 only)
+	classicPort, stopClassic := startTLSServer([]tls.CurveID{tls.X25519})
+	defer stopClassic()
+
+	res, err = poller.Poll(ctx, &datastore.PollingEnt{
+		Type:    "tls",
+		Mode:    "pqc",
+		Params:  classicPort,
+		Level:   "warn",
+		Timeout: 2,
+	}, node)
+	if err != nil || res.State != polling.StateWarn {
+		t.Fatalf("expected StateWarn for classic-only server, got %s (msg: %s, err: %v)", res.State, res.Message, err)
+	}
+	if res.Fields["pqcKex"] != false || res.Fields["pqcStatus"] != "none" {
+		t.Fatalf("unexpected PQC fields for classic server: %+v", res.Fields)
+	}
+}
+
 func TestDNSPoller_ModesAndScript(t *testing.T) {
 	poller := polling.NewDNSPoller()
 	ctx := context.Background()

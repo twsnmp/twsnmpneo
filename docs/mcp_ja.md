@@ -97,7 +97,7 @@ TWSNMP NEO MCP サーバーは、以下の 44 種類の高機能ツールおよ�
 | `get_sensor_list` | リモート監視センサー一覧の取得 (`twWifiScan`, `twBlueScan`, `twpcap`, `twwinlog`, `twagentneo`) | `type_filter`, `state_filter` |
 | `get_wifi_ap_list` | Wi-Fi アクセスポイント・電波状況 | なし |
 | `get_bluetooth_device_list` | Bluetooth ビーコン・デバイス一覧 | `public_address_only` |
-| `get_server_certificate_list` | TLS/SSL 証明書の有効期限・検証状態 | なし |
+| `get_server_certificate_list` | TLS/SSL 証明書の有効期限・検証状態・PQC対応状況 | なし |
 | `get_resource_monitor_list` | サーバ・ホストのリソース利用履歴 (CPU/メモリ/Swap/Disk/Load) | なし |
 | `get_report_summary` | 指定レポートカテゴリの記録レコード取得 | `report_type` (必須: `wifiAP`, `blueDevice`, `envMonitor`, `dnsq`, `winEventID`, `twAgentAlert`, `twAgentInfo` 等), `limit` |
 | `get_ai_anomaly_list` | AI 異常検知スコア一覧の取得 | `node_filter`, `polling_filter`, `min_score`, `limit` |

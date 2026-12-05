@@ -97,7 +97,7 @@ The MCP server exposes 44 operational tools and 32 prompt templates:
 | `get_sensor_list` | Retrieve remote monitoring sensors (`twWifiScan`, `twBlueScan`, `twpcap`, `twwinlog`, `twagentneo`) | `type_filter`, `state_filter` |
 | `get_wifi_ap_list` | Discovered Wi-Fi APs and signal stats | None |
 | `get_bluetooth_device_list` | Bluetooth beacons and devices | `public_address_only` |
-| `get_server_certificate_list` | TLS/SSL certificate status & validity periods | None |
+| `get_server_certificate_list` | TLS/SSL certificate status, validity periods, and PQC readiness | None |
 | `get_resource_monitor_list` | Host CPU, memory, swap, disk, and load history | None |
 | `get_report_summary` | Retrieve stored records for a specified report category | `report_type` (required: `wifiAP`, `blueDevice`, `envMonitor`, `dnsq`, `winEventID`, `twAgentAlert`, `twAgentInfo`, etc.), `limit` |
 | `get_ai_anomaly_list` | Retrieve AI anomaly detection scores | `node_filter`, `polling_filter`, `min_score`, `limit` |

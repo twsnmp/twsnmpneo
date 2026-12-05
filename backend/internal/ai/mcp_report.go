@@ -97,19 +97,25 @@ type mcpGetBluetoothDeviceListParams struct {
 }
 
 type mcpServerCertificateEnt struct {
-	Server       string  `json:"server"`
-	Port         int     `json:"port"`
-	Subject      string  `json:"subject"`
-	Issuer       string  `json:"issuer"`
-	SerialNumber string  `json:"serial_number"`
-	Verify       bool    `json:"verify"`
-	NotAfter     string  `json:"not_after"`
-	NotBefore    string  `json:"not_before"`
-	Error        string  `json:"error"`
-	Score        float64 `json:"score"`
-	Penalty      int64   `json:"penalty"`
-	FirstTime    string  `json:"first_time"`
-	LastTime     string  `json:"last_time"`
+	Server             string  `json:"server"`
+	Port               int     `json:"port"`
+	Subject            string  `json:"subject"`
+	Issuer             string  `json:"issuer"`
+	SerialNumber       string  `json:"serial_number"`
+	Verify             bool    `json:"verify"`
+	NotAfter           string  `json:"not_after"`
+	NotBefore          string  `json:"not_before"`
+	Version            string  `json:"version,omitempty"`
+	KeyExchange        string  `json:"key_exchange,omitempty"`
+	PQCKex             bool    `json:"pqc_kex,omitempty"`
+	SignatureAlgorithm string  `json:"signature_algorithm,omitempty"`
+	PQCCert            bool    `json:"pqc_cert,omitempty"`
+	PQCStatus          string  `json:"pqc_status,omitempty"`
+	Error              string  `json:"error"`
+	Score              float64 `json:"score"`
+	Penalty            int64   `json:"penalty"`
+	FirstTime          string  `json:"first_time"`
+	LastTime           string  `json:"last_time"`
 }
 
 type mcpResourceMonitorEnt struct {
@@ -318,15 +324,21 @@ func (s *MCPServer) registerReportTools(server *mcp.Server) {
 				na = time.Unix(c.NotAfter, 0).Format(time.RFC3339)
 			}
 			list = append(list, mcpServerCertificateEnt{
-				Server:       c.Target,
-				Port:         c.Port,
-				Subject:      c.Subject,
-				Issuer:       c.Issuer,
-				SerialNumber: c.SerialNumber,
-				Verify:       c.Verify,
-				NotBefore:    nb,
-				NotAfter:     na,
-				Error:        c.Error,
+				Server:             c.Target,
+				Port:               c.Port,
+				Subject:            c.Subject,
+				Issuer:             c.Issuer,
+				SerialNumber:       c.SerialNumber,
+				Verify:             c.Verify,
+				NotBefore:          nb,
+				NotAfter:           na,
+				Version:            c.Version,
+				KeyExchange:        c.KeyExchange,
+				PQCKex:             c.PQCKex,
+				SignatureAlgorithm: c.SignatureAlgorithm,
+				PQCCert:            c.PQCCert,
+				PQCStatus:          c.PQCStatus,
+				Error:              c.Error,
 			})
 		}
 		return jsonResult(list)

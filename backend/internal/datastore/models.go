@@ -706,19 +706,25 @@ type MqttLogEnt struct {
 
 // CertMonitorEnt represents an external TLS certificate monitor target matching twsnmpfk.
 type CertMonitorEnt struct {
-	ID           string `json:"id"`
-	State        string `json:"state"` // normal, warn, error
-	Target       string `json:"target"`
-	Port         int    `json:"port"`
-	Subject      string `json:"subject"`
-	Issuer       string `json:"issuer"`
-	SerialNumber string `json:"serialNumber"`
-	Verify       bool   `json:"verify"`
-	NotAfter     int64  `json:"notAfter"`   // unix seconds
-	NotBefore    int64  `json:"notBefore"` // unix seconds
-	Error        string `json:"error"`
-	FirstTime    int64  `json:"firstTime"` // unix seconds
-	LastTime     int64  `json:"lastTime"`  // unix seconds
+	ID                 string `json:"id"`
+	State              string `json:"state"` // normal, warn, error
+	Target             string `json:"target"`
+	Port               int    `json:"port"`
+	Subject            string `json:"subject"`
+	Issuer             string `json:"issuer"`
+	SerialNumber       string `json:"serialNumber"`
+	Verify             bool   `json:"verify"`
+	NotAfter           int64  `json:"notAfter"`  // unix seconds
+	NotBefore          int64  `json:"notBefore"` // unix seconds
+	Version            string `json:"version,omitempty"`
+	KeyExchange        string `json:"keyExchange,omitempty"`
+	PQCKex             bool   `json:"pqcKex,omitempty"`
+	SignatureAlgorithm string `json:"signatureAlgorithm,omitempty"`
+	PQCCert            bool   `json:"pqcCert,omitempty"`
+	PQCStatus          string `json:"pqcStatus,omitempty"`
+	Error              string `json:"error"`
+	FirstTime          int64  `json:"firstTime"` // unix seconds
+	LastTime           int64  `json:"lastTime"`  // unix seconds
 }
 
 // SensorEnt represents a remote sensor reporting to TWSNMP (syslog, twWifiScan, twBlueScan, sflow, netflow, mqtt, etc.).

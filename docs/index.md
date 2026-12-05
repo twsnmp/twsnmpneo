@@ -287,7 +287,7 @@ The node configuration dialog features an expansive two-column layout:
 - **HTTP / HTTPS**: Response codes, latency, body regex matching, SSL validity, dynamic JSON metrics (`metrics/json`)
 - **AI / LLM Endpoint Monitoring (`http`)**: Health, latency (`rtt_ms`), and available model count (`models`) monitoring for OpenAI-compatible (`/v1/models`) and Ollama (`/api/tags`) endpoints with auto-bearer token extraction
 - **OpenTelemetry APM (`otel`)**: OTel metrics aggregation (Gauge/Sum direct calculation, min/max/count/elapsed), distributed trace evaluation (error rate, P95 duration, HTTP 4xx/5xx and gRPC errors), and telemetry heartbeat loss detection
-- **TCP / TLS**: Port reachability and handshake latency
+- **TCP / TLS**: Port reachability, handshake latency, certificate verification, and PQC (Post-Quantum Cryptography) readiness checks (`pqc` mode for hybrid/PQC key exchange and ML-DSA certificates)
 - **DNS / NTP**: Query resolution and time offset
 - **gNMI**: gRPC telemetry streaming and config inspection
 - **STUN**: Public IP monitoring and NAT type detection
@@ -391,7 +391,7 @@ Integrates rich telemetry and AI security audits from cross-platform `twagentneo
 - **Process TCP Connections (`twAgentTCP`)**: Active outbound/inbound TCP socket destinations per process with GeoIP mapping, service identification, and statistical deviation scoring.
 
 ### TLS/SSL Certificate Monitoring
-Expiration countdown and revocation status verification.
+Expiration countdown, revocation status verification, and PQC (Post-Quantum Cryptography) readiness tracking (`Full` / `KEX` / `Cert` / `Classic` badges for hybrid KEMs such as `X25519MLKEM768` and `ML-DSA` certificates).
 
 ### AI Anomaly Detection Scores
 Statistical anomaly scoring and ranking across nodes and pollings.

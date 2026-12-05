@@ -71,6 +71,8 @@ func CheckCert(c *datastore.CertMonitorEnt, timeoutSec int) {
 	c.Issuer = cert.Issuer.String()
 	c.NotBefore = cert.NotBefore.Unix()
 	c.NotAfter = cert.NotAfter.Unix()
+	c.Version = TLSVersionName(cs.Version)
+	c.KeyExchange, c.PQCKex, c.SignatureAlgorithm, c.PQCCert, c.PQCStatus = EvaluatePQC(&cs, cert)
 
 	// Evaluate expiration
 	remaining := time.Until(cert.NotAfter)

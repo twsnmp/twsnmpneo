@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/twsnmp/twsnmpneo/backend/internal/datastore"
+	"github.com/twsnmp/twsnmpneo/backend/internal/monitor"
 )
 
 // TCPPoller checks TCP port reachability with optional TLS certificate verification.
@@ -34,7 +35,7 @@ func (p *TCPPoller) Poll(ctx context.Context, pe *datastore.PollingEnt, node *da
 
 	mode := strings.ToLower(pe.Mode)
 	switch mode {
-	case "verify", "version", "expire", "cert":
+	case "verify", "version", "expire", "cert", "pqc":
 		return p.pollTLS(pe, node)
 	case "":
 		if pe.Type == "tls" {
@@ -176,6 +177,10 @@ func (p *TCPPoller) pollTLS(pe *datastore.PollingEnt, node *datastore.NodeEnt) (
 			tlsCfg.MinVersion = tls.VersionTLS13
 			tlsCfg.MaxVersion = tls.VersionTLS13
 		}
+	case "pqc":
+		if curve, ok := parsePQCCurveID(pe.Script); ok {
+			tlsCfg.CurvePreferences = []tls.CurveID{curve}
+		}
 	}
 
 	timeout := time.Duration(pe.Timeout) * time.Second
@@ -256,6 +261,11 @@ func (p *TCPPoller) pollTLS(pe *datastore.PollingEnt, node *datastore.NodeEnt) (
 			Message: "tls version check failed (negated)",
 			Fields:  fields,
 		}, nil
+	}
+
+	// pqc mode: verify post-quantum cryptography support
+	if mode == "pqc" {
+		return evaluatePQCMode(pe, rtt, &cs, fields), nil
 	}
 
 	return &Result{
@@ -404,23 +414,19 @@ func (p *TCPPoller) pollTLSCert(pe *datastore.PollingEnt, node *datastore.NodeEn
 }
 
 func fillTLSFields(fields map[string]interface{}, host string, cs *tls.ConnectionState) {
-	switch cs.Version {
-	case 0x0300:
-		fields["version"] = "SSLv3"
-	case tls.VersionTLS10:
-		fields["version"] = "TLSv1.0"
-	case tls.VersionTLS11:
-		fields["version"] = "TLSv1.1"
-	case tls.VersionTLS12:
-		fields["version"] = "TLSv1.2"
-	case tls.VersionTLS13:
-		fields["version"] = "TLSv1.3"
-	default:
-		fields["version"] = "Unknown"
-	}
+	fields["version"] = monitor.TLSVersionName(cs.Version)
 	fields["cipherSuite"] = fmt.Sprintf("%04x", cs.CipherSuite)
 	fields["valid"] = "false"
-	if cert := serverCert(host, cs); cert != nil {
+
+	cert := serverCert(host, cs)
+	kex, pqcKex, sigAlg, pqcCert, pqcStatus := monitor.EvaluatePQC(cs, cert)
+	fields["keyExchange"] = kex
+	fields["pqcKex"] = pqcKex
+	fields["signatureAlgorithm"] = sigAlg
+	fields["pqcCert"] = pqcCert
+	fields["pqcStatus"] = pqcStatus
+
+	if cert != nil {
 		fields["issuer"] = cert.Issuer.String()
 		fields["subject"] = cert.Subject.String()
 		fields["serialNumber"] = cert.SerialNumber.String()
@@ -442,8 +448,87 @@ func fillTLSFields(fields map[string]interface{}, host string, cs *tls.Connectio
 		case ed25519.PublicKey:
 			fields["key"] = "Ed25519"
 		default:
-			fields["key"] = cert.PublicKeyAlgorithm.String()
+			if cert.PublicKeyAlgorithm == x509.MLDSA {
+				fields["key"] = "ML-DSA"
+			} else {
+				fields["key"] = cert.PublicKeyAlgorithm.String()
+			}
 		}
+	}
+}
+
+func parsePQCCurveID(script string) (tls.CurveID, bool) {
+	s := strings.ToLower(strings.TrimSpace(script))
+	switch s {
+	case "x25519mlkem768":
+		return tls.X25519MLKEM768, true
+	case "secp256r1mlkem768":
+		return tls.SecP256r1MLKEM768, true
+	case "secp384r1mlkem1024":
+		return tls.SecP384r1MLKEM1024, true
+	case "mlkem1024":
+		return tls.MLKEM1024, true
+	default:
+		return 0, false
+	}
+}
+
+func evaluatePQCMode(pe *datastore.PollingEnt, rtt time.Duration, cs *tls.ConnectionState, fields map[string]interface{}) *Result {
+	kex, _ := fields["keyExchange"].(string)
+	pqcKex, _ := fields["pqcKex"].(bool)
+	sigAlg, _ := fields["signatureAlgorithm"].(string)
+	pqcCert, _ := fields["pqcCert"].(bool)
+	pqcStatus, _ := fields["pqcStatus"].(string)
+
+	req := strings.ToLower(strings.TrimSpace(pe.Script))
+	if targetCurve, ok := parsePQCCurveID(req); ok {
+		if cs.CurveID != targetCurve {
+			return &Result{
+				State:   failureState(pe.Level),
+				RTT:     rtt,
+				Message: fmt.Sprintf("tls pqc mismatch: expected %s, got %s", targetCurve.String(), kex),
+				Fields:  fields,
+			}
+		}
+		return &Result{
+			State:   StateNormal,
+			RTT:     rtt,
+			Message: fmt.Sprintf("tls pqc ok (status=%s, kex=%s, sig=%s), rtt=%v", pqcStatus, kex, sigAlg, rtt),
+			Fields:  fields,
+		}
+	}
+
+	if req == "full" {
+		if !pqcKex || !pqcCert {
+			return &Result{
+				State:   failureState(pe.Level),
+				RTT:     rtt,
+				Message: fmt.Sprintf("tls pqc full not supported (status=%s, kex=%s, sig=%s)", pqcStatus, kex, sigAlg),
+				Fields:  fields,
+			}
+		}
+		return &Result{
+			State:   StateNormal,
+			RTT:     rtt,
+			Message: fmt.Sprintf("tls pqc ok (status=%s, kex=%s, sig=%s), rtt=%v", pqcStatus, kex, sigAlg, rtt),
+			Fields:  fields,
+		}
+	}
+
+	// Default ("", "kex"): require post-quantum key exchange
+	if !pqcKex {
+		return &Result{
+			State:   failureState(pe.Level),
+			RTT:     rtt,
+			Message: fmt.Sprintf("tls pqc kex not supported (kex=%s, version=%v)", kex, fields["version"]),
+			Fields:  fields,
+		}
+	}
+	return &Result{
+		State:   StateNormal,
+		RTT:     rtt,
+		Message: fmt.Sprintf("tls pqc ok (status=%s, kex=%s, sig=%s), rtt=%v", pqcStatus, kex, sigAlg, rtt),
+		Fields:  fields,
 	}
 }
 

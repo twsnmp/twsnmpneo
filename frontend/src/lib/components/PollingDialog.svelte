@@ -362,6 +362,7 @@
                 <option value="">{type === "tls" ? "verify" : $_("polling.modeDefault")}</option>
                 {#if type === "tls"}
                   <option value="cert">cert (サーバー証明書レポート)</option>
+                  <option value="pqc">pqc (PQC対応確認)</option>
                 {/if}
                 <option value="verify">verify (証明書検証)</option>
                 <option value="version">version (バージョン確認)</option>

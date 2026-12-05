@@ -88,6 +88,11 @@
       const errorMsg = res.error || (p.state === "high" ? (p as any).message || "" : "");
       const keyStrength = res.key || "-";
       const version = res.version || "-";
+      const keyExchange = res.keyExchange || "-";
+      const pqcKex = Boolean(res.pqcKex);
+      const signatureAlgorithm = res.signatureAlgorithm || "-";
+      const pqcCert = Boolean(res.pqcCert);
+      const pqcStatus = (res.pqcStatus || "none") as string;
 
       // Calculate remaining days
       let days = 0;
@@ -141,6 +146,11 @@
         error: errorMsg,
         key: keyStrength,
         version,
+        keyExchange,
+        pqcKex,
+        signatureAlgorithm,
+        pqcCert,
+        pqcStatus,
         lastTime: lastTimeStr,
         rawLastTime,
         status,
@@ -161,9 +171,19 @@
         c.nodeName.toLowerCase().includes(q) ||
         c.pollingName.toLowerCase().includes(q) ||
         c.status.toLowerCase().includes(q) ||
-        c.key.toLowerCase().includes(q)
+        c.key.toLowerCase().includes(q) ||
+        c.keyExchange.toLowerCase().includes(q) ||
+        c.signatureAlgorithm.toLowerCase().includes(q) ||
+        c.pqcStatus.toLowerCase().includes(q)
     );
   });
+
+  const pqcPriority: Record<string, number> = {
+    full: 1,
+    kex: 2,
+    cert: 3,
+    none: 4,
+  };
 
   const handleSort = (column: string) => {
     if (sortColumn === column) {
@@ -200,6 +220,9 @@
           break;
         case "issuer":
           cmp = a.issuer.localeCompare(b.issuer);
+          break;
+        case "pqc":
+          cmp = (pqcPriority[a.pqcStatus] || 99) - (pqcPriority[b.pqcStatus] || 99);
           break;
         case "start":
           cmp = a.start.localeCompare(b.start);
@@ -296,11 +319,11 @@
 
   export function exportCSV(): void {
     const csv =
-      "State,Target,Port,Subject,Issuer,Start,End,RemainingDays,Verify,Error,LastTime,Key,Node,Polling\n" +
+      "State,Target,Port,Subject,Issuer,Start,End,RemainingDays,Verify,Error,LastTime,Key,Version,KeyExchange,SignatureAlgorithm,PQCStatus,Node,Polling\n" +
       sortedCertItems
         .map(
           (c) =>
-            `"${c.status}","${c.target}",${c.port},"${c.subject}","${c.issuer}","${c.start}","${c.end}",${c.days},${c.verify},"${c.error}","${c.lastTime}","${c.key}","${c.nodeName}","${c.pollingName}"`
+            `"${c.status}","${c.target}",${c.port},"${c.subject}","${c.issuer}","${c.start}","${c.end}",${c.days},${c.verify},"${c.error}","${c.lastTime}","${c.key}","${c.version}","${c.keyExchange}","${c.signatureAlgorithm}","${c.pqcStatus}","${c.nodeName}","${c.pollingName}"`
         )
         .join("\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
@@ -334,7 +357,7 @@
   </div>
 
   <!-- KPI Summary Cards -->
-  <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
     <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 p-4 shadow-sm dark:shadow-lg space-y-2">
       <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">{$_("report.monitoredCerts")}</span>
       <div class="text-2xl font-bold font-mono text-cyan-600 dark:text-cyan-400">
@@ -355,6 +378,13 @@
         {rawCertItems.filter((c) => c.status === "warn" || c.status === "high").length} <span class="text-xs font-normal text-slate-400">{$_("report.unitCerts")}</span>
       </div>
       <div class="text-[10px] text-amber-500/80">{$_("report.expiringCertsSub")}</div>
+    </div>
+    <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 p-4 shadow-sm dark:shadow-lg space-y-2">
+      <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">{$_("report.pqcCerts")}</span>
+      <div class="text-2xl font-bold font-mono text-indigo-600 dark:text-indigo-400">
+        {rawCertItems.filter((c) => c.pqcKex || c.pqcCert).length} <span class="text-xs font-normal text-slate-400">{$_("report.unitCerts")}</span>
+      </div>
+      <div class="text-[10px] text-slate-400">{$_("report.pqcCertsSub")}</div>
     </div>
   </div>
 
@@ -455,6 +485,24 @@
                 {/if}
               </div>
             </th>
+            <!-- PQC Sortable -->
+            <th
+              onclick={() => handleSort("pqc")}
+              class="py-2.5 px-3 cursor-pointer hover:text-cyan-600 dark:hover:text-cyan-400 transition-colors"
+            >
+              <div class="flex items-center gap-1">
+                <span>{$_("report.colPqc")}</span>
+                {#if sortColumn === "pqc"}
+                  {#if sortDirection === "asc"}
+                    <ArrowUp class="w-3 h-3 text-cyan-500" />
+                  {:else}
+                    <ArrowDown class="w-3 h-3 text-cyan-500" />
+                  {/if}
+                {:else}
+                  <ArrowUpDown class="w-3 h-3 opacity-30" />
+                {/if}
+              </div>
+            </th>
             <!-- Start Sortable -->
             <th
               onclick={() => handleSort("start")}
@@ -518,7 +566,7 @@
         <tbody class="divide-y divide-slate-200/80 dark:divide-slate-800/40 text-slate-700 dark:text-slate-300">
           {#if sortedCertItems.length === 0}
             <tr>
-              <td colspan="10" class="p-8 text-center text-slate-500 font-sans">
+              <td colspan="11" class="p-8 text-center text-slate-500 font-sans">
                 {$_("report.noCertsConfigured")}
               </td>
             </tr>
@@ -584,6 +632,39 @@
                   {c.issuer}
                 </td>
 
+                <!-- PQC -->
+                <td class="py-1 px-2 whitespace-nowrap">
+                  {#if c.pqcStatus === "full"}
+                    <span
+                      class="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold uppercase border bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60"
+                      title={`${c.keyExchange} / ${c.signatureAlgorithm}`}
+                    >
+                      Full
+                    </span>
+                  {:else if c.pqcStatus === "kex"}
+                    <span
+                      class="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold uppercase border bg-cyan-50 text-cyan-700 border-cyan-200 dark:bg-cyan-950/40 dark:text-cyan-300 dark:border-cyan-800/60"
+                      title={c.keyExchange}
+                    >
+                      KEX
+                    </span>
+                  {:else if c.pqcStatus === "cert"}
+                    <span
+                      class="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold uppercase border bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-800/60"
+                      title={c.signatureAlgorithm}
+                    >
+                      Cert
+                    </span>
+                  {:else}
+                    <span
+                      class="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase border bg-slate-100 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700"
+                      title={c.keyExchange}
+                    >
+                      Classic
+                    </span>
+                  {/if}
+                </td>
+
                 <!-- Start -->
                 <td class="py-1 px-2 text-slate-600 dark:text-slate-400 text-[11px] whitespace-nowrap">
                   {c.start}
@@ -633,7 +714,7 @@
               <!-- Accordion Detail Row (TWSNMP FK Accordion View) -->
               {#if isExpanded}
                 <tr class="bg-blue-900/10 dark:bg-blue-950/40 border-b border-cyan-500/20">
-                  <td colspan="10" class="p-4 text-xs font-mono">
+                  <td colspan="11" class="p-4 text-xs font-mono">
                     <div class="rounded-xl border border-cyan-500/30 bg-slate-950/80 p-4 text-slate-200 shadow-inner space-y-1.5 leading-relaxed">
                       <div><span class="text-cyan-400 font-bold">State:</span> <span class="{c.status === 'high' ? 'text-rose-400 font-bold' : c.status === 'warn' ? 'text-amber-400' : 'text-emerald-400'}">{c.status}</span></div>
                       <div><span class="text-cyan-400 font-bold">Target:Port:</span> {c.target}:{c.port}</div>
@@ -647,6 +728,14 @@
                       <div><span class="text-cyan-400 font-bold">Term:</span> {c.start} - {c.end}</div>
                       <div><span class="text-cyan-400 font-bold">Days:</span> <span class="{c.days <= 0 ? 'text-rose-400 font-bold' : c.days <= 30 ? 'text-amber-400 font-bold' : 'text-emerald-400'}">{c.days}</span></div>
                       <div><span class="text-cyan-400 font-bold">Key / Strength:</span> {c.key} ({c.version})</div>
+                      <div><span class="text-cyan-400 font-bold">Key Exchange:</span> {c.keyExchange} <span class="text-slate-400">|</span> <span class="text-cyan-400 font-bold">Signature:</span> {c.signatureAlgorithm}</div>
+                      <div>
+                        <span class="text-cyan-400 font-bold">PQC Readiness:</span>
+                        <span class="{c.pqcStatus === 'full' ? 'text-emerald-400 font-bold' : c.pqcStatus === 'kex' || c.pqcStatus === 'cert' ? 'text-cyan-400 font-bold' : 'text-slate-400'}">
+                          {c.pqcStatus}
+                        </span>
+                        (KEX: {String(c.pqcKex)}, Cert: {String(c.pqcCert)})
+                      </div>
                       <div class="pt-2 border-t border-slate-800 text-[11px] text-slate-400 flex items-center gap-4 font-sans">
                         <span><strong class="text-slate-300">Node:</strong> {c.nodeName}</span>
                         <span><strong class="text-slate-300">Polling:</strong> {c.pollingName}</span>
@@ -711,6 +800,10 @@
         `Status: ${aiExplainTarget.status}`,
         `VerifyValid: ${aiExplainTarget.verify}`,
         `KeyStrength: ${aiExplainTarget.key}`,
+        `TLSVersion: ${aiExplainTarget.version}`,
+        `KeyExchange: ${aiExplainTarget.keyExchange}`,
+        `SignatureAlgorithm: ${aiExplainTarget.signatureAlgorithm}`,
+        `PQCStatus: ${aiExplainTarget.pqcStatus}`,
         `Error: ${aiExplainTarget.error || 'none'}`
       ] : []}
     />
@@ -725,8 +818,8 @@
         ? `監視総数: ${rawCertItems.length}件, 正常: ${rawCertItems.filter(c => c.status === 'normal').length}件, 警告/障害: ${rawCertItems.filter(c => c.status === 'warn' || c.status === 'high').length}件`
         : `Total Monitored: ${rawCertItems.length}, Normal: ${rawCertItems.filter(c => c.status === 'normal').length}, Warning/Critical: ${rawCertItems.filter(c => c.status === 'warn' || c.status === 'high').length}`}
       items={rawCertItems.map(c => isJaLocale
-        ? `[${c.status.toUpperCase()}] ${c.target}:${c.port} (残り: ${c.days}日, Subject: ${c.subject}, Issuer: ${c.issuer}${c.error ? ', エラー: ' + c.error : ''})`
-        : `[${c.status.toUpperCase()}] ${c.target}:${c.port} (Remaining: ${c.days} days, Subject: ${c.subject}, Issuer: ${c.issuer}${c.error ? ', Error: ' + c.error : ''})`)}
+        ? `[${c.status.toUpperCase()}] ${c.target}:${c.port} (残り: ${c.days}日, PQC: ${c.pqcStatus}/${c.keyExchange}, Subject: ${c.subject}, Issuer: ${c.issuer}${c.error ? ', エラー: ' + c.error : ''})`
+        : `[${c.status.toUpperCase()}] ${c.target}:${c.port} (Remaining: ${c.days} days, PQC: ${c.pqcStatus}/${c.keyExchange}, Subject: ${c.subject}, Issuer: ${c.issuer}${c.error ? ', Error: ' + c.error : ''})`)}
     />
   {/if}
 </div>
