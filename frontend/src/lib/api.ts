@@ -119,6 +119,10 @@ export interface PollingEnt {
   next_time?: number;
   last_time?: number;
   fail_time?: number;
+  fail_tolerance?: number;
+  repair_tolerance?: number;
+  pending_state?: string;
+  pending_since?: number;
   last_val?: number;
   result?: Record<string, unknown>;
 
@@ -142,6 +146,10 @@ export interface PollingEnt {
   NextTime?: number;
   LastTime?: number;
   FailTime?: number;
+  FailTolerance?: number;
+  RepairTolerance?: number;
+  PendingState?: string;
+  PendingSince?: number;
   Result?: Record<string, unknown>;
   FailAction?: string;
   RepairAction?: string;
@@ -4588,6 +4596,103 @@ export async function disableWAFRule(ruleId: number): Promise<void> {
     const data = await res.json().catch(() => ({}));
     throw new Error(data.error || `Failed to disable WAF rule: ${res.statusText}`);
   }
+}
+
+export interface TopologySnapshotEnt {
+  id: string;
+  time: number;
+  label: string;
+  node_count: number;
+  link_count: number;
+}
+
+export interface TopologyDiffNodeChange {
+  id: string;
+  label: string;
+  old_state: string;
+  new_state: string;
+}
+
+export interface TopologyDiffLinkChange {
+  source: string;
+  target: string;
+  old_state: string;
+  new_state: string;
+}
+
+export interface TopologyDiff {
+  added_nodes: Array<{ id: string; label?: string }>;
+  removed_nodes: Array<{ id: string; label?: string }>;
+  changed_nodes: TopologyDiffNodeChange[];
+  added_links: Array<{ source: string; target: string }>;
+  removed_links: Array<{ source: string; target: string }>;
+  changed_links: TopologyDiffLinkChange[];
+  summary: {
+    added_nodes: number;
+    removed_nodes: number;
+    changed_nodes: number;
+    added_links: number;
+    removed_links: number;
+    changed_links: number;
+  };
+}
+
+export interface TopologyDiffResp {
+  from: string;
+  to: string;
+  diff: TopologyDiff;
+}
+
+export async function fetchTopologyNetJSON(includeMetrics = true): Promise<Record<string, unknown>> {
+  const res = await apiFetch(`${API_BASE}/topology?format=netjson&include_metrics=${includeMetrics ? "true" : "false"}`);
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || `Failed to fetch NetJSON topology: ${res.statusText}`);
+  }
+  return await res.json();
+}
+
+export async function fetchTopologySnapshots(): Promise<TopologySnapshotEnt[]> {
+  const res = await apiFetch(`${API_BASE}/topology/snapshots`);
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || `Failed to fetch topology snapshots: ${res.statusText}`);
+  }
+  return await res.json();
+}
+
+export async function createTopologySnapshot(label = ""): Promise<TopologySnapshotEnt> {
+  const res = await apiFetch(`${API_BASE}/topology/snapshots`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ label }),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || `Failed to create topology snapshot: ${res.statusText}`);
+  }
+  return await res.json();
+}
+
+export async function deleteTopologySnapshot(id: string): Promise<void> {
+  const res = await apiFetch(`${API_BASE}/topology/snapshots/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || `Failed to delete topology snapshot: ${res.statusText}`);
+  }
+}
+
+export async function fetchTopologyDiff(from = "latest", to = "current"): Promise<TopologyDiffResp> {
+  const res = await apiFetch(
+    `${API_BASE}/topology/diff?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
+  );
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || `Failed to fetch topology diff: ${res.statusText}`);
+  }
+  return await res.json();
 }
 
 

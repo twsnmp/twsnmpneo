@@ -43,8 +43,9 @@ var (
 	bucketCerts       = []byte("certs")
 	bucketCertMonitor = []byte("certMonitor")
 	bucketLogReport   = []byte("logReport")
-	bucketSensor      = []byte("sensor")
-	bucketUsers       = []byte("users")
+	bucketSensor            = []byte("sensor")
+	bucketUsers             = []byte("users")
+	bucketTopologySnapshots = []byte("topologySnapshots")
 
 	keyMapConf           = []byte("mapConf")
 	keyNotifyConf        = []byte("notifyConf")
@@ -172,6 +173,7 @@ func New(dbPath string) (*Store, error) {
 			bucketCertMonitor,
 			bucketSensor,
 			bucketUsers,
+			bucketTopologySnapshots,
 		}
 		for _, b := range buckets {
 			if _, err := tx.CreateBucketIfNotExists(b); err != nil {
@@ -3354,5 +3356,135 @@ func (s *Store) SaveAuthSecret(ctx context.Context, secret []byte) error {
 		return b.Put(keyAuthSecret, secret)
 	})
 }
+
+// --- Topology Snapshot Operations ---
+
+const maxTopologySnapshots = 90
+
+func (s *Store) SaveTopologySnapshot(ctx context.Context, snap *datastore.TopologySnapshotEnt) error {
+	if snap == nil {
+		return datastore.ErrInvalidParams
+	}
+	if snap.ID == "" {
+		snap.ID = makeID()
+	}
+	if snap.Time == 0 {
+		snap.Time = time.Now().UnixNano()
+	}
+	data, err := json.Marshal(snap)
+	if err != nil {
+		return fmt.Errorf("marshal topology snapshot: %w", err)
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return datastore.ErrDBNotOpen
+	}
+	return s.db.Update(func(tx *bbolt.Tx) error {
+		b, err := tx.CreateBucketIfNotExists(bucketTopologySnapshots)
+		if err != nil {
+			return err
+		}
+		if err := b.Put([]byte(snap.ID), data); err != nil {
+			return err
+		}
+		// Enforce retention cap (oldest first)
+		var all []*datastore.TopologySnapshotEnt
+		_ = b.ForEach(func(_, v []byte) error {
+			var item datastore.TopologySnapshotEnt
+			if err := json.Unmarshal(v, &item); err == nil {
+				all = append(all, &item)
+			}
+			return nil
+		})
+		if len(all) > maxTopologySnapshots {
+			sort.Slice(all, func(i, j int) bool {
+				return all[i].Time < all[j].Time
+			})
+			excess := len(all) - maxTopologySnapshots
+			for i := 0; i < excess; i++ {
+				_ = b.Delete([]byte(all[i].ID))
+			}
+		}
+		return nil
+	})
+}
+
+func (s *Store) ListTopologySnapshots(ctx context.Context) ([]*datastore.TopologySnapshotEnt, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.closed {
+		return nil, datastore.ErrDBNotOpen
+	}
+	res := make([]*datastore.TopologySnapshotEnt, 0)
+	err := s.db.View(func(tx *bbolt.Tx) error {
+		b := tx.Bucket(bucketTopologySnapshots)
+		if b == nil {
+			return nil
+		}
+		return b.ForEach(func(_, v []byte) error {
+			var item datastore.TopologySnapshotEnt
+			if err := json.Unmarshal(v, &item); err == nil {
+				item.GraphJSON = "" // omit payload in list view
+				res = append(res, &item)
+			}
+			return nil
+		})
+	})
+	if err != nil {
+		return nil, err
+	}
+	sort.Slice(res, func(i, j int) bool {
+		return res[i].Time > res[j].Time
+	})
+	return res, nil
+}
+
+func (s *Store) GetTopologySnapshot(ctx context.Context, id string) (*datastore.TopologySnapshotEnt, error) {
+	if id == "" {
+		return nil, datastore.ErrInvalidID
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.closed {
+		return nil, datastore.ErrDBNotOpen
+	}
+	var snap datastore.TopologySnapshotEnt
+	err := s.db.View(func(tx *bbolt.Tx) error {
+		b := tx.Bucket(bucketTopologySnapshots)
+		if b == nil {
+			return datastore.ErrNotFound
+		}
+		v := b.Get([]byte(id))
+		if v == nil {
+			return datastore.ErrNotFound
+		}
+		return json.Unmarshal(v, &snap)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &snap, nil
+}
+
+func (s *Store) DeleteTopologySnapshot(ctx context.Context, id string) error {
+	if id == "" {
+		return datastore.ErrInvalidID
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return datastore.ErrDBNotOpen
+	}
+	return s.db.Update(func(tx *bbolt.Tx) error {
+		b := tx.Bucket(bucketTopologySnapshots)
+		if b == nil {
+			return nil
+		}
+		return b.Delete([]byte(id))
+	})
+}
+
 
 

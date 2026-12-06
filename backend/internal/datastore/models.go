@@ -222,10 +222,14 @@ type PollingEnt struct {
 	RepairAction string                 `json:"RepairAction"`
 	AIMode       string                 `json:"AIMode"`
 	VectorCols   string                 `json:"VectorCols"`
-	MqttURL      string                 `json:"MqttURL"`
-	MqttTopic    string                 `json:"MqttTopic"`
-	MqttCols     string                 `json:"MqttCols"`
-	FailTime     int64                  `json:"FailTime"`
+	MqttURL         string                 `json:"MqttURL"`
+	MqttTopic       string                 `json:"MqttTopic"`
+	MqttCols        string                 `json:"MqttCols"`
+	FailTime        int64                  `json:"FailTime"`
+	FailTolerance   int                    `json:"FailTolerance"`
+	RepairTolerance int                    `json:"RepairTolerance"`
+	PendingState    string                 `json:"PendingState,omitempty"`
+	PendingSince    int64                  `json:"PendingSince,omitempty"`
 }
 
 // PollingLogEnt records a historical polling result.
@@ -955,6 +959,17 @@ func normalizeCIDRList(items []string, label string) ([]string, error) {
 	}
 	return out, nil
 }
+
+// TopologySnapshotEnt stores a point-in-time NetJSON NetworkGraph snapshot.
+type TopologySnapshotEnt struct {
+	ID        string `json:"id"`
+	Time      int64  `json:"time"`
+	Label     string `json:"label"`
+	NodeCount int    `json:"node_count"`
+	LinkCount int    `json:"link_count"`
+	GraphJSON string `json:"graph_json,omitempty"`
+}
+
 
 
 

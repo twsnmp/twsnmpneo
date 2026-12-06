@@ -206,6 +206,12 @@ type DataStore interface {
 	SyncRestoreDB(snapshotFile string) error
 	CompactDB(dstFile string) error
 	FlushAll()
+
+	// Topology Snapshots
+	SaveTopologySnapshot(ctx context.Context, snap *TopologySnapshotEnt) error
+	ListTopologySnapshots(ctx context.Context) ([]*TopologySnapshotEnt, error)
+	GetTopologySnapshot(ctx context.Context, id string) (*TopologySnapshotEnt, error)
+	DeleteTopologySnapshot(ctx context.Context, id string) error
 }
 
 

@@ -172,6 +172,8 @@ func (m *Manager) ExecuteOne(ctx context.Context, orig *datastore.PollingEnt) (*
 			p.FailTime = saved.FailTime
 			p.LastTime = saved.LastTime
 			p.NextTime = saved.NextTime
+			p.PendingState = saved.PendingState
+			p.PendingSince = saved.PendingSince
 			if saved.Result != nil {
 				p.Result = saved.Result
 			}
@@ -229,24 +231,53 @@ func (m *Manager) ExecuteOne(ctx context.Context, orig *datastore.PollingEnt) (*
 			delete(p.Result, "error")
 		}
 		if oldState != StateNormal && oldState != StateRepair {
-			if oldState == StateUnknown ||
-				p.Type == "syslog" || p.Type == "trap" || p.Type == "snmptrap" || p.Type == "arplog" {
-				p.State = StateNormal
-			} else {
-				p.State = StateRepair
-				if p.FailTime > 0 {
-					downtimeSec = (now - p.FailTime) / (1000 * 1000 * 1000)
-					if downtimeSec < 0 {
-						downtimeSec = 0
-					}
-					p.FailTime = 0
+			if p.RepairTolerance > 0 && oldState != StateUnknown &&
+				p.Type != "syslog" && p.Type != "trap" && p.Type != "snmptrap" && p.Type != "arplog" {
+				if p.PendingState != StateNormal || p.PendingSince == 0 {
+					p.PendingState = StateNormal
+					p.PendingSince = now
 				}
+				if now-p.PendingSince < int64(p.RepairTolerance)*int64(time.Second) {
+					p.State = oldState
+				} else {
+					p.State = StateRepair
+					p.PendingState = ""
+					p.PendingSince = 0
+					if p.FailTime > 0 {
+						downtimeSec = (now - p.FailTime) / (1000 * 1000 * 1000)
+						if downtimeSec < 0 {
+							downtimeSec = 0
+						}
+						p.FailTime = 0
+					}
+					sendEvent = true
+				}
+			} else {
+				p.PendingState = ""
+				p.PendingSince = 0
+				if oldState == StateUnknown ||
+					p.Type == "syslog" || p.Type == "trap" || p.Type == "snmptrap" || p.Type == "arplog" {
+					p.State = StateNormal
+				} else {
+					p.State = StateRepair
+					if p.FailTime > 0 {
+						downtimeSec = (now - p.FailTime) / (1000 * 1000 * 1000)
+						if downtimeSec < 0 {
+							downtimeSec = 0
+						}
+						p.FailTime = 0
+					}
+				}
+				sendEvent = true
 			}
-			sendEvent = true
 		} else {
+			p.PendingState = ""
+			p.PendingSince = 0
 			p.State = oldState
 		}
 	case StateUnknown:
+		p.PendingState = ""
+		p.PendingSince = 0
 		if oldState != StateUnknown {
 			p.State = StateUnknown
 			sendEvent = true
@@ -254,11 +285,34 @@ func (m *Manager) ExecuteOne(ctx context.Context, orig *datastore.PollingEnt) (*
 	default:
 		// Failure states (warn, low, high, etc.)
 		if oldState != res.State {
-			if oldState == StateNormal || oldState == StateRepair || oldState == StateUnknown || p.FailTime == 0 {
-				p.FailTime = now
+			if p.FailTolerance > 0 {
+				if p.PendingState != res.State || p.PendingSince == 0 {
+					p.PendingState = res.State
+					p.PendingSince = now
+				}
+				if now-p.PendingSince < int64(p.FailTolerance)*int64(time.Second) {
+					p.State = oldState
+				} else {
+					if oldState == StateNormal || oldState == StateRepair || oldState == StateUnknown || p.FailTime == 0 {
+						p.FailTime = p.PendingSince
+					}
+					p.State = res.State
+					p.PendingState = ""
+					p.PendingSince = 0
+					sendEvent = true
+				}
+			} else {
+				p.PendingState = ""
+				p.PendingSince = 0
+				if oldState == StateNormal || oldState == StateRepair || oldState == StateUnknown || p.FailTime == 0 {
+					p.FailTime = now
+				}
+				p.State = res.State
+				sendEvent = true
 			}
-			p.State = res.State
-			sendEvent = true
+		} else {
+			p.PendingState = ""
+			p.PendingSince = 0
 		}
 	}
 
@@ -340,6 +394,8 @@ func (m *Manager) ExecuteOne(ctx context.Context, orig *datastore.PollingEnt) (*
 		orig.FailTime = p.FailTime
 		orig.LastTime = p.LastTime
 		orig.NextTime = p.NextTime
+		orig.PendingState = p.PendingState
+		orig.PendingSince = p.PendingSince
 		orig.Result = p.Result
 	}
 
@@ -387,6 +443,8 @@ func (m *Manager) CheckAll(ctx context.Context) int {
 			continue
 		}
 		p.State = StateUnknown
+		p.PendingState = ""
+		p.PendingSince = 0
 		p.NextTime = 0
 		_ = m.store.UpdatePollingState(ctx, p)
 
@@ -447,6 +505,8 @@ func (m *Manager) CheckNode(ctx context.Context, nodeID string) (int, error) {
 			continue
 		}
 		p.State = StateUnknown
+		p.PendingState = ""
+		p.PendingSince = 0
 		p.NextTime = 0
 		_ = m.store.UpdatePollingState(ctx, p)
 
@@ -553,6 +613,8 @@ func (m *Manager) ClearRepairPollings(ctx context.Context) int {
 	for _, p := range pollings {
 		if p.State == StateRepair {
 			p.State = StateUnknown
+			p.PendingState = ""
+			p.PendingSince = 0
 			p.NextTime = 0
 			_ = m.store.UpdatePollingState(ctx, p)
 			count++

@@ -176,13 +176,15 @@ The application provides a top navbar (or collapsible sidebar) allowing users to
    - Quick node selection dropdown, zoom controls, full-screen map toggle, and refresh trigger.
    - Comprehensive blank area right-click context menu: Add node, Add draw item, New Network, Add Line, Check all pollings, Discover neighbors, Auto Layout submenu (Hierarchical, Cluster, Categorized, Grid alignment, Undo), Edit mode toggle (with locked interactions when disabled), and Node Info toggle.
    - Background image configuration via `ConfigModal.svelte` featuring natural dimension detection, aspect ratio locking, scaled miniature canvas placement preview, and immediate live reload without manual browser refresh.
-   - Map import capability via `ImportMapModal.svelte` supporting both JSON and legacy TWSNMP v4 `.spm` formats with automatic encoding detection (Shift-JIS & UTF-8).
+   - Map import capability via `ImportMapModal.svelte` supporting JSON, NetJSON (`NetworkGraph`), and legacy TWSNMP v4 `.spm` formats with automatic encoding detection (Shift-JIS & UTF-8).
+   - **Topology HTTP API & Snapshots**: `GET /api/topology` (supports `?format=netjson`, `?include_metrics=true`, `?state=...`), `POST /api/topology/receive` (NetJSON `NetworkGraph` push ingestion), `GET/POST /api/topology/snapshots`, `GET/DELETE /api/topology/snapshots/:id`, and `GET /api/topology/diff` (structural/state diffing between snapshots or current topology).
 2. **Location View (`LocationView.svelte`)**:
    - Geographic GIS map powered by MapLibre displaying nodes plotted by coordinates (`Loc` property) with state-colored icons and labels.
    - Comprehensive GIS map configuration via `ConfigModal.svelte` and quick-access `LocConfModal.svelte`: custom style JSON/URL with built-in presets (GSI Pale/Standard/Photo, CARTO Dark/Light, OSM Bright, MIERUNE Mono, OSM Standard), default center coordinates, initial zoom, and selectable icon sizes (16-64px).
    - "Save Default View" (`SaveDef`) persists the current map center and zoom level as the default startup viewpoint.
    - Interactive placement: dropdown placement, blank-area right-click context menu modal, marker drag-and-drop repositioning with instant coordinate persistence, and selection actions (Edit node detail, Clear GIS coordinates / remove from map).
    - Lock/Unlock interaction toggle to prevent accidental dragging.
+   - **Topology Link Overlay**: Renders `LineEnt` connections between geocoded nodes as GeoJSON `LineString` layers colored by line state (`showLinks` toggle).
 3. **List View (`ListView.svelte`)**:
    - Integrated inventory management view featuring a left sidebar category switcher matching `ReportView.svelte`.
    - Supports 5 resource categories: **Nodes**, **Pollings**, **Networks**, **Lines**, and **Draw Items**.
@@ -343,7 +345,8 @@ The application provides a top navbar (or collapsible sidebar) allowing users to
   - Custom color, width, and style (solid, dashed).
 
 * **Polling Definition & Multi-Protocol Parity (23 Polling Types)**:
-  - Persist the shared `PollingEnt` configuration used by TWSNMP FK: `Mode`, `Params`, `Filter`, `Extractor`, `Script`, `Level`, `PollInt`, `Timeout`, `Retry`, `LogMode`, `FailAction`, `RepairAction`, `AIMode`, `VectorCols`, `MqttURL`, `MqttTopic`, and `MqttCols`.
+  - Persist the shared `PollingEnt` configuration used by TWSNMP FK: `Mode`, `Params`, `Filter`, `Extractor`, `Script`, `Level`, `PollInt`, `Timeout`, `Retry`, `FailTolerance`, `RepairTolerance`, `LogMode`, `FailAction`, `RepairAction`, `AIMode`, `VectorCols`, `MqttURL`, `MqttTopic`, and `MqttCols`.
+  - **Tolerance Thresholds (`FailTolerance` / `RepairTolerance`)**: Configurable grace periods (in seconds; `0` = immediate) requiring sustained failure or recovery before transitioning polling state, emitting event logs, or triggering actions, preventing alert flapping from transient spikes.
   - The polling editor exposes these shared fields and retains FK field names in the API/data model. Polling scheduling, execution orchestration, and the `Poller` interface remain NEO-owned.
   - Complete support for all 23 polling types from TWSNMP FK:
     1. **PING (`ping`)**: ICMP/UDP echo polling. Uses the selected node's IP and supports FK's default mode, `line`, and `smoke` modes. `Params` supports legacy numeric payload size and `size`, `ttl`, and (for `smoke`) `count` options. Nanosecond RTT values, failure level selection, smoke statistics, and smoke-mode JavaScript boolean state evaluation are compatible with FK.
@@ -546,8 +549,8 @@ The application provides a top navbar (or collapsible sidebar) allowing users to
     - Dedicated REST APIs: `GET /api/ai/hardware`, `GET /api/ai/models`, `GET /api/ai/models/presets`, `POST /api/ai/models/download`, `POST /api/ai/models/cancel`, `DELETE /api/ai/models/:name`, `POST /api/ai/hardware/download-gpu`, `POST /api/ai/hardware/cancel-gpu`, and `GET /api/ai/download/status`.
 * **MCP Server Implementation**:
   - Standard JSON-RPC 2.0 tools and prompts over modern **Streamable HTTP** (`/api/mcp`) with MCP disabled by default (`EnableMCP: false`), IP/CIDR whitelist (`-mcpFrom` / `TWSNMP_MCPFROM` / Web UI; loopback is always permitted, empty remote addresses rejected), and JWT authentication defaulting to `auth` mode (`-mcpMode auth|noauth` / `TWSNMP_MCPMODE` / Web UI; explicit CLI/env settings override initial stored config).
-  - **Comprehensive Tools (44 tools)**:
-    - **Map & Topology**: `get_node_list`, `get_node`, `add_node` (registers only the node without auto-creating a PING polling), `update_node`, `delete_node` (requires ID or unique name; cascades attached pollings and connected lines), `get_network_list`, `get_line_list`, `add_line`, `delete_line`, `get_system_status` (includes configured receiver statuses and uptime), `diagnose_node`.
+  - **Comprehensive Tools (46 tools)**:
+    - **Map & Topology**: `get_node_list`, `get_node`, `add_node` (registers only the node without auto-creating a PING polling), `update_node`, `delete_node` (requires ID or unique name; cascades attached pollings and connected lines), `get_network_list`, `get_line_list`, `add_line`, `delete_line`, `get_topology_netjson`, `get_topology_diff`, `get_system_status` (includes configured receiver statuses and uptime), `diagnose_node`.
     - **Polling & Diagnostics**: `get_polling_list`, `get_polling`, `add_polling`, `update_polling` (triggers immediate recheck), `delete_polling` (cleans up bound lines), `check_polling` (`polling_id`, `node_id`, or `all`), `get_polling_log`, `get_polling_log_data` (CSV time-series metrics), `do_ping`, `get_mib_tree`, `snmpwalk`, `snmpset`.
     - **Reports & Analytics**: `get_sensor_list` (with `type_filter` and `state_filter`), `get_mac_address_list`, `get_ip_address_list`, `get_wifi_ap_list`, `get_bluetooth_device_list` (with `public_address_only`), `get_server_certificate_list`, `get_resource_monitor_list`, `get_report_summary`, `get_ai_anomaly_list`, `analyze_polling_correlation`, `discover_polling_correlations`.
     - **OpenTelemetry APM**: `get_otel_metrics`, `get_otel_traces`.

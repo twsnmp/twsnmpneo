@@ -7,10 +7,12 @@
   setWorkerUrl(maplibreWorkerUrl);
   import {
     fetchNodes,
+    fetchLines,
     saveNode,
     fetchLocConf,
     saveLocConf,
     type NodeEnt,
+    type LineEnt,
     type LocConfEnt,
   } from "../api";
   import {
@@ -36,6 +38,7 @@
     X,
     CheckCircle2,
     Plus,
+    Share2,
   } from "@lucide/svelte";
 
   let mapContainer: HTMLDivElement | null = $state(null);
@@ -43,6 +46,8 @@
   let markers = $state<Marker[]>([]);
 
   let nodes = $state<NodeEnt[]>([]);
+  let lines = $state<LineEnt[]>([]);
+  let showLinks = $state(true);
   let locConf = $state<LocConfEnt | null>(null);
   let isLoading = $state(false);
   let isLocked = $state(false);
@@ -74,10 +79,6 @@
     }, 3500);
   };
 
-  const unplacedNodes = $derived(
-    nodes.filter((n) => !n.loc || n.loc.trim() === "" || n.loc.split(",").length < 2)
-  );
-
   const getLngLat = (loc: string): [number, number] | null => {
     if (!loc) return null;
     const parts = loc.split(",");
@@ -85,8 +86,14 @@
     const lng = parseFloat(parts[0].trim());
     const lat = parseFloat(parts[1].trim());
     if (isNaN(lng) || isNaN(lat)) return null;
+    if (lng < -180 || lng > 180 || lat < -90 || lat > 90) return null;
+    if (lng === 0 && lat === 0) return null;
     return [lng, lat];
   };
+
+  const unplacedNodes = $derived(
+    nodes.filter((n) => getLngLat(n.loc || n.Loc || "") === null)
+  );
 
   const initMap = async () => {
     if (!mapContainer) return;
@@ -115,6 +122,13 @@
     });
 
     mapInstance.addControl(new NavigationControl({ visualizePitch: true }), "top-right");
+
+    mapInstance.on("load", () => {
+      syncTopologyLinksLayer();
+    });
+    mapInstance.on("style.load", () => {
+      syncTopologyLinksLayer();
+    });
 
     // Click on map
     mapInstance.on("click", (e) => {
@@ -146,11 +160,85 @@
     markers = [];
   };
 
+  const syncTopologyLinksLayer = () => {
+    if (!mapInstance || !mapInstance.isStyleLoaded()) return;
+    const sourceId = "topology-links";
+    const layerId = "topology-links-layer";
+
+    const nodeCoordMap = new Map<string, [number, number]>();
+    for (const n of nodes) {
+      const coords = getLngLat(n.loc || n.Loc || "");
+      if (coords) {
+        nodeCoordMap.set(n.id || n.ID || "", coords);
+      }
+    }
+
+    const features = showLinks
+      ? lines
+          .map((l) => {
+            const c1 = nodeCoordMap.get(l.NodeID1 || l.node_id1 || "");
+            const c2 = nodeCoordMap.get(l.NodeID2 || l.node_id2 || "");
+            if (!c1 || !c2) return null;
+            const st = (l.State || l.state || "normal").toLowerCase();
+            const color = getStateColor(st);
+            const width = Math.max(2, Math.min(8, l.Width || l.width || 2));
+            return {
+              type: "Feature" as const,
+              geometry: {
+                type: "LineString" as const,
+                coordinates: [c1, c2],
+              },
+              properties: {
+                color,
+                width,
+                state: st,
+              },
+            };
+          })
+          .filter((f): f is NonNullable<typeof f> => f !== null)
+      : [];
+
+    const geojson = {
+      type: "FeatureCollection" as const,
+      features,
+    };
+
+    const existingSource = mapInstance.getSource(sourceId) as any;
+    if (existingSource) {
+      existingSource.setData(geojson);
+    } else {
+      mapInstance.addSource(sourceId, {
+        type: "geojson",
+        data: geojson,
+      });
+      mapInstance.addLayer({
+        id: layerId,
+        type: "line",
+        source: sourceId,
+        layout: {
+          "line-join": "round",
+          "line-cap": "round",
+        },
+        paint: {
+          "line-color": ["get", "color"],
+          "line-width": ["get", "width"],
+          "line-opacity": 0.85,
+        },
+      });
+    }
+  };
+
   const refreshNodes = async () => {
     isLoading = true;
     try {
-      nodes = await fetchNodes();
+      const [loadedNodes, loadedLines] = await Promise.all([
+        fetchNodes(),
+        fetchLines().catch(() => [] as LineEnt[]),
+      ]);
+      nodes = loadedNodes;
+      lines = loadedLines;
       clearMarkers();
+      syncTopologyLinksLayer();
 
       if (!mapInstance) return;
 
@@ -217,6 +305,7 @@
             await saveNode({ ...n, loc: newLoc });
             n.loc = newLoc;
             n.Loc = newLoc;
+            syncTopologyLinksLayer();
           } catch (err) {
             console.error("Failed to save dragged node position:", err);
             await refreshNodes();
@@ -454,6 +543,20 @@
           <span>{$_("location.saveDef") || "初期表示保存"}</span>
         </button>
       {/if}
+
+      <!-- Toggle Topology Links Button -->
+      <button
+        type="button"
+        onclick={() => {
+          showLinks = !showLinks;
+          syncTopologyLinksLayer();
+        }}
+        class="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer {showLinks ? 'border-emerald-300 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300' : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700'}"
+        title={$_("location.showLinks") || "リンク表示"}
+      >
+        <Share2 class="h-3.5 w-3.5" />
+        <span>{$_("location.showLinks") || "リンク表示"}</span>
+      </button>
 
       <!-- Settings Button -->
       <button

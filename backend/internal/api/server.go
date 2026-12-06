@@ -557,6 +557,7 @@ func NewServer(cfg Config) (*Server, error) {
 
 	if cfg.Store != nil {
 		registerGNMIToolRoutes(apiGroup, cfg.Store)
+		registerTopologyRoutes(apiGroup, cfg.Store)
 	}
 	registerWAFRoutes(apiGroup, cfg.WAFManager, cfg.Store)
 	if cfg.PKI != nil {

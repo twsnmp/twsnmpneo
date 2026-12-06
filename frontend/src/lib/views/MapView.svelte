@@ -65,7 +65,6 @@
   import {
     ZoomIn,
     ZoomOut,
-    Save,
     RefreshCw,
     Plus,
     Palette,
@@ -826,16 +825,8 @@
       </button>
     </div>
 
-    <!-- Bottom-right Floating Map Controls (Save, Zoom In, Zoom Out) matching twsnmpfk -->
+    <!-- Bottom-right Floating Map Controls (Zoom In, Zoom Out) -->
     <div class="absolute bottom-4 right-4 z-20 flex flex-col items-end gap-2">
-      <button
-        data-testid="map-save"
-        onclick={() => alert($_('map.saved'))}
-        title={$_('map.save')}
-        class="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-300 dark:border-slate-700 bg-white/90 dark:bg-slate-900/90 text-slate-700 dark:text-slate-200 shadow-md dark:shadow-xl hover:bg-slate-100 dark:hover:bg-slate-800 hover:border-slate-400 dark:hover:border-slate-600 transition-all backdrop-blur-md"
-      >
-        <Save class="h-4 w-4 text-cyan-600 dark:text-cyan-400" />
-      </button>
       <div class="flex items-center gap-1.5">
         <button
           data-testid="map-zoom-in"

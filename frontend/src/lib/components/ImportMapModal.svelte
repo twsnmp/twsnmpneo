@@ -236,6 +236,50 @@
         if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
           try {
             const json = JSON.parse(utf8Text);
+            if (json && typeof json.type === "string" && json.type.toLowerCase() === "networkgraph") {
+              const rawNodes = Array.isArray(json.nodes) ? json.nodes : [];
+              const rawLinks = Array.isArray(json.links) ? json.links : [];
+              const cols = Math.max(1, Math.ceil(Math.sqrt(Math.max(1, rawNodes.length))));
+              const nodes = rawNodes
+                .filter((nn: any) => nn && nn.id)
+                .map((nn: any, idx: number) => {
+                  const props = nn.properties || {};
+                  const x = typeof props.x === "number" ? props.x : 120 + (idx % cols) * 140;
+                  const y = typeof props.y === "number" ? props.y : 120 + Math.floor(idx / cols) * 120;
+                  const ip = props.ip || (Array.isArray(nn.local_addresses) ? nn.local_addresses[0] : "") || "";
+                  return {
+                    ID: String(nn.id),
+                    Name: String(nn.label || nn.id),
+                    IP: String(ip),
+                    MAC: String(props.mac || ""),
+                    State: String(props.state || "unknown"),
+                    Icon: String(props.icon || "router"),
+                    Descr: String(props.descr || ""),
+                    Vendor: String(props.vendor || ""),
+                    Loc: String(props.loc || ""),
+                    X: x,
+                    Y: y,
+                    AddrMode: "ip",
+                  };
+                });
+              const lines = rawLinks
+                .filter((nl: any) => nl && nl.source && nl.target)
+                .map((nl: any, idx: number) => {
+                  const props = nl.properties || {};
+                  return {
+                    ID: String(props.id || `netjson_${Date.now()}_${idx}`),
+                    NodeID1: String(nl.source),
+                    NodeID2: String(nl.target),
+                    State: String(props.state || "normal"),
+                    Info: String(props.info || (typeof nl.cost === "number" ? `cost=${nl.cost}` : "")),
+                    Port: String(props.port || ""),
+                    Width: typeof props.width === "number" && props.width > 0 ? props.width : 2,
+                  };
+                });
+              parsedData = { nodes, lines, networks: [], drawItems: [] };
+              detectedFormat = "NetJSON (NetworkGraph)";
+              return;
+            }
             const nodes = json.nodes || json.Nodes || (Array.isArray(json) ? json : []);
             const lines = json.lines || json.Lines || [];
             const networks = json.networks || json.Networks || [];

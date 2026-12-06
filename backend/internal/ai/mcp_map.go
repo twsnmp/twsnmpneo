@@ -18,6 +18,7 @@ import (
 	"github.com/twsnmp/twsnmpneo/backend/internal/diagnose"
 	"github.com/twsnmp/twsnmpneo/backend/internal/mib"
 	"github.com/twsnmp/twsnmpneo/backend/internal/ping"
+	"github.com/twsnmp/twsnmpneo/backend/internal/topology"
 )
 
 type mcpNodeEnt struct {
@@ -1798,5 +1799,66 @@ func (s *MCPServer) registerMapTools(server *mcp.Server) {
 			list = list[:limit]
 		}
 		return jsonResult(list)
+	})
+
+	// 25. get_topology_netjson
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "get_topology_netjson",
+		Description: "Retrieve the complete network topology graph in standard NetJSON NetworkGraph format",
+	}, func(ctx context.Context, req *mcp.CallToolRequest, args struct {
+		IncludeMetrics bool `json:"include_metrics,omitempty" jsonschema:"Include bound polling metrics in link properties"`
+	}) (*mcp.CallToolResult, any, error) {
+		if s.store == nil {
+			return jsonResult(&topology.NetJSONGraph{Type: "NetworkGraph"})
+		}
+		nodes, _ := s.store.ListNodes(ctx)
+		networks, _ := s.store.ListNetworks(ctx)
+		lines, _ := s.store.ListLines(ctx)
+		var pollings []*datastore.PollingEnt
+		if args.IncludeMetrics {
+			pollings, _ = s.store.ListPollings(ctx)
+		}
+		mapName := "TWSNMP NEO"
+		if conf, err := s.store.GetMapConf(ctx); err == nil && conf != nil && conf.MapName != "" {
+			mapName = conf.MapName
+		}
+		return jsonResult(topology.BuildNetJSON(nodes, networks, lines, pollings, mapName, args.IncludeMetrics))
+	})
+
+	// 26. get_topology_diff
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "get_topology_diff",
+		Description: "Compare the current topology against a saved snapshot (or 'latest') in NetJSON format",
+	}, func(ctx context.Context, req *mcp.CallToolRequest, args struct {
+		SnapshotID string `json:"snapshot_id,omitempty" jsonschema:"Snapshot ID to compare against (defaults to 'latest')"`
+	}) (*mcp.CallToolResult, any, error) {
+		if s.store == nil {
+			return jsonResult(&topology.TopologyDiff{})
+		}
+		ref := strings.TrimSpace(args.SnapshotID)
+		if ref == "" || ref == "latest" {
+			snaps, err := s.store.ListTopologySnapshots(ctx)
+			if err != nil || len(snaps) == 0 {
+				return jsonResult(map[string]any{"status": "no_snapshots", "diff": &topology.TopologyDiff{}})
+			}
+			ref = snaps[0].ID
+		}
+		snap, err := s.store.GetTopologySnapshot(ctx, ref)
+		if err != nil {
+			return nil, nil, err
+		}
+		var fromGraph topology.NetJSONGraph
+		if err := json.Unmarshal([]byte(snap.GraphJSON), &fromGraph); err != nil {
+			return nil, nil, err
+		}
+		nodes, _ := s.store.ListNodes(ctx)
+		networks, _ := s.store.ListNetworks(ctx)
+		lines, _ := s.store.ListLines(ctx)
+		toGraph := topology.BuildNetJSON(nodes, networks, lines, nil, "", false)
+		return jsonResult(map[string]any{
+			"snapshot_id": snap.ID,
+			"snapshot_at": formatUnixTimestamp(snap.Time, time.RFC3339),
+			"diff":        topology.ComputeDiff(&fromGraph, toGraph),
+		})
 	})
 }

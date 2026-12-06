@@ -40,12 +40,6 @@ test.describe("Map Canvas & Context Interactions", () => {
     await page.getByTestId("map-zoom-in").click();
     await page.getByTestId("map-zoom-out").click();
 
-    // Save map positions (handles window.alert)
-    page.once("dialog", async (dialog) => {
-      await dialog.accept();
-    });
-    await page.getByTestId("map-save").click();
-
     // Right-click visible blank area inside #p5-map-canvas container (away from seeded nodes)
     const mapContainer = page.getByTestId("map-canvas");
     const containerBox = await mapContainer.boundingBox();

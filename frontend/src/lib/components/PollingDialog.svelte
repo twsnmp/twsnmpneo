@@ -54,6 +54,8 @@
   let pollInt = $state(60);
   let timeout = $state(1);
   let retry = $state(1);
+  let failTolerance = $state(0);
+  let repairTolerance = $state(0);
   let logMode = $state(0);
   let failAction = $state("");
   let repairAction = $state("");
@@ -159,6 +161,8 @@
       pollInt = polling?.poll_int ?? polling?.PollInt ?? 60;
       timeout = polling?.timeout ?? polling?.Timeout ?? 1;
       retry = polling?.retry ?? polling?.Retry ?? 1;
+      failTolerance = polling?.fail_tolerance ?? polling?.FailTolerance ?? 0;
+      repairTolerance = polling?.repair_tolerance ?? polling?.RepairTolerance ?? 0;
       logMode = polling?.log_mode ?? polling?.LogMode ?? 0;
       failAction = polling?.fail_action ?? polling?.FailAction ?? "";
       repairAction = polling?.repair_action ?? polling?.RepairAction ?? "";
@@ -198,6 +202,10 @@
         poll_int: pollInt,
         timeout,
         retry,
+        fail_tolerance: failTolerance,
+        repair_tolerance: repairTolerance,
+        FailTolerance: failTolerance,
+        RepairTolerance: repairTolerance,
         log_mode: logMode,
         fail_action: failAction,
         repair_action: repairAction,
@@ -496,6 +504,19 @@
             <input id="poll-retry" class={controlClass} type="number" min="0" max="50" bind:value={retry} />
           </div>
         </div>
+
+        <!-- Tolerance (Fail / Repair) -->
+        <div class="grid gap-3 sm:grid-cols-2">
+          <div class="space-y-1.5">
+            <label for="poll-fail-tol" class={labelClass}>{$_("polling.failTolerance")}</label>
+            <input id="poll-fail-tol" class={controlClass} type="number" min="0" max="86400" bind:value={failTolerance} />
+          </div>
+          <div class="space-y-1.5">
+            <label for="poll-repair-tol" class={labelClass}>{$_("polling.repairTolerance")}</label>
+            <input id="poll-repair-tol" class={controlClass} type="number" min="0" max="86400" bind:value={repairTolerance} />
+          </div>
+        </div>
+        <p class="-mt-2 text-[11px] text-slate-500 dark:text-slate-400">{$_("polling.toleranceHelp")}</p>
 
         <!-- Filter (regex) + Extractor (grok) -->
         <div class="grid gap-3 sm:grid-cols-2">

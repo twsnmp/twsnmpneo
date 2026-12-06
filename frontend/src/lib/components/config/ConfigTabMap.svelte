@@ -1,5 +1,15 @@
 <script lang="ts">
-  import { uploadBackImage, deleteBackImage } from "../../api";
+  import {
+    uploadBackImage,
+    deleteBackImage,
+    fetchTopologyNetJSON,
+    fetchTopologySnapshots,
+    createTopologySnapshot,
+    deleteTopologySnapshot,
+    fetchTopologyDiff,
+    type TopologySnapshotEnt,
+    type TopologyDiffResp,
+  } from "../../api";
   import {
     Sliders,
     Image,
@@ -9,7 +19,12 @@
     Upload,
     Trash2,
     FileUp,
+    Download,
+    Camera,
+    GitCompare,
+    RefreshCw,
   } from "@lucide/svelte";
+  import { onMount } from "svelte";
   import { _ } from "svelte-i18n";
 
   let {
@@ -44,6 +59,94 @@
 
   let backImageUploading = $state(false);
   let backImageFileInput: HTMLInputElement | null = $state(null);
+
+  // NetJSON & Topology Snapshots / Diff state
+  let snapshots = $state<TopologySnapshotEnt[]>([]);
+  let snapshotLabel = $state("");
+  let topologyBusy = $state(false);
+  let topologyStatusMsg = $state("");
+  let diffResult = $state<TopologyDiffResp | null>(null);
+
+  const loadSnapshots = async () => {
+    try {
+      snapshots = await fetchTopologySnapshots();
+    } catch (e: any) {
+      onError?.(e?.message || String(e));
+    }
+  };
+
+  onMount(() => {
+    loadSnapshots();
+  });
+
+  const handleDownloadNetJSON = async () => {
+    topologyBusy = true;
+    topologyStatusMsg = "";
+    try {
+      const graph = await fetchTopologyNetJSON(true);
+      const blob = new Blob([JSON.stringify(graph, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `twsnmp-topology-netjson-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      topologyStatusMsg = $_("config.netjsonDownloaded");
+    } catch (e: any) {
+      onError?.(e?.message || String(e));
+    } finally {
+      topologyBusy = false;
+    }
+  };
+
+  const handleCreateSnapshot = async () => {
+    topologyBusy = true;
+    topologyStatusMsg = "";
+    try {
+      await createTopologySnapshot(snapshotLabel.trim());
+      snapshotLabel = "";
+      await loadSnapshots();
+      topologyStatusMsg = $_("config.snapshotCreated");
+    } catch (e: any) {
+      onError?.(e?.message || String(e));
+    } finally {
+      topologyBusy = false;
+    }
+  };
+
+  const handleDeleteSnapshot = async (id: string) => {
+    topologyBusy = true;
+    try {
+      await deleteTopologySnapshot(id);
+      if (diffResult?.from === id) {
+        diffResult = null;
+      }
+      await loadSnapshots();
+    } catch (e: any) {
+      onError?.(e?.message || String(e));
+    } finally {
+      topologyBusy = false;
+    }
+  };
+
+  const handleCompareDiff = async (fromId = "latest") => {
+    topologyBusy = true;
+    topologyStatusMsg = "";
+    try {
+      diffResult = await fetchTopologyDiff(fromId, "current");
+    } catch (e: any) {
+      onError?.(e?.message || String(e));
+    } finally {
+      topologyBusy = false;
+    }
+  };
+
+  const formatSnapTime = (ns: number) => {
+    if (!ns) return "-";
+    return new Date(Math.floor(ns / 1_000_000)).toLocaleString();
+  };
 
   let curMapW = $derived(
     mapSize === 1 ? 2894 : mapSize === 2 ? 4093 : (typeof window !== "undefined" && window.screen?.width > 4000 ? 5000 : 2500)
@@ -429,5 +532,182 @@
         <span>{$_('config.importMapButton')}</span>
       </button>
     </div>
+  </div>
+
+  <!-- NetJSON Export / Topology Snapshots & Diff -->
+  <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 p-5 shadow-sm dark:shadow-lg space-y-4">
+    <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
+      <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+        <GitCompare class="w-4 h-4 text-emerald-500 dark:text-emerald-400" />
+        {$_('config.netjsonSectionTitle')}
+      </h3>
+      <button
+        type="button"
+        onclick={loadSnapshots}
+        disabled={topologyBusy}
+        class="inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+      >
+        <RefreshCw class="w-3 h-3" />
+        <span>{$_('common.reload')}</span>
+      </button>
+    </div>
+
+    <p class="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
+      {$_('config.netjsonSectionDesc')}
+    </p>
+
+    <!-- Action Bar -->
+    <div class="flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        onclick={handleDownloadNetJSON}
+        disabled={topologyBusy}
+        class="inline-flex items-center gap-1.5 rounded-xl border border-blue-300 dark:border-blue-800/60 bg-blue-50 dark:bg-blue-950/40 px-3.5 py-2 text-xs font-bold text-blue-800 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/40 transition-colors cursor-pointer disabled:opacity-40"
+      >
+        <Download class="w-3.5 h-3.5" />
+        <span>{$_('config.netjsonDownloadBtn')}</span>
+      </button>
+
+      <div class="flex items-center gap-1.5">
+        <input
+          type="text"
+          bind:value={snapshotLabel}
+          placeholder={$_('config.snapshotLabelPlaceholder')}
+          class="rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 w-44 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
+        />
+        <button
+          type="button"
+          onclick={handleCreateSnapshot}
+          disabled={topologyBusy}
+          class="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 px-3.5 py-2 text-xs font-bold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition-colors cursor-pointer disabled:opacity-40"
+        >
+          <Camera class="w-3.5 h-3.5" />
+          <span>{$_('config.snapshotCreateBtn')}</span>
+        </button>
+      </div>
+
+      <button
+        type="button"
+        onclick={() => handleCompareDiff('latest')}
+        disabled={topologyBusy || snapshots.length === 0}
+        class="inline-flex items-center gap-1.5 rounded-xl border border-indigo-300 dark:border-indigo-800/60 bg-indigo-50 dark:bg-indigo-950/40 px-3.5 py-2 text-xs font-bold text-indigo-800 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 transition-colors cursor-pointer disabled:opacity-40"
+      >
+        <GitCompare class="w-3.5 h-3.5" />
+        <span>{$_('config.diffLatestBtn')}</span>
+      </button>
+    </div>
+
+    {#if topologyStatusMsg}
+      <div class="rounded-lg border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 px-3 py-1.5 text-xs text-emerald-700 dark:text-emerald-300">
+        {topologyStatusMsg}
+      </div>
+    {/if}
+
+    <!-- Snapshots Table -->
+    {#if snapshots.length > 0}
+      <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+        <table class="w-full text-left text-xs">
+          <thead class="bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300">
+            <tr>
+              <th class="px-3 py-2 font-semibold">{$_('config.snapshotTime')}</th>
+              <th class="px-3 py-2 font-semibold">{$_('config.snapshotLabel')}</th>
+              <th class="px-3 py-2 font-semibold">{$_('config.snapshotCounts')}</th>
+              <th class="px-3 py-2 font-semibold text-right">{$_('common.actions')}</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-200/80 dark:divide-slate-800/40">
+            {#each snapshots as snap}
+              <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                <td class="px-3 py-2 font-mono text-[11px] text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                  {formatSnapTime(snap.time)}
+                </td>
+                <td class="px-3 py-2 text-slate-800 dark:text-slate-200 font-medium">{snap.label}</td>
+                <td class="px-3 py-2 text-slate-600 dark:text-slate-400">
+                  {snap.node_count} nodes / {snap.link_count} links
+                </td>
+                <td class="px-3 py-2 text-right whitespace-nowrap space-x-1.5">
+                  <button
+                    type="button"
+                    onclick={() => handleCompareDiff(snap.id)}
+                    disabled={topologyBusy}
+                    class="inline-flex items-center gap-1 rounded-lg border border-indigo-300 dark:border-indigo-800/60 bg-indigo-50 dark:bg-indigo-950/40 px-2 py-1 text-[11px] font-semibold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 cursor-pointer"
+                  >
+                    <GitCompare class="w-3 h-3" />
+                    <span>{$_('config.diffCompareBtn')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onclick={() => handleDeleteSnapshot(snap.id)}
+                    disabled={topologyBusy}
+                    class="inline-flex items-center gap-1 rounded-lg border border-rose-300 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/40 px-2 py-1 text-[11px] font-semibold text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/40 cursor-pointer"
+                  >
+                    <Trash2 class="w-3 h-3" />
+                  </button>
+                </td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+    {:else}
+      <p class="text-xs text-slate-500 dark:text-slate-400 italic">{$_('config.noSnapshots')}</p>
+    {/if}
+
+    <!-- Diff Result Panel -->
+    {#if diffResult}
+      {@const s = diffResult.diff.summary}
+      <div class="rounded-xl border border-indigo-200 dark:border-indigo-800/60 bg-slate-50 dark:bg-slate-950/60 p-3.5 space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="text-xs font-bold text-slate-800 dark:text-slate-200">
+            {$_('config.diffResultTitle')} ({diffResult.from} → {diffResult.to})
+          </span>
+          <div class="flex flex-wrap gap-1.5 text-[10px] font-bold">
+            <span class="rounded px-2 py-0.5 bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+              +Node: {s.added_nodes}
+            </span>
+            <span class="rounded px-2 py-0.5 bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300">
+              -Node: {s.removed_nodes}
+            </span>
+            <span class="rounded px-2 py-0.5 bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+              ~Node: {s.changed_nodes}
+            </span>
+            <span class="rounded px-2 py-0.5 bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+              +Link: {s.added_links}
+            </span>
+            <span class="rounded px-2 py-0.5 bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300">
+              -Link: {s.removed_links}
+            </span>
+            <span class="rounded px-2 py-0.5 bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+              ~Link: {s.changed_links}
+            </span>
+          </div>
+        </div>
+
+        {#if s.added_nodes === 0 && s.removed_nodes === 0 && s.changed_nodes === 0 && s.added_links === 0 && s.removed_links === 0 && s.changed_links === 0}
+          <p class="text-xs text-slate-600 dark:text-slate-400">{$_('config.diffNoChanges')}</p>
+        {:else}
+          <div class="max-h-48 overflow-y-auto space-y-1 text-[11px] font-mono">
+            {#each diffResult.diff.added_nodes as n}
+              <div class="text-emerald-700 dark:text-emerald-300">+ [Node] {n.label || n.id}</div>
+            {/each}
+            {#each diffResult.diff.removed_nodes as n}
+              <div class="text-rose-700 dark:text-rose-300">- [Node] {n.label || n.id}</div>
+            {/each}
+            {#each diffResult.diff.changed_nodes as n}
+              <div class="text-amber-700 dark:text-amber-300">~ [Node] {n.label || n.id}: {n.old_state} → {n.new_state}</div>
+            {/each}
+            {#each diffResult.diff.added_links as l}
+              <div class="text-emerald-700 dark:text-emerald-300">+ [Link] {l.source} → {l.target}</div>
+            {/each}
+            {#each diffResult.diff.removed_links as l}
+              <div class="text-rose-700 dark:text-rose-300">- [Link] {l.source} → {l.target}</div>
+            {/each}
+            {#each diffResult.diff.changed_links as l}
+              <div class="text-amber-700 dark:text-amber-300">~ [Link] {l.source} → {l.target}: {l.old_state} → {l.new_state}</div>
+            {/each}
+          </div>
+        {/if}
+      </div>
+    {/if}
   </div>
 </div>
