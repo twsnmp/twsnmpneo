@@ -35,14 +35,54 @@
     exportCert,
     fetchPKIControl,
     updatePKIControl,
+    fetchExpiringPKICerts,
+    deployPKICertSSH,
+    fetchNodes,
     type CreateCAReq,
     type CSRReqEnt,
     type PKIControlEnt,
     type PKICertEnt,
+    type ExpiringPKICertEnt,
+    type NodeEnt,
   } from "../api";
   import { showConfirm } from "../stores/modalStore";
 
-  // Tab & state management
+  // PKI Expiry Alert & SSH Deploy state
+  let expiringCerts = $state<ExpiringPKICertEnt[]>([]);
+  let allNodes = $state<NodeEnt[]>([]);
+  let showDeployModal = $state(false);
+  let deployCert = $state<PKICertEnt | null>(null);
+  let deployNodeId = $state("");
+  let deployCertPath = $state("/etc/ssl/certs/twsnmp-client.pem");
+  let deployCAPath = $state("/etc/ssl/certs/twsnmp-ca.pem");
+  let deployReloadCmd = $state("");
+  let deployBusy = $state(false);
+
+  const openDeployModal = (cert: PKICertEnt) => {
+    deployCert = cert;
+    deployNodeId = allNodes[0]?.id || allNodes[0]?.ID || "";
+    showDeployModal = true;
+  };
+
+  const handleDeploySSH = async () => {
+    if (!deployCert || !deployNodeId || !deployCertPath.trim()) return;
+    deployBusy = true;
+    try {
+      await deployPKICertSSH({
+        cert_id: deployCert.ID,
+        node_id: deployNodeId,
+        cert_path: deployCertPath.trim(),
+        ca_path: deployCAPath.trim(),
+        reload_cmd: deployReloadCmd.trim(),
+      });
+      showDeployModal = false;
+      showNotification($_("pki.deploySuccess"));
+    } catch (e: any) {
+      error = e?.message || String(e);
+    } finally {
+      deployBusy = false;
+    }
+  };
   let hasCA = $state<boolean>(false);
   let activeTab = $state<string>("certs");
   let loading = $state<boolean>(true);
@@ -154,6 +194,8 @@
         ]);
         certs = nextCerts;
         pkiControl = nextCtrl;
+        fetchExpiringPKICerts(30).then((list) => { expiringCerts = list; }).catch(() => {});
+        fetchNodes().then((list) => { allNodes = list; }).catch(() => {});
         if (!wasCA || activeTab === "setup") {
           activeTab = "certs";
         }
@@ -746,6 +788,16 @@
                         >
                           <Download class="h-3.5 w-3.5" />
                         </button>
+                        {#if cert.Status === "valid"}
+                          <button
+                            type="button"
+                            title={$_("pki.deploySSHTitle")}
+                            onclick={() => openDeployModal(cert)}
+                            class="rounded-lg p-1.5 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition-colors cursor-pointer"
+                          >
+                            <Upload class="h-3.5 w-3.5" />
+                          </button>
+                        {/if}
                         {#if cert.Type !== "system" && cert.Status === "valid"}
                           <button
                             type="button"
@@ -855,6 +907,13 @@
             </div>
           </div>
 
+          {#if expiringCerts.length > 0}
+            <div class="rounded-xl border border-amber-300 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/40 px-4 py-2.5 text-xs text-amber-800 dark:text-amber-300 flex items-center gap-2">
+              <AlertTriangle class="h-4 w-4 shrink-0" />
+              <span>{$_("pki.expiringBanner", { values: { count: expiringCerts.length } })}</span>
+            </div>
+          {/if}
+
           <div>
             <label for="pki-ca-sans" class="block text-xs font-semibold text-slate-700 dark:text-slate-300">{$_("pki.sans")}</label>
             <input id="pki-ca-sans" bind:value={createCAReq.SANs} placeholder="localhost, 127.0.0.1, twsnmp.local" class="mt-1 w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-800 shadow-sm focus:border-cyan-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100" />
@@ -882,6 +941,13 @@
             </div>
           </div>
 
+          {#if expiringCerts.length > 0}
+            <div class="rounded-xl border border-amber-300 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/40 px-4 py-2.5 text-xs text-amber-800 dark:text-amber-300 flex items-center gap-2">
+              <AlertTriangle class="h-4 w-4 shrink-0" />
+              <span>{$_("pki.expiringBanner", { values: { count: expiringCerts.length } })}</span>
+            </div>
+          {/if}
+
           <div class="grid gap-4 sm:grid-cols-3">
             <div>
               <label for="pki-ca-rootterm" class="block text-xs text-slate-600 dark:text-slate-400">{$_("pki.caValidYears")}</label>
@@ -896,6 +962,13 @@
               <input id="pki-ca-certterm" type="number" min="1" max="87600" bind:value={createCAReq.CertTerm} class="mt-1 w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-800 shadow-sm focus:border-cyan-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100" />
             </div>
           </div>
+
+          {#if expiringCerts.length > 0}
+            <div class="rounded-xl border border-amber-300 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/40 px-4 py-2.5 text-xs text-amber-800 dark:text-amber-300 flex items-center gap-2">
+              <AlertTriangle class="h-4 w-4 shrink-0" />
+              <span>{$_("pki.expiringBanner", { values: { count: expiringCerts.length } })}</span>
+            </div>
+          {/if}
 
           <div class="flex justify-end pt-4 border-t border-slate-100 dark:border-slate-800">
             <button
@@ -940,6 +1013,13 @@
             </div>
           </div>
 
+          {#if expiringCerts.length > 0}
+            <div class="rounded-xl border border-amber-300 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/40 px-4 py-2.5 text-xs text-amber-800 dark:text-amber-300 flex items-center gap-2">
+              <AlertTriangle class="h-4 w-4 shrink-0" />
+              <span>{$_("pki.expiringBanner", { values: { count: expiringCerts.length } })}</span>
+            </div>
+          {/if}
+
           <div>
             <label for="csr-sans-in" class="block text-xs font-semibold text-slate-700 dark:text-slate-300">{$_("pki.sans")}</label>
             <input id="csr-sans-in" bind:value={csrReq.Sans} placeholder="node1.local, 192.168.1.100" class="mt-1 w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-800 shadow-sm focus:border-cyan-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100" />
@@ -960,6 +1040,13 @@
             </div>
           </div>
 
+          {#if expiringCerts.length > 0}
+            <div class="rounded-xl border border-amber-300 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/40 px-4 py-2.5 text-xs text-amber-800 dark:text-amber-300 flex items-center gap-2">
+              <AlertTriangle class="h-4 w-4 shrink-0" />
+              <span>{$_("pki.expiringBanner", { values: { count: expiringCerts.length } })}</span>
+            </div>
+          {/if}
+
           <div class="grid gap-4 sm:grid-cols-2">
             <div>
               <label for="csr-org-in" class="block text-xs text-slate-600 dark:text-slate-400">{$_("pki.organization")}</label>
@@ -970,6 +1057,13 @@
               <input id="csr-ou-in" bind:value={csrReq.OrganizationalUnit} placeholder="IT Dept" class="mt-1 w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-800 shadow-sm focus:border-cyan-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100" />
             </div>
           </div>
+
+          {#if expiringCerts.length > 0}
+            <div class="rounded-xl border border-amber-300 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/40 px-4 py-2.5 text-xs text-amber-800 dark:text-amber-300 flex items-center gap-2">
+              <AlertTriangle class="h-4 w-4 shrink-0" />
+              <span>{$_("pki.expiringBanner", { values: { count: expiringCerts.length } })}</span>
+            </div>
+          {/if}
 
           <div class="flex justify-end pt-4 border-t border-slate-100 dark:border-slate-800">
             <button
@@ -1068,6 +1162,13 @@
             </div>
           </div>
 
+          {#if expiringCerts.length > 0}
+            <div class="rounded-xl border border-amber-300 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/40 px-4 py-2.5 text-xs text-amber-800 dark:text-amber-300 flex items-center gap-2">
+              <AlertTriangle class="h-4 w-4 shrink-0" />
+              <span>{$_("pki.expiringBanner", { values: { count: expiringCerts.length } })}</span>
+            </div>
+          {/if}
+
           <!-- HTTP (CRL / OCSP / SCEP) Server Status Card -->
           <div class="rounded-xl border p-4 text-xs transition-colors {getServerStatusStyle(pkiControl.HttpStatus).card}">
             <div class="flex items-center justify-between mb-1.5">
@@ -1089,6 +1190,13 @@
               {pkiControl.HttpStatus || $_("pki.notRunning")}
             </div>
           </div>
+
+          {#if expiringCerts.length > 0}
+            <div class="rounded-xl border border-amber-300 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/40 px-4 py-2.5 text-xs text-amber-800 dark:text-amber-300 flex items-center gap-2">
+              <AlertTriangle class="h-4 w-4 shrink-0" />
+              <span>{$_("pki.expiringBanner", { values: { count: expiringCerts.length } })}</span>
+            </div>
+          {/if}
         </div>
 
         <form onsubmit={(e) => { e.preventDefault(); void handleUpdatePKIControl(); }} class="space-y-4">
@@ -1119,6 +1227,13 @@
             </div>
           </div>
 
+          {#if expiringCerts.length > 0}
+            <div class="rounded-xl border border-amber-300 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/40 px-4 py-2.5 text-xs text-amber-800 dark:text-amber-300 flex items-center gap-2">
+              <AlertTriangle class="h-4 w-4 shrink-0" />
+              <span>{$_("pki.expiringBanner", { values: { count: expiringCerts.length } })}</span>
+            </div>
+          {/if}
+
           <div class="flex justify-end pt-4 border-t border-slate-100 dark:border-slate-800">
             <button
               type="submit"
@@ -1134,3 +1249,44 @@
     {/if}
   </div>
 </div>
+
+{#if showDeployModal && deployCert}
+  <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+    <div class="w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-2xl space-y-4">
+      <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100">{$_("pki.deploySSHTitle")}</h3>
+      <div class="text-xs text-slate-600 dark:text-slate-400">
+        Subject: <span class="font-mono font-semibold">{deployCert.Subject}</span>
+      </div>
+      <div class="space-y-3 text-xs">
+        <div>
+          <label for="pki-deploy-node" class="block font-semibold mb-1">{$_("pki.deployTargetNode")}</label>
+          <select id="pki-deploy-node" bind:value={deployNodeId} class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2.5 py-1.5">
+            {#each allNodes as n}
+              <option value={n.id || n.ID}>{n.name || n.Name} ({n.ip || n.IP})</option>
+            {/each}
+          </select>
+        </div>
+        <div>
+          <label for="pki-deploy-cert-path" class="block font-semibold mb-1">{$_("pki.deployCertPath")}</label>
+          <input id="pki-deploy-cert-path" type="text" bind:value={deployCertPath} class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2.5 py-1.5 font-mono" />
+        </div>
+        <div>
+          <label for="pki-deploy-ca-path" class="block font-semibold mb-1">{$_("pki.deployCAPath")}</label>
+          <input id="pki-deploy-ca-path" type="text" bind:value={deployCAPath} class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2.5 py-1.5 font-mono" />
+        </div>
+        <div>
+          <label for="pki-deploy-reload" class="block font-semibold mb-1">{$_("pki.deployReloadCmd")}</label>
+          <input id="pki-deploy-reload" type="text" bind:value={deployReloadCmd} placeholder="systemctl reload nginx" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2.5 py-1.5 font-mono" />
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" onclick={() => (showDeployModal = false)} class="rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-xs font-semibold cursor-pointer">
+          {$_("common.cancel")}
+        </button>
+        <button type="button" onclick={handleDeploySSH} disabled={deployBusy || !deployNodeId} class="rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-1.5 text-xs font-bold cursor-pointer disabled:opacity-40">
+          {deployBusy ? $_("common.loading") : $_("pki.deployExecBtn")}
+        </button>
+      </div>
+    </div>
+  </div>
+{/if}

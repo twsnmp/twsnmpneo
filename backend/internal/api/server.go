@@ -560,6 +560,7 @@ func NewServer(cfg Config) (*Server, error) {
 		registerTopologyRoutes(apiGroup, cfg.Store)
 		registerIPAMRoutes(apiGroup, cfg.Store)
 		registerMonitoringRoutes(apiGroup, cfg.Store)
+		registerSSHOpsRoutes(apiGroup, cfg.Store)
 	}
 	registerWAFRoutes(apiGroup, cfg.WAFManager, cfg.Store)
 	if cfg.PKI != nil {

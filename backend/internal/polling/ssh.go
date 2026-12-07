@@ -10,14 +10,21 @@ import (
 	"github.com/robertkrimen/otto"
 	"github.com/twsnmp/twsnmpneo/backend/internal/datastore"
 	"github.com/twsnmp/twsnmpneo/backend/internal/extractor"
+	"github.com/twsnmp/twsnmpneo/backend/internal/sshops"
 	"golang.org/x/crypto/ssh"
 )
 
 // SSHPoller executes remote commands over SSH and evaluates output.
-type SSHPoller struct{}
+type SSHPoller struct {
+	store datastore.DataStore
+}
 
 func NewSSHPoller() *SSHPoller {
 	return &SSHPoller{}
+}
+
+func NewSSHPollerWithStore(store datastore.DataStore) *SSHPoller {
+	return &SSHPoller{store: store}
 }
 
 func (p *SSHPoller) Poll(_ context.Context, pe *datastore.PollingEnt, node *datastore.NodeEnt) (*Result, error) {
@@ -48,28 +55,9 @@ func (p *SSHPoller) Poll(_ context.Context, pe *datastore.PollingEnt, node *data
 	}
 	timeout := time.Duration(timeoutSec) * time.Second
 
-	sshConfig := &ssh.ClientConfig{
-		User:    node.SSHUser,
-		Timeout: timeout,
-		HostKeyCallback: func(hostname string, remote net.Addr, key ssh.PublicKey) error {
-			// Auto-accept host key like FK
-			return nil
-		},
-	}
-	if sshConfig.User == "" {
-		sshConfig.User = node.User
-	}
-	if sshConfig.User == "" {
-		sshConfig.User = "root"
-	}
-
-	if node.Password != "" {
-		sshConfig.Auth = append(sshConfig.Auth, ssh.Password(node.Password))
-	}
-	if node.PublicKey != "" {
-		if signer, err := ssh.ParsePrivateKey([]byte(node.PublicKey)); err == nil {
-			sshConfig.Auth = append(sshConfig.Auth, ssh.PublicKeys(signer))
-		}
+	sshConfig, err := sshops.ResolveSSHConfig(context.Background(), p.store, node, timeout)
+	if err != nil {
+		return &Result{State: StateUnknown, Message: err.Error()}, nil
 	}
 
 	target := net.JoinHostPort(node.IP, port)

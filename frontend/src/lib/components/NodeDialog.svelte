@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { defaultIconList, getImageIconList, addrModeList, snmpModeList, getIconImage, getIconCode } from "../common";
-  import { saveNode, type NodeEnt } from "../api";
+  import { saveNode, fetchCredentials, type NodeEnt, type CredentialEnt } from "../api";
   import { checkNodePos } from "../map/map";
   import { X, Save, Cpu, Shield, Key, Network, Globe, Plus, Trash2, ExternalLink, Eye, EyeOff, Terminal } from "@lucide/svelte";
   import { _ } from "svelte-i18n";
@@ -40,6 +40,8 @@
   let enableSsh = $state(false);
   let sshUser = $state("");
   let publicKey = $state("");
+  let credentialId = $state("");
+  let credentialsList = $state<CredentialEnt[]>([]);
 
   // gNMI
   let enableGnmi = $state(false);
@@ -55,6 +57,7 @@
       untrack(() => {
         saveError = "";
         showPassword = false;
+        fetchCredentials().then((list) => { credentialsList = list; }).catch(() => {});
 
         if (node && node.id) {
           name = node.name || (node as any).Name || "";
@@ -96,7 +99,8 @@
           // SSH
           sshUser = (node as any).ssh_user || (node as any).SSHUser || "";
           publicKey = (node as any).public_key || (node as any).PublicKey || "";
-          enableSsh = !!(sshUser || publicKey);
+          credentialId = (node as any).CredentialID || (node as any).credential_id || "";
+          enableSsh = !!(sshUser || publicKey || credentialId);
 
           // gNMI
           gnmiPort = (node as any).gnmi_port || (node as any).GNMIPort || "57400";
@@ -189,6 +193,7 @@
       password,
       ssh_user: enableSsh ? sshUser : "",
       public_key: enableSsh ? publicKey : "",
+      CredentialID: enableSsh ? credentialId : "",
       gnmi_port: enableGnmi ? gnmiPort : "",
       gnmi_encoding: enableGnmi ? gnmiEncoding : "",
       gnmi_user: enableGnmi ? gnmiUser : "",
@@ -608,6 +613,21 @@
                       placeholder=""
                       class="w-full rounded-xl border border-slate-300 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-xs font-mono text-slate-800 dark:text-slate-200 focus:border-cyan-500 focus:outline-none transition-colors"
                     />
+                  </div>
+                  <div class="sm:col-span-2">
+                    <label for="ssh-cred" class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">
+                      {$_('sshops.credProfile')}
+                    </label>
+                    <select
+                      id="ssh-cred"
+                      bind:value={credentialId}
+                      class="w-full rounded-xl border border-slate-300 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-xs text-slate-800 dark:text-slate-200 focus:border-cyan-500 focus:outline-none transition-colors"
+                    >
+                      <option value="">-</option>
+                      {#each credentialsList as c}
+                        <option value={c.id}>{c.name} ({c.ssh_user || c.type})</option>
+                      {/each}
+                    </select>
                   </div>
                 </div>
               {/if}

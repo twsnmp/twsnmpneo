@@ -221,6 +221,20 @@ type DataStore interface {
 	ListIPAMAddresses(ctx context.Context, subnetID string) ([]*IPAMAddressEnt, error)
 	SaveIPAMAddress(ctx context.Context, addr *IPAMAddressEnt) error
 	DeleteIPAMAddress(ctx context.Context, id string) error
+
+	// Credentials & Configuration Backups
+	ListCredentials(ctx context.Context) ([]*CredentialEnt, error)
+	GetCredential(ctx context.Context, id string) (*CredentialEnt, error)
+	SaveCredential(ctx context.Context, cred *CredentialEnt) error
+	DeleteCredential(ctx context.Context, id string) error
+	ListConfigBackups(ctx context.Context, nodeID string) ([]*ConfigBackupEnt, error)
+	GetConfigBackup(ctx context.Context, id string) (*ConfigBackupEnt, error)
+	SaveConfigBackup(ctx context.Context, b *ConfigBackupEnt) error
+	DeleteConfigBackup(ctx context.Context, id string) error
+
+	// System SSH Client Keypair (auto-generated Ed25519)
+	GetOrCreateSSHKeyPair(ctx context.Context) (privPEM string, pubAuthorized string, err error)
+	RegenerateSSHKeyPair(ctx context.Context) (pubAuthorized string, err error)
 }
 
 

@@ -82,7 +82,7 @@ func NewManager(cfg Config) *Manager {
 	m.RegisterPoller("monitor", NewMonitorPoller(nil))
 	m.RegisterPoller("cmd", NewCmdPoller())
 	m.RegisterPoller("command", NewCmdPoller())
-	m.RegisterPoller("ssh", NewSSHPoller())
+	m.RegisterPoller("ssh", NewSSHPollerWithStore(cfg.Store))
 	m.RegisterPoller("syslog", NewSyslogPoller(cfg.Store, cfg.LogStore))
 	m.RegisterPoller("trap", NewSnmpTrapPoller(cfg.Store, cfg.LogStore))
 	m.RegisterPoller("snmptrap", NewSnmpTrapPoller(cfg.Store, cfg.LogStore))

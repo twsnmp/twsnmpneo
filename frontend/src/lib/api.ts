@@ -4826,6 +4826,169 @@ export async function importManagedIPAMCSV(csvText: string): Promise<{ created_s
   return await res.json();
 }
 
+export interface CredentialEnt {
+  id: string;
+  name: string;
+  type: string;
+  ssh_user?: string;
+  password?: string;
+  has_password?: boolean;
+  use_system_key?: boolean;
+  snmp_mode?: string;
+  community?: string;
+  snmp_user?: string;
+  snmp_password?: string;
+  has_snmp_password?: boolean;
+  description?: string;
+  updated_at?: number;
+}
+
+export interface SSHExecResult {
+  node_id: string;
+  node_name: string;
+  ip: string;
+  exit_code: number;
+  output: string;
+  error?: string;
+  rtt_ms: number;
+  ok: boolean;
+}
+
+export interface ConfigBackupEnt {
+  id: string;
+  node_id: string;
+  node_name: string;
+  command: string;
+  content: string;
+  hash: string;
+  changed: boolean;
+  diff_text?: string;
+  created_at: number;
+}
+
+export interface ExpiringPKICertEnt {
+  id: string;
+  subject: string;
+  node_id: string;
+  expire: number;
+  days_left: number;
+  expired: boolean;
+  type: string;
+}
+
+export async function fetchCredentials(): Promise<CredentialEnt[]> {
+  const res = await apiFetch(`${API_BASE}/credentials`);
+  if (!res.ok) throw new Error(`Failed to fetch credentials: ${res.statusText}`);
+  return await res.json();
+}
+
+export async function saveCredential(cred: Partial<CredentialEnt>): Promise<CredentialEnt> {
+  const res = await apiFetch(`${API_BASE}/credentials`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(cred),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || `Failed to save credential: ${res.statusText}`);
+  }
+  return await res.json();
+}
+
+export async function deleteCredential(id: string): Promise<void> {
+  const res = await apiFetch(`${API_BASE}/credentials/${encodeURIComponent(id)}`, { method: "DELETE" });
+  if (!res.ok) throw new Error(`Failed to delete credential: ${res.statusText}`);
+}
+
+export async function execSSHBatch(payload: {
+  node_ids: string[];
+  command: string;
+  port?: number;
+  timeout?: number;
+  concurrency?: number;
+}): Promise<{ results: SSHExecResult[]; total: number; ok: number }> {
+  const res = await apiFetch(`${API_BASE}/ssh/exec`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || `Failed to execute SSH batch: ${res.statusText}`);
+  }
+  return await res.json();
+}
+
+export async function backupSSHConfigs(payload: {
+  node_ids: string[];
+  command?: string;
+  port?: number;
+  timeout?: number;
+}): Promise<{ exec_results: SSHExecResult[]; backups: ConfigBackupEnt[] }> {
+  const res = await apiFetch(`${API_BASE}/ssh/backup`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || `Failed to backup configs: ${res.statusText}`);
+  }
+  return await res.json();
+}
+
+export async function fetchConfigBackups(nodeId = ""): Promise<ConfigBackupEnt[]> {
+  const q = nodeId ? `?node_id=${encodeURIComponent(nodeId)}` : "";
+  const res = await apiFetch(`${API_BASE}/ssh/backups${q}`);
+  if (!res.ok) throw new Error(`Failed to fetch config backups: ${res.statusText}`);
+  return await res.json();
+}
+
+export async function deleteConfigBackup(id: string): Promise<void> {
+  const res = await apiFetch(`${API_BASE}/ssh/backups/${encodeURIComponent(id)}`, { method: "DELETE" });
+  if (!res.ok) throw new Error(`Failed to delete config backup: ${res.statusText}`);
+}
+
+export async function fetchExpiringPKICerts(days = 30): Promise<ExpiringPKICertEnt[]> {
+  const res = await apiFetch(`${API_BASE}/pki/expiring?days=${days}`);
+  if (!res.ok) return [];
+  return await res.json();
+}
+
+export async function deployPKICertSSH(payload: {
+  cert_id: string;
+  node_id: string;
+  cert_path: string;
+  ca_path?: string;
+  reload_cmd?: string;
+  port?: number;
+}): Promise<{ status: string; cert_path: string; ca_path?: string }> {
+  const res = await apiFetch(`${API_BASE}/pki/deploy-ssh`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || `Failed to deploy certificate via SSH: ${res.statusText}`);
+  }
+  return await res.json();
+}
+
+export async function fetchSystemSSHPublicKey(): Promise<string> {
+  const res = await apiFetch(`${API_BASE}/ssh/public-key`);
+  if (!res.ok) throw new Error(`Failed to fetch SSH public key: ${res.statusText}`);
+  const data = await res.json();
+  return data.public_key || "";
+}
+
+export async function regenerateSystemSSHPublicKey(): Promise<string> {
+  const res = await apiFetch(`${API_BASE}/ssh/public-key/regenerate`, { method: "POST" });
+  if (!res.ok) throw new Error(`Failed to regenerate SSH keypair: ${res.statusText}`);
+  const data = await res.json();
+  return data.public_key || "";
+}
+
 
 
 

@@ -4,11 +4,14 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/labstack/echo/v4"
 	"github.com/twsnmp/twsnmpneo/backend/internal/datastore"
 	"github.com/twsnmp/twsnmpneo/backend/internal/pki"
+	"github.com/twsnmp/twsnmpneo/backend/internal/sshops"
 )
 
 // CertEnt is the API representation of an issued certificate.
@@ -262,5 +265,100 @@ func registerPKIRoutes(api *echo.Group, manager *pki.Manager, store datastore.Da
 		c.Response().Header().Set(echo.HeaderCacheControl, "max-age=0, no-cache")
 		c.Response().Header().Set(echo.HeaderContentDisposition, `attachment; filename="crl.pem"`)
 		return c.Blob(http.StatusOK, "application/x-pem-file", manager.GetCRLPEM())
+	})
+
+	// GET /api/pki/expiring?days=30
+	group.GET("/expiring", func(c echo.Context) error {
+		if store == nil {
+			return c.JSON(http.StatusOK, []any{})
+		}
+		warnDays := 30
+		if dStr := c.QueryParam("days"); dStr != "" {
+			if d, err := strconv.Atoi(dStr); err == nil && d >= 0 {
+				warnDays = d
+			}
+		}
+		certs, err := store.ListPKICerts(c.Request().Context())
+		if err != nil {
+			return c.JSON(http.StatusOK, []any{})
+		}
+		now := time.Now().UnixNano()
+		cutoff := now + int64(warnDays)*24*int64(time.Hour)
+		out := make([]map[string]any, 0)
+		for _, cert := range certs {
+			if cert == nil || cert.Revoked > 0 {
+				continue
+			}
+			if cert.Expire <= cutoff {
+				daysLeft := int((cert.Expire - now) / (24 * int64(time.Hour)))
+				out = append(out, map[string]any{
+					"id":        cert.ID,
+					"subject":   cert.Subject,
+					"node_id":   cert.NodeID,
+					"expire":    cert.Expire,
+					"days_left": daysLeft,
+					"expired":   cert.Expire < now,
+					"type":      cert.Type,
+				})
+			}
+		}
+		return c.JSON(http.StatusOK, out)
+	})
+
+	// POST /api/pki/deploy-ssh
+	group.POST("/deploy-ssh", func(c echo.Context) error {
+		if store == nil || manager == nil {
+			return echo.ErrInternalServerError
+		}
+		var req struct {
+			CertID    string `json:"cert_id"`
+			NodeID    string `json:"node_id"`
+			CertPath  string `json:"cert_path"`
+			CAPath    string `json:"ca_path"`
+			ReloadCmd string `json:"reload_cmd"`
+			Port      int    `json:"port"`
+		}
+		if err := c.Bind(&req); err != nil {
+			return c.JSON(http.StatusBadRequest, map[string]string{"error": err.Error()})
+		}
+		if req.CertID == "" || req.NodeID == "" || strings.TrimSpace(req.CertPath) == "" {
+			return c.JSON(http.StatusBadRequest, map[string]string{"error": "cert_id, node_id, and cert_path are required"})
+		}
+		ctx := c.Request().Context()
+		cert, err := store.GetPKICert(ctx, req.CertID)
+		if err != nil || cert == nil || cert.Certificate == "" {
+			return c.JSON(http.StatusNotFound, map[string]string{"error": "certificate not found"})
+		}
+		node, err := store.GetNode(ctx, req.NodeID)
+		if err != nil || node == nil {
+			return c.JSON(http.StatusNotFound, map[string]string{"error": "target node not found"})
+		}
+		if err := sshops.UploadContent(ctx, store, node, req.CertPath, []byte(cert.Certificate), "0644", req.Port, 15); err != nil {
+			return c.JSON(http.StatusBadGateway, map[string]string{"error": err.Error()})
+		}
+		if strings.TrimSpace(req.CAPath) != "" && manager.IsCAValid() {
+			if err := sshops.UploadContent(ctx, store, node, req.CAPath, []byte(manager.GetCACertPEM()), "0644", req.Port, 15); err != nil {
+				return c.JSON(http.StatusBadGateway, map[string]string{"error": err.Error()})
+			}
+		}
+		var reloadRes *sshops.ExecResult
+		if strings.TrimSpace(req.ReloadCmd) != "" {
+			res := sshops.ExecuteCommand(ctx, store, node, req.ReloadCmd, req.Port, 15)
+			reloadRes = &res
+		}
+		_ = store.AddEventLog(ctx, &datastore.EventLogEnt{
+			Time:     time.Now().UnixNano(),
+			Type:     "user",
+			Level:    "info",
+			NodeID:   node.ID,
+			NodeName: node.Name,
+			Event:    fmt.Sprintf("Deployed PKI certificate %s to %s (%s)", cert.Subject, node.Name, req.CertPath),
+		})
+		return c.JSON(http.StatusOK, map[string]any{
+			"status":     "ok",
+			"cert_path":  req.CertPath,
+			"ca_path":    req.CAPath,
+			"reload_res": reloadRes,
+		})
 	})
 }

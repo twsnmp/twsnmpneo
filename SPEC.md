@@ -245,6 +245,8 @@ The application provides a top navbar (or collapsible sidebar) allowing users to
 9. **PKI & Certificate View (`PKIView.svelte`)**:
    - Left-sidebar navigation (Certificates List, CSR Creation, Certificate Issuance, Server Control, CA Setup).
    - Certificate Authority (CA) status, certificate inventory (sorting, pagination, search, CSV export), manual issuance, and SCEP/ACME/CRL/OCSP protocol servers control.
+   - **Expiry Alerts & SSH Deployment**: Displays expiring/expired certificate warnings (`GET /api/pki/expiring`) and supports one-click SSH certificate/CA deployment with optional reload command (`POST /api/pki/deploy-ssh`).
+   - **Shared Credentials & SSH Configuration Management (`SSHBatchModal.svelte`)**: Reusable SSH/SNMP credential profiles (`CredentialEnt`, `/api/credentials`), auto-generated backend Ed25519 SSH client keypair with public-key-only export/rotation (`GET /api/ssh/public-key`, `POST /api/ssh/public-key/regenerate`), SSH server host public key verification (`NodeEnt.PublicKey` via `FixedHostKey` / TOFU auto-registration), multi-node concurrent SSH command execution (`/api/ssh/exec`), and configuration backup with line-by-line drift detection (`/api/ssh/backup`, `/api/ssh/backups`).
    - Diagnostic tools (Ping, MIB Browser, gNMI, WOL) are launched as modals from Map context menu & NodeDetailModal.
 10. **System View (`SystemView.svelte`)**:
    - Fully compatible with TWSNMP FK resource monitor.

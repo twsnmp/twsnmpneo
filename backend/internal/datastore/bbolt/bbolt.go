@@ -2,11 +2,13 @@ package bbolt
 
 import (
 	"context"
+	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha1"
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -24,6 +26,7 @@ import (
 	"github.com/twsnmp/twsnmpneo/backend/internal/i18n"
 	"go.etcd.io/bbolt"
 	"golang.org/x/crypto/bcrypt"
+	"golang.org/x/crypto/ssh"
 	"golang.org/x/oauth2"
 )
 
@@ -48,6 +51,8 @@ var (
 	bucketTopologySnapshots = []byte("topologySnapshots")
 	bucketIPAMSubnets       = []byte("ipamSubnets")
 	bucketIPAMAddresses     = []byte("ipamAddresses")
+	bucketCredentials       = []byte("credentials")
+	bucketConfigBackups     = []byte("configBackups")
 
 	keyMapConf           = []byte("mapConf")
 	keyNotifyConf        = []byte("notifyConf")
@@ -178,6 +183,8 @@ func New(dbPath string) (*Store, error) {
 			bucketTopologySnapshots,
 			bucketIPAMSubnets,
 			bucketIPAMAddresses,
+			bucketCredentials,
+			bucketConfigBackups,
 		}
 		for _, b := range buckets {
 			if _, err := tx.CreateBucketIfNotExists(b); err != nil {
@@ -3681,6 +3688,349 @@ func (s *Store) DeleteIPAMAddress(_ context.Context, id string) error {
 		}
 		return b.Delete([]byte(id))
 	})
+}
+
+// --- Credentials & Config Backup Operations ---
+
+func (s *Store) ListCredentials(_ context.Context) ([]*datastore.CredentialEnt, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.closed {
+		return nil, datastore.ErrDBNotOpen
+	}
+	res := make([]*datastore.CredentialEnt, 0)
+	err := s.db.View(func(tx *bbolt.Tx) error {
+		b := tx.Bucket(bucketCredentials)
+		if b == nil {
+			return nil
+		}
+		return b.ForEach(func(_, v []byte) error {
+			var item datastore.CredentialEnt
+			if err := json.Unmarshal(v, &item); err == nil {
+				res = append(res, &item)
+			}
+			return nil
+		})
+	})
+	if err != nil {
+		return nil, err
+	}
+	sort.Slice(res, func(i, j int) bool {
+		return res[i].Name < res[j].Name
+	})
+	return res, nil
+}
+
+func (s *Store) GetCredential(_ context.Context, id string) (*datastore.CredentialEnt, error) {
+	if id == "" {
+		return nil, datastore.ErrInvalidID
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.closed {
+		return nil, datastore.ErrDBNotOpen
+	}
+	var item datastore.CredentialEnt
+	err := s.db.View(func(tx *bbolt.Tx) error {
+		b := tx.Bucket(bucketCredentials)
+		if b == nil {
+			return datastore.ErrNotFound
+		}
+		v := b.Get([]byte(id))
+		if v == nil {
+			return datastore.ErrNotFound
+		}
+		return json.Unmarshal(v, &item)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &item, nil
+}
+
+func (s *Store) SaveCredential(_ context.Context, cred *datastore.CredentialEnt) error {
+	if cred == nil || cred.Name == "" {
+		return datastore.ErrInvalidParams
+	}
+	if cred.ID == "" {
+		cred.ID = makeID()
+	}
+	cred.UpdatedAt = time.Now().UnixNano()
+	data, err := json.Marshal(cred)
+	if err != nil {
+		return fmt.Errorf("marshal credential: %w", err)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return datastore.ErrDBNotOpen
+	}
+	return s.db.Update(func(tx *bbolt.Tx) error {
+		b, err := tx.CreateBucketIfNotExists(bucketCredentials)
+		if err != nil {
+			return err
+		}
+		return b.Put([]byte(cred.ID), data)
+	})
+}
+
+func (s *Store) DeleteCredential(_ context.Context, id string) error {
+	if id == "" {
+		return datastore.ErrInvalidID
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return datastore.ErrDBNotOpen
+	}
+	return s.db.Update(func(tx *bbolt.Tx) error {
+		b := tx.Bucket(bucketCredentials)
+		if b == nil {
+			return nil
+		}
+		return b.Delete([]byte(id))
+	})
+}
+
+func (s *Store) ListConfigBackups(_ context.Context, nodeID string) ([]*datastore.ConfigBackupEnt, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.closed {
+		return nil, datastore.ErrDBNotOpen
+	}
+	res := make([]*datastore.ConfigBackupEnt, 0)
+	err := s.db.View(func(tx *bbolt.Tx) error {
+		b := tx.Bucket(bucketConfigBackups)
+		if b == nil {
+			return nil
+		}
+		return b.ForEach(func(_, v []byte) error {
+			var item datastore.ConfigBackupEnt
+			if err := json.Unmarshal(v, &item); err == nil {
+				if nodeID == "" || item.NodeID == nodeID {
+					res = append(res, &item)
+				}
+			}
+			return nil
+		})
+	})
+	if err != nil {
+		return nil, err
+	}
+	sort.Slice(res, func(i, j int) bool {
+		return res[i].CreatedAt > res[j].CreatedAt
+	})
+	return res, nil
+}
+
+func (s *Store) GetConfigBackup(_ context.Context, id string) (*datastore.ConfigBackupEnt, error) {
+	if id == "" {
+		return nil, datastore.ErrInvalidID
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.closed {
+		return nil, datastore.ErrDBNotOpen
+	}
+	var item datastore.ConfigBackupEnt
+	err := s.db.View(func(tx *bbolt.Tx) error {
+		b := tx.Bucket(bucketConfigBackups)
+		if b == nil {
+			return datastore.ErrNotFound
+		}
+		v := b.Get([]byte(id))
+		if v == nil {
+			return datastore.ErrNotFound
+		}
+		return json.Unmarshal(v, &item)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &item, nil
+}
+
+func (s *Store) SaveConfigBackup(_ context.Context, bkp *datastore.ConfigBackupEnt) error {
+	if bkp == nil || bkp.NodeID == "" {
+		return datastore.ErrInvalidParams
+	}
+	if bkp.ID == "" {
+		bkp.ID = makeID()
+	}
+	if bkp.CreatedAt == 0 {
+		bkp.CreatedAt = time.Now().UnixNano()
+	}
+	data, err := json.Marshal(bkp)
+	if err != nil {
+		return fmt.Errorf("marshal config backup: %w", err)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return datastore.ErrDBNotOpen
+	}
+	return s.db.Update(func(tx *bbolt.Tx) error {
+		b, err := tx.CreateBucketIfNotExists(bucketConfigBackups)
+		if err != nil {
+			return err
+		}
+		if err := b.Put([]byte(bkp.ID), data); err != nil {
+			return err
+		}
+		// Keep up to 30 backups per node
+		var sameNode []*datastore.ConfigBackupEnt
+		_ = b.ForEach(func(_, v []byte) error {
+			var item datastore.ConfigBackupEnt
+			if err := json.Unmarshal(v, &item); err == nil && item.NodeID == bkp.NodeID {
+				sameNode = append(sameNode, &item)
+			}
+			return nil
+		})
+		if len(sameNode) > 30 {
+			sort.Slice(sameNode, func(i, j int) bool {
+				return sameNode[i].CreatedAt < sameNode[j].CreatedAt
+			})
+			for i := 0; i < len(sameNode)-30; i++ {
+				_ = b.Delete([]byte(sameNode[i].ID))
+			}
+		}
+		return nil
+	})
+}
+
+func (s *Store) DeleteConfigBackup(_ context.Context, id string) error {
+	if id == "" {
+		return datastore.ErrInvalidID
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return datastore.ErrDBNotOpen
+	}
+	return s.db.Update(func(tx *bbolt.Tx) error {
+		b := tx.Bucket(bucketConfigBackups)
+		if b == nil {
+			return nil
+		}
+		return b.Delete([]byte(id))
+	})
+}
+
+// --- System SSH Client Keypair Operations ---
+
+var keySSHClientKeypair = []byte("sshClientKeypair")
+
+type sshKeypairRecord struct {
+	PrivatePEM string `json:"private_pem"`
+	PublicAuth string `json:"public_auth"`
+}
+
+func generateEd25519SSHKeypair() (*sshKeypairRecord, error) {
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		return nil, fmt.Errorf("generate ed25519 key: %w", err)
+	}
+	block, err := ssh.MarshalPrivateKey(priv, "twsnmpneo")
+	if err != nil {
+		return nil, fmt.Errorf("marshal ssh private key: %w", err)
+	}
+	privPEM := string(pem.EncodeToMemory(block))
+	sshPub, err := ssh.NewPublicKey(pub)
+	if err != nil {
+		return nil, fmt.Errorf("new ssh public key: %w", err)
+	}
+	pubAuth := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(sshPub))) + " twsnmpneo"
+	return &sshKeypairRecord{
+		PrivatePEM: privPEM,
+		PublicAuth: pubAuth,
+	}, nil
+}
+
+func (s *Store) GetOrCreateSSHKeyPair(_ context.Context) (string, string, error) {
+	s.mu.RLock()
+	if s.closed {
+		s.mu.RUnlock()
+		return "", "", datastore.ErrDBNotOpen
+	}
+	var rec sshKeypairRecord
+	err := s.db.View(func(tx *bbolt.Tx) error {
+		b := tx.Bucket(bucketConfig)
+		if b == nil {
+			return datastore.ErrNotFound
+		}
+		v := b.Get(keySSHClientKeypair)
+		if v == nil {
+			return datastore.ErrNotFound
+		}
+		return json.Unmarshal(v, &rec)
+	})
+	s.mu.RUnlock()
+	if err == nil && rec.PrivatePEM != "" && rec.PublicAuth != "" {
+		return rec.PrivatePEM, rec.PublicAuth, nil
+	}
+
+	// Generate and persist a new Ed25519 keypair under write lock
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return "", "", datastore.ErrDBNotOpen
+	}
+	// Re-check under write lock
+	_ = s.db.View(func(tx *bbolt.Tx) error {
+		if b := tx.Bucket(bucketConfig); b != nil {
+			if v := b.Get(keySSHClientKeypair); v != nil {
+				_ = json.Unmarshal(v, &rec)
+			}
+		}
+		return nil
+	})
+	if rec.PrivatePEM != "" && rec.PublicAuth != "" {
+		return rec.PrivatePEM, rec.PublicAuth, nil
+	}
+	generated, err := generateEd25519SSHKeypair()
+	if err != nil {
+		return "", "", err
+	}
+	data, err := json.Marshal(generated)
+	if err != nil {
+		return "", "", err
+	}
+	if err := s.db.Update(func(tx *bbolt.Tx) error {
+		b, err := tx.CreateBucketIfNotExists(bucketConfig)
+		if err != nil {
+			return err
+		}
+		return b.Put(keySSHClientKeypair, data)
+	}); err != nil {
+		return "", "", err
+	}
+	return generated.PrivatePEM, generated.PublicAuth, nil
+}
+
+func (s *Store) RegenerateSSHKeyPair(_ context.Context) (string, error) {
+	generated, err := generateEd25519SSHKeypair()
+	if err != nil {
+		return "", err
+	}
+	data, err := json.Marshal(generated)
+	if err != nil {
+		return "", err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return "", datastore.ErrDBNotOpen
+	}
+	if err := s.db.Update(func(tx *bbolt.Tx) error {
+		b, err := tx.CreateBucketIfNotExists(bucketConfig)
+		if err != nil {
+			return err
+		}
+		return b.Put(keySSHClientKeypair, data)
+	}); err != nil {
+		return "", err
+	}
+	return generated.PublicAuth, nil
 }
 
 

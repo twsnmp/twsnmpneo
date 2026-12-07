@@ -58,6 +58,7 @@ type NodeEnt struct {
 	GNMIUser     string `json:"GNMIUser"`
 	GNMIPassword string `json:"GNMIPassword"`
 	PublicKey    string `json:"PublicKey"`
+	CredentialID string `json:"CredentialID,omitempty"`
 	URL          string `json:"URL"`
 	AddrMode     string `json:"AddrMode"`
 	AutoAck      bool   `json:"AutoAck"`
@@ -995,6 +996,35 @@ type IPAMAddressEnt struct {
 	Description string `json:"description,omitempty"`
 	NodeID      string `json:"node_id,omitempty"`
 	UpdatedAt   int64  `json:"updated_at"`
+}
+
+// CredentialEnt stores reusable SSH/SNMP authentication profiles.
+type CredentialEnt struct {
+	ID           string `json:"id"`
+	Name         string `json:"name"`
+	Type         string `json:"type"` // ssh, snmp, both
+	SSHUser      string `json:"ssh_user,omitempty"`
+	Password     string `json:"password,omitempty"`
+	UseSystemKey bool   `json:"use_system_key"`
+	SNMPMode     string `json:"snmp_mode,omitempty"`
+	Community    string `json:"community,omitempty"`
+	SNMPUser     string `json:"snmp_user,omitempty"`
+	SNMPPassword string `json:"snmp_password,omitempty"`
+	Description  string `json:"description,omitempty"`
+	UpdatedAt    int64  `json:"updated_at"`
+}
+
+// ConfigBackupEnt stores a device configuration snapshot retrieved via SSH.
+type ConfigBackupEnt struct {
+	ID        string `json:"id"`
+	NodeID    string `json:"node_id"`
+	NodeName  string `json:"node_name"`
+	Command   string `json:"command"`
+	Content   string `json:"content"`
+	Hash      string `json:"hash"`
+	Changed   bool   `json:"changed"`
+	DiffText  string `json:"diff_text,omitempty"`
+	CreatedAt int64  `json:"created_at"`
 }
 
 
