@@ -24,6 +24,8 @@
   import NodeDialog from "./NodeDialog.svelte";
   import PollingDetailModal from "./PollingDetailModal.svelte";
   import PollingDialog from "./PollingDialog.svelte";
+  import PollingTemplateDialog from "./PollingTemplateDialog.svelte";
+  import AIPollingAssistDialog from "./AIPollingAssistDialog.svelte";
   import PingDialog from "./PingDialog.svelte";
   import MIBBrowserDialog from "./MIBBrowserDialog.svelte";
   import GNMIToolDialog from "./GNMIToolDialog.svelte";
@@ -69,6 +71,7 @@
     Radio,
     Wrench,
     Globe,
+    Plus,
   } from "@lucide/svelte";
 
   let {
@@ -154,6 +157,8 @@
   let showGNMIToolDialog = $state(false);
   let showAddPollingDialog = $state(false);
   let addPollingObj = $state<PollingEnt | null>(null);
+  let showTemplateDialog = $state(false);
+  let showAIAssistDialog = $state(false);
 
   // WOL Toast states
   let wolToastMessage = $state("");
@@ -208,6 +213,26 @@
       state: "unknown",
       ...poll,
     };
+    showAddPollingDialog = true;
+  };
+
+  const handleOpenAddPolling = () => {
+    showTemplateDialog = true;
+  };
+
+  const handleSelectTemplate = (_template: any, prefilled?: Partial<PollingEnt>) => {
+    const nId = node?.id || (node as any)?.ID || "";
+    addPollingObj = prefilled
+      ? ({ ...prefilled, node_id: prefilled.node_id || prefilled.NodeID || nId } as PollingEnt)
+      : ({
+          id: "",
+          node_id: nId,
+          name: "",
+          type: "ping",
+          params: "",
+          state: "unknown",
+          level: "off",
+        } as PollingEnt);
     showAddPollingDialog = true;
   };
 
@@ -1399,12 +1424,40 @@
               <div class="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600 dark:border-cyan-400 mr-2"></div>
               {$_('common.loading')}
             </div>
-          {:else if nodePollings.length === 0}
-            <div class="flex h-full items-center justify-center text-xs text-slate-500">
-              {$_('nodeDetail.noPolling')}
-            </div>
           {:else}
-            <div class="flex h-full flex-col rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 shadow-sm overflow-hidden min-h-0">
+            <div class="flex h-full flex-col gap-3 min-h-0">
+              <div class="flex items-center justify-between shrink-0">
+                <div class="text-xs text-slate-500 dark:text-slate-400 font-medium">
+                  {nodePollings.length} {$_('nodeDetail.recordsUnit')}
+                </div>
+                <div class="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onclick={() => (showAIAssistDialog = true)}
+                    class="flex items-center gap-1.5 rounded-xl border border-cyan-500/30 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-600 dark:text-cyan-400 px-3 py-1.5 text-xs font-bold transition-all cursor-pointer shadow-xs"
+                    title={$_('polling.aiAssistBtn') || 'AI作成支援'}
+                  >
+                    <Sparkles class="h-3.5 w-3.5" />
+                    <span>{$_('polling.aiAssistBtn') || 'AI作成支援'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="nodedetail-add-polling"
+                    onclick={handleOpenAddPolling}
+                    class="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-600 to-cyan-500 hover:from-cyan-500 hover:to-cyan-400 px-3.5 py-1.5 text-xs font-bold text-white shadow-md shadow-cyan-600/30 transition-all cursor-pointer"
+                  >
+                    <Plus class="h-3.5 w-3.5" />
+                    <span>{$_('nodeDetail.addPolling') || 'ポーリングを追加'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {#if nodePollings.length === 0}
+                <div class="flex flex-1 flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900/40 text-xs text-slate-500">
+                  <span>{$_('nodeDetail.noPolling')}</span>
+                </div>
+              {:else}
+                <div class="flex flex-1 flex-col rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 shadow-sm overflow-hidden min-h-0">
               <div class="flex-1 overflow-y-auto overflow-x-auto min-h-0">
                 <table class="w-full text-left text-xs border-collapse">
                   <thead class="sticky top-0 z-10 bg-slate-100 dark:bg-slate-950 text-slate-600 dark:text-slate-400 uppercase text-[10px] font-semibold border-b border-slate-200 dark:border-slate-800">
@@ -1580,6 +1633,8 @@
                   </div>
                 {/if}
               </div>
+            </div>
+              {/if}
             </div>
           {/if}
 
@@ -2401,6 +2456,33 @@
     }}
   />
 {/if}
+
+<PollingTemplateDialog
+  bind:show={showTemplateDialog}
+  nodeId={node?.id || (node as any)?.ID || ""}
+  nodes={node ? [node] : []}
+  onSelect={handleSelectTemplate}
+  onCreated={async () => {
+    await reloadPollings();
+    onPollingChanged();
+  }}
+  onAIAssist={() => {
+    showTemplateDialog = false;
+    showAIAssistDialog = true;
+  }}
+/>
+
+<AIPollingAssistDialog
+  bind:show={showAIAssistDialog}
+  nodeId={node?.id || (node as any)?.ID || ""}
+  nodeName={node?.name || (node as any)?.Name || ""}
+  nodeIp={node?.ip || (node as any)?.IP || ""}
+  onApply={(prefill) => {
+    const nId = node?.id || (node as any)?.ID || "";
+    addPollingObj = { ...prefill, node_id: prefill.node_id || prefill.NodeID || nId } as PollingEnt;
+    showAddPollingDialog = true;
+  }}
+/>
 
 <!-- Toast Notification for Wake-on-LAN Action -->
 {#if showWolToast}
