@@ -1010,5 +1010,23 @@
     "FailTolerance": 300,
     "RepairTolerance": 120,
     "Descr": "Cisco WAN 3G/LTE MIB のセルラー RSSI 電波強度低下（-115 dBm 以下が 5 分間継続）を監視します"
+  },
+  {
+    "Name": "RADIUS Status-Server 死活監視",
+    "Type": "radius",
+    "Mode": "status-server",
+    "Params": "port=1812,secret=testing123",
+    "Level": "high",
+    "LogMode": 1,
+    "Descr": "RFC 5997 Status-Server リクエストを送信して FreeRADIUS / NPS 等の RADIUS サーバー稼働を監視します"
+  },
+  {
+    "Name": "RADIUS PAP 認証テスト監視",
+    "Type": "radius",
+    "Mode": "auth",
+    "Params": "port=1812,secret=testing123,user=testuser,password=testpass",
+    "Level": "high",
+    "LogMode": 1,
+    "Descr": "テストアカウントで RADIUS PAP 認証を実行し、Access-Accept 応答と認証遅延を監視します"
   }
 ]

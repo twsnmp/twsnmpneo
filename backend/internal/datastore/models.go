@@ -58,8 +58,9 @@ type NodeEnt struct {
 	GNMIUser     string `json:"GNMIUser"`
 	GNMIPassword string `json:"GNMIPassword"`
 	PublicKey    string `json:"PublicKey"`
-	CredentialID string `json:"CredentialID,omitempty"`
-	URL          string `json:"URL"`
+	CredentialID string   `json:"CredentialID,omitempty"`
+	Groups       []string `json:"Groups,omitempty"`
+	URL          string   `json:"URL"`
 	AddrMode     string `json:"AddrMode"`
 	AutoAck      bool   `json:"AutoAck"`
 	Loc          string `json:"Loc"`
@@ -1012,6 +1013,36 @@ type CredentialEnt struct {
 	SNMPPassword string `json:"snmp_password,omitempty"`
 	Description  string `json:"description,omitempty"`
 	UpdatedAt    int64  `json:"updated_at"`
+}
+
+// RADIUSSessionEnt tracks an 802.1X / RADIUS accounting session.
+type RADIUSSessionEnt struct {
+	ID               string `json:"id"` // Acct-Session-Id
+	Username         string `json:"username"`
+	CallingStationID string `json:"calling_station_id,omitempty"` // Client MAC
+	CalledStationID  string `json:"called_station_id,omitempty"`  // AP MAC / SSID
+	NASIP            string `json:"nas_ip,omitempty"`
+	FramedIP         string `json:"framed_ip,omitempty"`
+	VLAN             string `json:"vlan,omitempty"`
+	Status           string `json:"status"` // active, stopped
+	InputOctets      int64  `json:"input_octets"`
+	OutputOctets     int64  `json:"output_octets"`
+	SessionTime      int64  `json:"session_time"`
+	TerminateCause   string `json:"terminate_cause,omitempty"`
+	StartTime        int64  `json:"start_time"`
+	LastUpdate       int64  `json:"last_update"`
+}
+
+// MaintenanceWindowEnt defines a scheduled alert suppression window.
+type MaintenanceWindowEnt struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	TargetType  string `json:"target_type"` // all, node, group
+	TargetID    string `json:"target_id,omitempty"`
+	StartTime   int64  `json:"start_time"` // UnixNano
+	EndTime     int64  `json:"end_time"`   // UnixNano
+	Enabled     bool   `json:"enabled"`
+	Description string `json:"description,omitempty"`
 }
 
 // ConfigBackupEnt stores a device configuration snapshot retrieved via SSH.

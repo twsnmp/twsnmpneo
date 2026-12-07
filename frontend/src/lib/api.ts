@@ -4989,6 +4989,65 @@ export async function regenerateSystemSSHPublicKey(): Promise<string> {
   return data.public_key || "";
 }
 
+export interface RADIUSSessionEnt {
+  id: string;
+  username: string;
+  calling_station_id?: string;
+  called_station_id?: string;
+  nas_ip?: string;
+  framed_ip?: string;
+  vlan?: string;
+  status: string;
+  input_octets: number;
+  output_octets: number;
+  session_time: number;
+  terminate_cause?: string;
+  start_time: number;
+  last_update: number;
+}
+
+export interface MaintenanceWindowEnt {
+  id: string;
+  name: string;
+  target_type: string;
+  target_id?: string;
+  start_time: number;
+  end_time: number;
+  enabled: boolean;
+  description?: string;
+}
+
+export async function fetchRADIUSSessions(status = ""): Promise<RADIUSSessionEnt[]> {
+  const q = status ? `?status=${encodeURIComponent(status)}` : "";
+  const res = await apiFetch(`${API_BASE}/radius/sessions${q}`);
+  if (!res.ok) throw new Error(`Failed to fetch RADIUS sessions: ${res.statusText}`);
+  return await res.json();
+}
+
+export async function fetchMaintenanceWindows(): Promise<MaintenanceWindowEnt[]> {
+  const res = await apiFetch(`${API_BASE}/maintenance`);
+  if (!res.ok) throw new Error(`Failed to fetch maintenance windows: ${res.statusText}`);
+  return await res.json();
+}
+
+export async function saveMaintenanceWindow(w: Partial<MaintenanceWindowEnt>): Promise<MaintenanceWindowEnt> {
+  const res = await apiFetch(`${API_BASE}/maintenance`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(w),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || `Failed to save maintenance window: ${res.statusText}`);
+  }
+  return await res.json();
+}
+
+export async function deleteMaintenanceWindow(id: string): Promise<void> {
+  const res = await apiFetch(`${API_BASE}/maintenance/${encodeURIComponent(id)}`, { method: "DELETE" });
+  if (!res.ok) throw new Error(`Failed to delete maintenance window: ${res.statusText}`);
+}
+
 
 
 

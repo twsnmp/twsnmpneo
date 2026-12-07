@@ -97,6 +97,7 @@ func NewManager(cfg Config) *Manager {
 	m.RegisterPoller("otel", NewOTelPoller(cfg.Store))
 	m.RegisterPoller("env", NewEnvPoller(cfg.Store))
 	m.RegisterPoller("waf", NewWAFPoller(nil, cfg.LogStore))
+	m.RegisterPoller("radius", NewRADIUSPoller())
 	m.RegisterPoller("report", NewCmdPoller()) // Placeholder for report type
 
 	return m
@@ -352,10 +353,16 @@ func (m *Manager) ExecuteOne(ctx context.Context, orig *datastore.PollingEnt) (*
 			if p.State == StateRepair && downtimeSec > 0 {
 				eventMsg += fmt.Sprintf(" [%s: %s]", i18n.Trans("Downtime"), formatDowntime(downtimeSec))
 			}
+			inMaint := isInMaintenanceWindow(ctx, m.store, node, now)
+			logLevel := p.State
+			if inMaint {
+				logLevel = "info"
+				eventMsg = "[Maintenance] " + eventMsg
+			}
 			_ = m.store.AddEventLog(ctx, &datastore.EventLogEnt{
 				Time:      now,
 				Type:      "polling",
-				Level:     p.State,
+				Level:     logLevel,
 				NodeName:  nodeName,
 				NodeID:    p.NodeID,
 				Event:     eventMsg,
@@ -363,8 +370,10 @@ func (m *Manager) ExecuteOne(ctx context.Context, orig *datastore.PollingEnt) (*
 				Downtime:  downtimeSec,
 			})
 
-			// Execute configured action in background
-			go doAction(context.Background(), p, m.store)
+			// Execute configured action in background unless suppressed by maintenance window
+			if !inMaint {
+				go doAction(context.Background(), p, m.store)
+			}
 		}
 
 		// Update node state by aggregating all active pollings when state may have changed
@@ -621,5 +630,40 @@ func (m *Manager) ClearRepairPollings(ctx context.Context) int {
 		}
 	}
 	return count
+}
+
+func isInMaintenanceWindow(ctx context.Context, store datastore.DataStore, node *datastore.NodeEnt, now int64) bool {
+	if store == nil {
+		return false
+	}
+	windows, err := store.ListMaintenanceWindows(ctx)
+	if err != nil || len(windows) == 0 {
+		return false
+	}
+	for _, w := range windows {
+		if w == nil || !w.Enabled {
+			continue
+		}
+		if now < w.StartTime || now > w.EndTime {
+			continue
+		}
+		switch w.TargetType {
+		case "", "all":
+			return true
+		case "node":
+			if node != nil && (w.TargetID == node.ID || w.TargetID == node.Name) {
+				return true
+			}
+		case "group":
+			if node != nil {
+				for _, g := range node.Groups {
+					if g == w.TargetID {
+						return true
+					}
+				}
+			}
+		}
+	}
+	return false
 }
 

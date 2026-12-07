@@ -235,6 +235,16 @@ type DataStore interface {
 	// System SSH Client Keypair (auto-generated Ed25519)
 	GetOrCreateSSHKeyPair(ctx context.Context) (privPEM string, pubAuthorized string, err error)
 	RegenerateSSHKeyPair(ctx context.Context) (pubAuthorized string, err error)
+
+	// RADIUS 802.1X Sessions
+	ListRADIUSSessions(ctx context.Context) ([]*RADIUSSessionEnt, error)
+	SaveRADIUSSession(ctx context.Context, s *RADIUSSessionEnt) error
+	DeleteRADIUSSession(ctx context.Context, id string) error
+
+	// Maintenance Windows
+	ListMaintenanceWindows(ctx context.Context) ([]*MaintenanceWindowEnt, error)
+	SaveMaintenanceWindow(ctx context.Context, w *MaintenanceWindowEnt) error
+	DeleteMaintenanceWindow(ctx context.Context, id string) error
 }
 
 

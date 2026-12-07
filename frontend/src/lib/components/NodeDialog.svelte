@@ -17,6 +17,7 @@
   let ip = $state("");
   let mac = $state("");
   let descr = $state("");
+  let groupsText = $state("");
   let icon = $state("desktop");
   let image = $state("");
   let addrMode = $state("ip");
@@ -64,6 +65,8 @@
           ip = node.ip || (node as any).IP || "";
           mac = node.mac || (node as any).MAC || "";
           descr = node.descr || (node as any).Descr || "";
+          const rawGroups = (node as any).Groups || (node as any).groups || [];
+          groupsText = Array.isArray(rawGroups) ? rawGroups.join(", ") : "";
           icon = node.icon || (node as any).Icon || "desktop";
           image = node.image || (node as any).Image || "";
           addrMode = (node as any).addr_mode || (node as any).AddrMode || "ip";
@@ -118,6 +121,7 @@
           ip = node?.ip || (node as any)?.IP || "";
           mac = node?.mac || (node as any)?.MAC || "";
           descr = node?.descr || (node as any)?.Descr || "";
+          groupsText = "";
           icon = node?.icon || (node as any)?.Icon || "desktop";
           image = node?.image || (node as any)?.Image || "";
           addrMode = (node as any)?.addr_mode || (node as any)?.AddrMode || "ip";
@@ -181,6 +185,7 @@
       ip,
       mac,
       descr,
+      Groups: groupsText.split(",").map((s) => s.trim()).filter(Boolean),
       icon,
       image,
       addr_mode: addrMode,
@@ -366,6 +371,17 @@
                     type="text"
                     bind:value={descr}
                     placeholder=""
+                    class="w-full rounded-xl border border-slate-300 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-xs font-medium text-slate-800 dark:text-slate-200 focus:border-cyan-500 focus:outline-none transition-colors"
+                  />
+                </div>
+
+                <div class="sm:col-span-2">
+                  <label for="node-groups" class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">{$_('node.groups')}</label>
+                  <input
+                    id="node-groups"
+                    type="text"
+                    bind:value={groupsText}
+                    placeholder="core, site:tokyo, wifi-ap"
                     class="w-full rounded-xl border border-slate-300 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-xs font-medium text-slate-800 dark:text-slate-200 focus:border-cyan-500 focus:outline-none transition-colors"
                   />
                 </div>

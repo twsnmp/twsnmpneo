@@ -53,6 +53,8 @@ var (
 	bucketIPAMAddresses     = []byte("ipamAddresses")
 	bucketCredentials       = []byte("credentials")
 	bucketConfigBackups     = []byte("configBackups")
+	bucketRADIUSSessions    = []byte("radiusSessions")
+	bucketMaintenance       = []byte("maintenanceWindows")
 
 	keyMapConf           = []byte("mapConf")
 	keyNotifyConf        = []byte("notifyConf")
@@ -185,6 +187,8 @@ func New(dbPath string) (*Store, error) {
 			bucketIPAMAddresses,
 			bucketCredentials,
 			bucketConfigBackups,
+			bucketRADIUSSessions,
+			bucketMaintenance,
 		}
 		for _, b := range buckets {
 			if _, err := tx.CreateBucketIfNotExists(b); err != nil {
@@ -4031,6 +4035,177 @@ func (s *Store) RegenerateSSHKeyPair(_ context.Context) (string, error) {
 		return "", err
 	}
 	return generated.PublicAuth, nil
+}
+
+// --- RADIUS 802.1X Session Operations ---
+
+func (s *Store) ListRADIUSSessions(_ context.Context) ([]*datastore.RADIUSSessionEnt, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.closed {
+		return nil, datastore.ErrDBNotOpen
+	}
+	res := make([]*datastore.RADIUSSessionEnt, 0)
+	err := s.db.View(func(tx *bbolt.Tx) error {
+		b := tx.Bucket(bucketRADIUSSessions)
+		if b == nil {
+			return nil
+		}
+		return b.ForEach(func(_, v []byte) error {
+			var item datastore.RADIUSSessionEnt
+			if err := json.Unmarshal(v, &item); err == nil {
+				res = append(res, &item)
+			}
+			return nil
+		})
+	})
+	if err != nil {
+		return nil, err
+	}
+	sort.Slice(res, func(i, j int) bool {
+		return res[i].LastUpdate > res[j].LastUpdate
+	})
+	return res, nil
+}
+
+func (s *Store) SaveRADIUSSession(_ context.Context, sess *datastore.RADIUSSessionEnt) error {
+	if sess == nil || sess.ID == "" {
+		return datastore.ErrInvalidParams
+	}
+	if sess.LastUpdate == 0 {
+		sess.LastUpdate = time.Now().UnixNano()
+	}
+	if sess.StartTime == 0 {
+		sess.StartTime = sess.LastUpdate
+	}
+	data, err := json.Marshal(sess)
+	if err != nil {
+		return fmt.Errorf("marshal radius session: %w", err)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return datastore.ErrDBNotOpen
+	}
+	return s.db.Update(func(tx *bbolt.Tx) error {
+		b, err := tx.CreateBucketIfNotExists(bucketRADIUSSessions)
+		if err != nil {
+			return err
+		}
+		if err := b.Put([]byte(sess.ID), data); err != nil {
+			return err
+		}
+		// Keep up to 2000 sessions (evict oldest first)
+		var all []*datastore.RADIUSSessionEnt
+		_ = b.ForEach(func(_, v []byte) error {
+			var item datastore.RADIUSSessionEnt
+			if err := json.Unmarshal(v, &item); err == nil {
+				all = append(all, &item)
+			}
+			return nil
+		})
+		if len(all) > 2000 {
+			sort.Slice(all, func(i, j int) bool {
+				return all[i].LastUpdate < all[j].LastUpdate
+			})
+			for i := 0; i < len(all)-2000; i++ {
+				_ = b.Delete([]byte(all[i].ID))
+			}
+		}
+		return nil
+	})
+}
+
+func (s *Store) DeleteRADIUSSession(_ context.Context, id string) error {
+	if id == "" {
+		return datastore.ErrInvalidID
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return datastore.ErrDBNotOpen
+	}
+	return s.db.Update(func(tx *bbolt.Tx) error {
+		b := tx.Bucket(bucketRADIUSSessions)
+		if b == nil {
+			return nil
+		}
+		return b.Delete([]byte(id))
+	})
+}
+
+// --- Maintenance Window Operations ---
+
+func (s *Store) ListMaintenanceWindows(_ context.Context) ([]*datastore.MaintenanceWindowEnt, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.closed {
+		return nil, datastore.ErrDBNotOpen
+	}
+	res := make([]*datastore.MaintenanceWindowEnt, 0)
+	err := s.db.View(func(tx *bbolt.Tx) error {
+		b := tx.Bucket(bucketMaintenance)
+		if b == nil {
+			return nil
+		}
+		return b.ForEach(func(_, v []byte) error {
+			var item datastore.MaintenanceWindowEnt
+			if err := json.Unmarshal(v, &item); err == nil {
+				res = append(res, &item)
+			}
+			return nil
+		})
+	})
+	if err != nil {
+		return nil, err
+	}
+	sort.Slice(res, func(i, j int) bool {
+		return res[i].StartTime > res[j].StartTime
+	})
+	return res, nil
+}
+
+func (s *Store) SaveMaintenanceWindow(_ context.Context, w *datastore.MaintenanceWindowEnt) error {
+	if w == nil || w.Name == "" {
+		return datastore.ErrInvalidParams
+	}
+	if w.ID == "" {
+		w.ID = makeID()
+	}
+	data, err := json.Marshal(w)
+	if err != nil {
+		return fmt.Errorf("marshal maintenance window: %w", err)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return datastore.ErrDBNotOpen
+	}
+	return s.db.Update(func(tx *bbolt.Tx) error {
+		b, err := tx.CreateBucketIfNotExists(bucketMaintenance)
+		if err != nil {
+			return err
+		}
+		return b.Put([]byte(w.ID), data)
+	})
+}
+
+func (s *Store) DeleteMaintenanceWindow(_ context.Context, id string) error {
+	if id == "" {
+		return datastore.ErrInvalidID
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return datastore.ErrDBNotOpen
+	}
+	return s.db.Update(func(tx *bbolt.Tx) error {
+		b := tx.Bucket(bucketMaintenance)
+		if b == nil {
+			return nil
+		}
+		return b.Delete([]byte(id))
+	})
 }
 
 

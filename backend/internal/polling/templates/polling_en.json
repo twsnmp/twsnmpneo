@@ -886,5 +886,23 @@
     "FailTolerance": 300,
     "RepairTolerance": 120,
     "Descr": "Monitor cellular RSSI signal degradation (-115 dBm or lower sustained for 5 minutes) via CISCO-WAN-3G-MIB"
+  },
+  {
+    "Name": "RADIUS Status-Server Health Check",
+    "Type": "radius",
+    "Mode": "status-server",
+    "Params": "port=1812,secret=testing123",
+    "Level": "high",
+    "LogMode": 1,
+    "Descr": "Verify RADIUS server responsiveness via RFC 5997 Status-Server packet"
+  },
+  {
+    "Name": "RADIUS PAP Authentication Check",
+    "Type": "radius",
+    "Mode": "auth",
+    "Params": "port=1812,secret=testing123,user=testuser,password=testpass",
+    "Level": "high",
+    "LogMode": 1,
+    "Descr": "Perform synthetic PAP Access-Request authentication check and measure latency"
   }
 ]

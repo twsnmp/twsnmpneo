@@ -128,6 +128,7 @@
     { value: "report", label: "Report" },
     { value: "twsnmp", label: "TWSNMP" },
     { value: "twlogeye", label: "TwLogEye" },
+    { value: "radius", label: "RADIUS" },
     { value: "pihole", label: "Pi-Hole" },
     { value: "lxi", label: "LXI" },
     { value: "monitor", label: "Monitor" },
@@ -428,6 +429,11 @@
               <select id="poll-mode" bind:value={mode} class={controlClass}>
                 <option value="">stats (メール件数・サイズ)</option>
                 <option value="login">login (接続確認・RTT)</option>
+              </select>
+            {:else if type === "radius"}
+              <select id="poll-mode" bind:value={mode} class={controlClass}>
+                <option value="status-server">status-server (RFC 5997)</option>
+                <option value="auth">auth (PAP Access-Request)</option>
               </select>
             {:else if type === "twlogeye"}
               <select id="poll-mode" bind:value={mode} class={controlClass}>
