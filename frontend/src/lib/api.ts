@@ -4695,6 +4695,137 @@ export async function fetchTopologyDiff(from = "latest", to = "current"): Promis
   return await res.json();
 }
 
+export interface ManagedIPAMSubnet {
+  id: string;
+  cidr: string;
+  parent_id?: string;
+  name: string;
+  vlan_id?: number;
+  gateway?: string;
+  description?: string;
+  alert_threshold?: number;
+  updated_at?: number;
+  version?: number;
+  total_hosts?: number;
+  reserved_count?: number;
+  active_count?: number;
+  rogue_count?: number;
+  conflict_count?: number;
+  usage_percent?: number;
+  over_threshold?: boolean;
+}
+
+export interface ManagedIPAMAddress {
+  id: string;
+  ip: string;
+  subnet_id: string;
+  status: string;
+  hostname?: string;
+  mac?: string;
+  owner?: string;
+  description?: string;
+  node_id?: string;
+  updated_at?: number;
+}
+
+export async function fetchManagedIPAMSubnets(): Promise<ManagedIPAMSubnet[]> {
+  const res = await apiFetch(`${API_BASE}/ipam/subnets`);
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || `Failed to fetch IPAM subnets: ${res.statusText}`);
+  }
+  return await res.json();
+}
+
+export async function saveManagedIPAMSubnet(subnet: Partial<ManagedIPAMSubnet>): Promise<ManagedIPAMSubnet> {
+  const res = await apiFetch(`${API_BASE}/ipam/subnets`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(subnet),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || `Failed to save IPAM subnet: ${res.statusText}`);
+  }
+  return await res.json();
+}
+
+export async function deleteManagedIPAMSubnet(id: string): Promise<void> {
+  const res = await apiFetch(`${API_BASE}/ipam/subnets/${encodeURIComponent(id)}`, { method: "DELETE" });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || `Failed to delete IPAM subnet: ${res.statusText}`);
+  }
+}
+
+export async function fetchManagedIPAMAddresses(subnetId = ""): Promise<ManagedIPAMAddress[]> {
+  const q = subnetId ? `?subnet_id=${encodeURIComponent(subnetId)}` : "";
+  const res = await apiFetch(`${API_BASE}/ipam/addresses${q}`);
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || `Failed to fetch IPAM addresses: ${res.statusText}`);
+  }
+  return await res.json();
+}
+
+export async function saveManagedIPAMAddress(addr: Partial<ManagedIPAMAddress>): Promise<ManagedIPAMAddress> {
+  const res = await apiFetch(`${API_BASE}/ipam/addresses`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(addr),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || `Failed to save IPAM address: ${res.statusText}`);
+  }
+  return await res.json();
+}
+
+export async function deleteManagedIPAMAddress(id: string): Promise<void> {
+  const res = await apiFetch(`${API_BASE}/ipam/addresses/${encodeURIComponent(id)}`, { method: "DELETE" });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || `Failed to delete IPAM address: ${res.statusText}`);
+  }
+}
+
+export async function requestNextIPAMAddress(
+  subnetId: string,
+  meta: { hostname?: string; mac?: string; owner?: string; description?: string; status?: string },
+): Promise<ManagedIPAMAddress> {
+  const res = await apiFetch(`${API_BASE}/ipam/subnets/${encodeURIComponent(subnetId)}/request-ip`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(meta),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || `Failed to allocate IP: ${res.statusText}`);
+  }
+  return await res.json();
+}
+
+export async function exportManagedIPAMCSV(): Promise<string> {
+  const res = await apiFetch(`${API_BASE}/ipam/export`);
+  if (!res.ok) {
+    throw new Error(`Failed to export IPAM CSV: ${res.statusText}`);
+  }
+  return await res.text();
+}
+
+export async function importManagedIPAMCSV(csvText: string): Promise<{ created_subnets: number; imported_addrs: number }> {
+  const res = await apiFetch(`${API_BASE}/ipam/import`, {
+    method: "POST",
+    headers: { "Content-Type": "text/csv" },
+    body: csvText,
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || `Failed to import IPAM CSV: ${res.statusText}`);
+  }
+  return await res.json();
+}
+
 
 
 

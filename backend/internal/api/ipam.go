@@ -63,17 +63,37 @@ func calculateIPAM(ctx context.Context, store datastore.DataStore) (*IPAMReportR
 
 	arpEntries, _ := store.LoadArpTable(ctx)
 	nodes, _ := store.ListNodes(ctx)
+	managedSubnets, _ := store.ListIPAMSubnets(ctx)
+	managedAddrs, _ := store.ListIPAMAddresses(ctx, "")
 
 	now := time.Now().Unix()
 	timeoutSec := int64(mapConf.ArpTimeout * 3600)
 
 	// Collect used IPs: uint32 -> struct
-	usedIPs := make(map[uint32]string) // uint32 -> node name or MAC
+	usedIPs := make(map[uint32]string) // uint32 -> node name, hostname, or MAC
 
 	for _, n := range nodes {
 		if n.IP != "" {
 			if ip := net.ParseIP(n.IP).To4(); ip != nil {
 				usedIPs[ip2uint32(ip)] = n.Name
+			}
+		}
+	}
+
+	for _, ma := range managedAddrs {
+		if ma.IP != "" {
+			if ip := net.ParseIP(ma.IP).To4(); ip != nil {
+				u := ip2uint32(ip)
+				if _, exists := usedIPs[u]; !exists {
+					label := ma.Hostname
+					if label == "" {
+						label = ma.Owner
+					}
+					if label == "" {
+						label = ma.Status
+					}
+					usedIPs[u] = label
+				}
 			}
 		}
 	}
@@ -90,14 +110,24 @@ func calculateIPAM(ctx context.Context, store datastore.DataStore) (*IPAMReportR
 		}
 	}
 
-	// Parse configured ranges
+	// Parse configured ranges and managed subnets
 	rangeStrs := []string{}
+	rangeSeen := make(map[string]bool)
+	addRange := func(r string) {
+		r = strings.TrimSpace(r)
+		if r != "" && !rangeSeen[r] {
+			rangeSeen[r] = true
+			rangeStrs = append(rangeStrs, r)
+		}
+	}
 	if mapConf.ArpWatchRange != "" {
 		for _, r := range strings.Split(mapConf.ArpWatchRange, ",") {
-			r = strings.TrimSpace(r)
-			if r != "" {
-				rangeStrs = append(rangeStrs, r)
-			}
+			addRange(r)
+		}
+	}
+	for _, sub := range managedSubnets {
+		if ip, _, err := net.ParseCIDR(sub.CIDR); err == nil && ip.To4() != nil {
+			addRange(sub.CIDR)
 		}
 	}
 

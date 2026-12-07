@@ -46,6 +46,8 @@ var (
 	bucketSensor            = []byte("sensor")
 	bucketUsers             = []byte("users")
 	bucketTopologySnapshots = []byte("topologySnapshots")
+	bucketIPAMSubnets       = []byte("ipamSubnets")
+	bucketIPAMAddresses     = []byte("ipamAddresses")
 
 	keyMapConf           = []byte("mapConf")
 	keyNotifyConf        = []byte("notifyConf")
@@ -174,6 +176,8 @@ func New(dbPath string) (*Store, error) {
 			bucketSensor,
 			bucketUsers,
 			bucketTopologySnapshots,
+			bucketIPAMSubnets,
+			bucketIPAMAddresses,
 		}
 		for _, b := range buckets {
 			if _, err := tx.CreateBucketIfNotExists(b); err != nil {
@@ -3479,6 +3483,199 @@ func (s *Store) DeleteTopologySnapshot(ctx context.Context, id string) error {
 	}
 	return s.db.Update(func(tx *bbolt.Tx) error {
 		b := tx.Bucket(bucketTopologySnapshots)
+		if b == nil {
+			return nil
+		}
+		return b.Delete([]byte(id))
+	})
+}
+
+// --- Managed IPAM Operations ---
+
+func (s *Store) ListIPAMSubnets(_ context.Context) ([]*datastore.IPAMSubnetEnt, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.closed {
+		return nil, datastore.ErrDBNotOpen
+	}
+	res := make([]*datastore.IPAMSubnetEnt, 0)
+	err := s.db.View(func(tx *bbolt.Tx) error {
+		b := tx.Bucket(bucketIPAMSubnets)
+		if b == nil {
+			return nil
+		}
+		return b.ForEach(func(_, v []byte) error {
+			var item datastore.IPAMSubnetEnt
+			if err := json.Unmarshal(v, &item); err == nil {
+				res = append(res, &item)
+			}
+			return nil
+		})
+	})
+	if err != nil {
+		return nil, err
+	}
+	sort.Slice(res, func(i, j int) bool {
+		return res[i].CIDR < res[j].CIDR
+	})
+	return res, nil
+}
+
+func (s *Store) GetIPAMSubnet(_ context.Context, id string) (*datastore.IPAMSubnetEnt, error) {
+	if id == "" {
+		return nil, datastore.ErrInvalidID
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.closed {
+		return nil, datastore.ErrDBNotOpen
+	}
+	var item datastore.IPAMSubnetEnt
+	err := s.db.View(func(tx *bbolt.Tx) error {
+		b := tx.Bucket(bucketIPAMSubnets)
+		if b == nil {
+			return datastore.ErrNotFound
+		}
+		v := b.Get([]byte(id))
+		if v == nil {
+			return datastore.ErrNotFound
+		}
+		return json.Unmarshal(v, &item)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &item, nil
+}
+
+func (s *Store) SaveIPAMSubnet(_ context.Context, subnet *datastore.IPAMSubnetEnt) error {
+	if subnet == nil || subnet.CIDR == "" {
+		return datastore.ErrInvalidParams
+	}
+	if subnet.ID == "" {
+		subnet.ID = makeID()
+	}
+	subnet.UpdatedAt = time.Now().UnixNano()
+	data, err := json.Marshal(subnet)
+	if err != nil {
+		return fmt.Errorf("marshal ipam subnet: %w", err)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return datastore.ErrDBNotOpen
+	}
+	return s.db.Update(func(tx *bbolt.Tx) error {
+		b, err := tx.CreateBucketIfNotExists(bucketIPAMSubnets)
+		if err != nil {
+			return err
+		}
+		return b.Put([]byte(subnet.ID), data)
+	})
+}
+
+func (s *Store) DeleteIPAMSubnet(_ context.Context, id string) error {
+	if id == "" {
+		return datastore.ErrInvalidID
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return datastore.ErrDBNotOpen
+	}
+	return s.db.Update(func(tx *bbolt.Tx) error {
+		if b := tx.Bucket(bucketIPAMSubnets); b != nil {
+			if err := b.Delete([]byte(id)); err != nil {
+				return err
+			}
+		}
+		if ab := tx.Bucket(bucketIPAMAddresses); ab != nil {
+			var toDelete [][]byte
+			_ = ab.ForEach(func(k, v []byte) error {
+				var addr datastore.IPAMAddressEnt
+				if err := json.Unmarshal(v, &addr); err == nil && addr.SubnetID == id {
+					cp := make([]byte, len(k))
+					copy(cp, k)
+					toDelete = append(toDelete, cp)
+				}
+				return nil
+			})
+			for _, k := range toDelete {
+				_ = ab.Delete(k)
+			}
+		}
+		return nil
+	})
+}
+
+func (s *Store) ListIPAMAddresses(_ context.Context, subnetID string) ([]*datastore.IPAMAddressEnt, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.closed {
+		return nil, datastore.ErrDBNotOpen
+	}
+	res := make([]*datastore.IPAMAddressEnt, 0)
+	err := s.db.View(func(tx *bbolt.Tx) error {
+		b := tx.Bucket(bucketIPAMAddresses)
+		if b == nil {
+			return nil
+		}
+		return b.ForEach(func(_, v []byte) error {
+			var item datastore.IPAMAddressEnt
+			if err := json.Unmarshal(v, &item); err == nil {
+				if subnetID == "" || item.SubnetID == subnetID {
+					res = append(res, &item)
+				}
+			}
+			return nil
+		})
+	})
+	if err != nil {
+		return nil, err
+	}
+	sort.Slice(res, func(i, j int) bool {
+		return res[i].IP < res[j].IP
+	})
+	return res, nil
+}
+
+func (s *Store) SaveIPAMAddress(_ context.Context, addr *datastore.IPAMAddressEnt) error {
+	if addr == nil || addr.IP == "" {
+		return datastore.ErrInvalidParams
+	}
+	if addr.ID == "" {
+		addr.ID = makeID()
+	}
+	addr.UpdatedAt = time.Now().UnixNano()
+	data, err := json.Marshal(addr)
+	if err != nil {
+		return fmt.Errorf("marshal ipam address: %w", err)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return datastore.ErrDBNotOpen
+	}
+	return s.db.Update(func(tx *bbolt.Tx) error {
+		b, err := tx.CreateBucketIfNotExists(bucketIPAMAddresses)
+		if err != nil {
+			return err
+		}
+		return b.Put([]byte(addr.ID), data)
+	})
+}
+
+func (s *Store) DeleteIPAMAddress(_ context.Context, id string) error {
+	if id == "" {
+		return datastore.ErrInvalidID
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return datastore.ErrDBNotOpen
+	}
+	return s.db.Update(func(tx *bbolt.Tx) error {
+		b := tx.Bucket(bucketIPAMAddresses)
 		if b == nil {
 			return nil
 		}

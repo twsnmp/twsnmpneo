@@ -470,6 +470,9 @@ The application provides a top navbar (or collapsible sidebar) allowing users to
   - Multi-subnet address inventory supporting user-defined CIDR blocks and IP ranges.
   - Large-scale IP heatmap powered by Apache ECharts using hierarchical block aggregation and click-to-drilldown inspection.
   - Comprehensive status resolution: Used, Free, Duplicate, Polled, ARP-detected, and DHCP-assigned addresses.
+  - **Managed IPAM Subnets & Allocation (`ipamSubnets` / `ipamAddresses`)**: Persistent hierarchical IPv4/IPv6 subnets (`ParentID`, `VLANID`, `Gateway`, `AlertThreshold`), rogue/conflict IP detection against live ARP/Node tables, next-available IP auto-allocation (`POST /api/ipam/subnets/:id/request-ip`), and CSV import/export (`/api/ipam/import`, `/api/ipam/export`).
+* **NetJSON `DeviceMonitoring` Receiver (`POST /api/monitoring/netjson`)**:
+  - Ingests OpenWISP/OpenWrt NetJSON `DeviceMonitoring` payloads (`resources`, `wireless` client counts, `mobile` RSRP/SINR/technology) into `SensorEnt` and emits low-signal alerts.
 * **Flow & Server Report (NetFlow / sFlow / IPFIX)**:
   - Real-time aggregation via `logreport.Reporter` pipeline: Ingest NetFlow / IPFIX and sFlow records on packet arrival into aggregated `FlowEnt`, `ServerEnt`, and `FumbleEnt` datasets stored in bbolt, alongside persistent raw storage in Parquet.
   - Client / Server / Service direction resolution algorithm based on port, protocol, private/public IP range, and known service definitions.

@@ -970,6 +970,33 @@ type TopologySnapshotEnt struct {
 	GraphJSON string `json:"graph_json,omitempty"`
 }
 
+// IPAMSubnetEnt represents a managed IPv4/IPv6 subnet in IPAM.
+type IPAMSubnetEnt struct {
+	ID             string `json:"id"`
+	CIDR           string `json:"cidr"`
+	ParentID       string `json:"parent_id,omitempty"`
+	Name           string `json:"name"`
+	VLANID         int    `json:"vlan_id,omitempty"`
+	Gateway        string `json:"gateway,omitempty"`
+	Description    string `json:"description,omitempty"`
+	AlertThreshold int    `json:"alert_threshold,omitempty"`
+	UpdatedAt      int64  `json:"updated_at"`
+}
+
+// IPAMAddressEnt represents a managed/reserved IP address allocation in IPAM.
+type IPAMAddressEnt struct {
+	ID          string `json:"id"`
+	IP          string `json:"ip"`
+	SubnetID    string `json:"subnet_id"`
+	Status      string `json:"status"` // reserved, static, dhcp
+	Hostname    string `json:"hostname,omitempty"`
+	MAC         string `json:"mac,omitempty"`
+	Owner       string `json:"owner,omitempty"`
+	Description string `json:"description,omitempty"`
+	NodeID      string `json:"node_id,omitempty"`
+	UpdatedAt   int64  `json:"updated_at"`
+}
+
 
 
 

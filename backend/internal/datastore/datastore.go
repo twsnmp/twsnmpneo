@@ -212,6 +212,15 @@ type DataStore interface {
 	ListTopologySnapshots(ctx context.Context) ([]*TopologySnapshotEnt, error)
 	GetTopologySnapshot(ctx context.Context, id string) (*TopologySnapshotEnt, error)
 	DeleteTopologySnapshot(ctx context.Context, id string) error
+
+	// Managed IPAM (Subnets & Addresses)
+	ListIPAMSubnets(ctx context.Context) ([]*IPAMSubnetEnt, error)
+	GetIPAMSubnet(ctx context.Context, id string) (*IPAMSubnetEnt, error)
+	SaveIPAMSubnet(ctx context.Context, subnet *IPAMSubnetEnt) error
+	DeleteIPAMSubnet(ctx context.Context, id string) error
+	ListIPAMAddresses(ctx context.Context, subnetID string) ([]*IPAMAddressEnt, error)
+	SaveIPAMAddress(ctx context.Context, addr *IPAMAddressEnt) error
+	DeleteIPAMAddress(ctx context.Context, id string) error
 }
 
 

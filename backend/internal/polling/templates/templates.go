@@ -21,9 +21,12 @@ type PollingTemplateEnt struct {
 	Params    string `json:"Params"`
 	Filter    string `json:"Filter"`
 	Extractor string `json:"Extractor"`
-	Script    string `json:"Script"`
-	Descr     string `json:"Descr"`
-	AutoParam string `json:"AutoParam"`
+	Script          string `json:"Script"`
+	Descr           string `json:"Descr"`
+	AutoParam       string `json:"AutoParam"`
+	LogMode         int    `json:"LogMode,omitempty"`
+	FailTolerance   int    `json:"FailTolerance,omitempty"`
+	RepairTolerance int    `json:"RepairTolerance,omitempty"`
 }
 
 var (

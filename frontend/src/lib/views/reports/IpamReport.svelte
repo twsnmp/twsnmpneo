@@ -13,10 +13,28 @@
     ChevronRight,
     CornerUpLeft,
     Sparkles,
+    Plus,
+    Trash2,
+    Download,
+    Upload,
+    Wand2,
   } from "@lucide/svelte";
   import { isDarkMode } from "../../charts/utils";
   import { getVendor } from "./utils";
-  import type { IPAMReportResp, IPAMRangeEnt } from "../../api";
+  import {
+    type IPAMReportResp,
+    type IPAMRangeEnt,
+    type ManagedIPAMSubnet,
+    type ManagedIPAMAddress,
+    fetchManagedIPAMSubnets,
+    saveManagedIPAMSubnet,
+    deleteManagedIPAMSubnet,
+    fetchManagedIPAMAddresses,
+    deleteManagedIPAMAddress,
+    requestNextIPAMAddress,
+    exportManagedIPAMCSV,
+    importManagedIPAMCSV,
+  } from "../../api";
   import ReportAIExplainModal from "../../components/ReportAIExplainModal.svelte";
 
   let {
@@ -38,6 +56,152 @@
   let selectedHostInfo = $state<any | null>(null);
   let showAiExplainModal = $state(false);
   const isJaLocale = $derived($locale?.startsWith("ja") ?? true);
+
+  // Managed IPAM state
+  let managedSubnets = $state<ManagedIPAMSubnet[]>([]);
+  let selectedManagedSubnetId = $state<string>("");
+  let managedAddresses = $state<ManagedIPAMAddress[]>([]);
+  let ipamBusy = $state(false);
+  let ipamNotice = $state("");
+  let ipamError = $state("");
+  let newSubCIDR = $state("");
+  let newSubName = $state("");
+  let newSubParent = $state("");
+  let newSubVLAN = $state(0);
+  let newSubGateway = $state("");
+  let newSubThreshold = $state(80);
+  let reqHostname = $state("");
+  let reqMAC = $state("");
+  let reqOwner = $state("");
+  let csvFileInput: HTMLInputElement | null = $state(null);
+
+  const loadManagedIPAM = async () => {
+    try {
+      managedSubnets = await fetchManagedIPAMSubnets();
+      if (!selectedManagedSubnetId && managedSubnets.length > 0) {
+        selectedManagedSubnetId = managedSubnets[0].id;
+      }
+      managedAddresses = await fetchManagedIPAMAddresses(selectedManagedSubnetId);
+    } catch (e: any) {
+      ipamError = e?.message || String(e);
+    }
+  };
+
+  const handleAddSubnet = async () => {
+    if (!newSubCIDR.trim()) return;
+    ipamBusy = true;
+    ipamError = "";
+    ipamNotice = "";
+    try {
+      const created = await saveManagedIPAMSubnet({
+        cidr: newSubCIDR.trim(),
+        name: newSubName.trim() || newSubCIDR.trim(),
+        parent_id: newSubParent || undefined,
+        vlan_id: newSubVLAN > 0 ? newSubVLAN : undefined,
+        gateway: newSubGateway.trim() || undefined,
+        alert_threshold: newSubThreshold,
+      });
+      newSubCIDR = "";
+      newSubName = "";
+      newSubGateway = "";
+      newSubVLAN = 0;
+      selectedManagedSubnetId = created.id;
+      await loadManagedIPAM();
+      ipamNotice = $_("report.ipamSubnetSaved");
+    } catch (e: any) {
+      ipamError = e?.message || String(e);
+    } finally {
+      ipamBusy = false;
+    }
+  };
+
+  const handleDeleteSubnet = async (id: string) => {
+    ipamBusy = true;
+    ipamError = "";
+    try {
+      await deleteManagedIPAMSubnet(id);
+      if (selectedManagedSubnetId === id) {
+        selectedManagedSubnetId = "";
+      }
+      await loadManagedIPAM();
+    } catch (e: any) {
+      ipamError = e?.message || String(e);
+    } finally {
+      ipamBusy = false;
+    }
+  };
+
+  const handleRequestNextIP = async () => {
+    if (!selectedManagedSubnetId) return;
+    ipamBusy = true;
+    ipamError = "";
+    ipamNotice = "";
+    try {
+      const alloc = await requestNextIPAMAddress(selectedManagedSubnetId, {
+        hostname: reqHostname.trim(),
+        mac: reqMAC.trim(),
+        owner: reqOwner.trim(),
+      });
+      reqHostname = "";
+      reqMAC = "";
+      reqOwner = "";
+      await loadManagedIPAM();
+      ipamNotice = `${$_("report.ipamAllocated")}: ${alloc.ip}`;
+    } catch (e: any) {
+      ipamError = e?.message || String(e);
+    } finally {
+      ipamBusy = false;
+    }
+  };
+
+  const handleDeleteAddress = async (id: string) => {
+    ipamBusy = true;
+    try {
+      await deleteManagedIPAMAddress(id);
+      await loadManagedIPAM();
+    } catch (e: any) {
+      ipamError = e?.message || String(e);
+    } finally {
+      ipamBusy = false;
+    }
+  };
+
+  const handleExportCSV = async () => {
+    try {
+      const csvText = await exportManagedIPAMCSV();
+      const blob = new Blob([csvText], { type: "text/csv;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "twsnmp-ipam.csv";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch (e: any) {
+      ipamError = e?.message || String(e);
+    }
+  };
+
+  const handleImportCSV = async (e: Event) => {
+    const target = e.target as HTMLInputElement;
+    const file = target.files?.[0];
+    if (!file) return;
+    ipamBusy = true;
+    ipamError = "";
+    ipamNotice = "";
+    try {
+      const text = await file.text();
+      const res = await importManagedIPAMCSV(text);
+      await loadManagedIPAM();
+      ipamNotice = `CSV: +${res.created_subnets} subnets, +${res.imported_addrs} IPs`;
+    } catch (err: any) {
+      ipamError = err?.message || String(err);
+    } finally {
+      ipamBusy = false;
+      target.value = "";
+    }
+  };
 
   let ipamChartElem = $state<HTMLElement | null>(null);
   let ipamChartInstance: echarts.ECharts | null = null;
@@ -221,6 +385,7 @@
   });
 
   onMount(() => {
+    loadManagedIPAM();
     const handleResize = () => {
       if (ipamChartInstance) ipamChartInstance.resize();
     };
@@ -583,6 +748,220 @@
       {/if}
     </div>
   {/if}
+
+  <!-- Managed IPAM Subnets & Address Ledger -->
+  <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-4 shadow-sm space-y-4">
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
+      <div class="flex items-center gap-2">
+        <FolderTree class="h-4 w-4 text-cyan-500" />
+        <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100">
+          {$_("report.ipamManagedTitle")}
+        </h3>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <input
+          type="file"
+          accept=".csv,text/csv"
+          bind:this={csvFileInput}
+          onchange={handleImportCSV}
+          class="hidden"
+        />
+        <button
+          type="button"
+          onclick={() => csvFileInput?.click()}
+          disabled={ipamBusy}
+          class="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer"
+        >
+          <Upload class="h-3.5 w-3.5" />
+          <span>{$_("report.ipamImportCsv")}</span>
+        </button>
+        <button
+          type="button"
+          onclick={handleExportCSV}
+          disabled={ipamBusy}
+          class="inline-flex items-center gap-1.5 rounded-lg border border-blue-300 dark:border-blue-800/60 bg-blue-50 dark:bg-blue-950/40 px-3 py-1.5 text-xs font-semibold text-blue-800 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/40 cursor-pointer"
+        >
+          <Download class="h-3.5 w-3.5" />
+          <span>{$_("report.ipamExportCsv")}</span>
+        </button>
+      </div>
+    </div>
+
+    {#if ipamError}
+      <div class="rounded-lg border border-rose-300 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/40 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
+        {ipamError}
+      </div>
+    {/if}
+    {#if ipamNotice}
+      <div class="rounded-lg border border-emerald-300 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-300">
+        {ipamNotice}
+      </div>
+    {/if}
+
+    <!-- Add Subnet Form -->
+    <div class="grid gap-2 sm:grid-cols-6 items-end rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/50 p-3">
+      <div class="space-y-1">
+        <label for="ipam-cidr" class="block text-[11px] font-semibold text-slate-600 dark:text-slate-400">CIDR (IPv4/IPv6)</label>
+        <input id="ipam-cidr" type="text" bind:value={newSubCIDR} placeholder="10.20.0.0/24" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100" />
+      </div>
+      <div class="space-y-1">
+        <label for="ipam-name" class="block text-[11px] font-semibold text-slate-600 dark:text-slate-400">{$_("report.ipamSubnetName")}</label>
+        <input id="ipam-name" type="text" bind:value={newSubName} placeholder="Office-WiFi" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100" />
+      </div>
+      <div class="space-y-1">
+        <label for="ipam-parent" class="block text-[11px] font-semibold text-slate-600 dark:text-slate-400">{$_("report.ipamParentSubnet")}</label>
+        <select id="ipam-parent" bind:value={newSubParent} class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100">
+          <option value="">-</option>
+          {#each managedSubnets as ms}
+            <option value={ms.id}>{ms.name} ({ms.cidr})</option>
+          {/each}
+        </select>
+      </div>
+      <div class="space-y-1">
+        <label for="ipam-gw" class="block text-[11px] font-semibold text-slate-600 dark:text-slate-400">Gateway</label>
+        <input id="ipam-gw" type="text" bind:value={newSubGateway} placeholder="10.20.0.1" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100" />
+      </div>
+      <div class="grid grid-cols-2 gap-1.5">
+        <div class="space-y-1">
+          <label for="ipam-vlan" class="block text-[11px] font-semibold text-slate-600 dark:text-slate-400">VLAN</label>
+          <input id="ipam-vlan" type="number" min="0" max="4094" bind:value={newSubVLAN} class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1.5 text-xs text-slate-900 dark:text-slate-100" />
+        </div>
+        <div class="space-y-1">
+          <label for="ipam-thresh" class="block text-[11px] font-semibold text-slate-600 dark:text-slate-400">Alert%</label>
+          <input id="ipam-thresh" type="number" min="0" max="100" bind:value={newSubThreshold} class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1.5 text-xs text-slate-900 dark:text-slate-100" />
+        </div>
+      </div>
+      <button
+        type="button"
+        onclick={handleAddSubnet}
+        disabled={ipamBusy || !newSubCIDR.trim()}
+        class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-300 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 px-3 py-1.5 text-xs font-bold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 cursor-pointer disabled:opacity-40"
+      >
+        <Plus class="h-3.5 w-3.5" />
+        <span>{$_("report.ipamAddSubnet")}</span>
+      </button>
+    </div>
+
+    <!-- Managed Subnets Table -->
+    {#if managedSubnets.length > 0}
+      <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+        <table class="w-full text-left text-xs">
+          <thead class="bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300">
+            <tr>
+              <th class="px-3 py-2 font-semibold">CIDR</th>
+              <th class="px-3 py-2 font-semibold">{$_("report.ipamSubnetName")}</th>
+              <th class="px-3 py-2 font-semibold">VLAN / GW</th>
+              <th class="px-3 py-2 font-semibold">{$_("report.ipamUtilization")}</th>
+              <th class="px-3 py-2 font-semibold">Rogue / Conflict</th>
+              <th class="px-3 py-2 font-semibold text-right">{$_("common.actions")}</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-200/80 dark:divide-slate-800/40">
+            {#each managedSubnets as sub}
+              <tr
+                onclick={async () => {
+                  selectedManagedSubnetId = sub.id;
+                  managedAddresses = await fetchManagedIPAMAddresses(sub.id);
+                }}
+                class="cursor-pointer transition-colors {selectedManagedSubnetId === sub.id ? 'bg-cyan-50 dark:bg-cyan-950/40' : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'}"
+              >
+                <td class="px-3 py-2 font-mono font-semibold text-slate-800 dark:text-slate-200">
+                  {sub.parent_id ? "↳ " : ""}{sub.cidr}
+                </td>
+                <td class="px-3 py-2 text-slate-700 dark:text-slate-300">{sub.name}</td>
+                <td class="px-3 py-2 font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                  {sub.vlan_id ? `VLAN ${sub.vlan_id}` : "-"} / {sub.gateway || "-"}
+                </td>
+                <td class="px-3 py-2">
+                  <div class="flex items-center gap-2">
+                    <span class="font-mono text-[11px] font-bold {sub.over_threshold ? 'text-rose-600 dark:text-rose-400' : 'text-slate-700 dark:text-slate-300'}">
+                      {(sub.usage_percent || 0).toFixed(1)}%
+                    </span>
+                    <span class="text-[10px] text-slate-500">({sub.reserved_count || 0} res / {sub.active_count || 0} live)</span>
+                  </div>
+                </td>
+                <td class="px-3 py-2 font-mono text-[11px]">
+                  {#if (sub.rogue_count || 0) > 0 || (sub.conflict_count || 0) > 0}
+                    <span class="rounded px-1.5 py-0.5 bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                      R:{sub.rogue_count || 0} C:{sub.conflict_count || 0}
+                    </span>
+                  {:else}
+                    <span class="text-emerald-600 dark:text-emerald-400">OK</span>
+                  {/if}
+                </td>
+                <td class="px-3 py-2 text-right">
+                  <button
+                    type="button"
+                    onclick={(evt) => { evt.stopPropagation(); handleDeleteSubnet(sub.id); }}
+                    class="inline-flex items-center rounded-lg border border-rose-300 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/40 p-1 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/40 cursor-pointer"
+                  >
+                    <Trash2 class="h-3.5 w-3.5" />
+                  </button>
+                </td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Request Next Available IP & Address Table -->
+      {#if selectedManagedSubnetId}
+        <div class="space-y-3 pt-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <input type="text" bind:value={reqHostname} placeholder="Hostname" class="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100 w-36" />
+            <input type="text" bind:value={reqMAC} placeholder="MAC (optional)" class="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100 w-36" />
+            <input type="text" bind:value={reqOwner} placeholder="Owner (optional)" class="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100 w-36" />
+            <button
+              type="button"
+              onclick={handleRequestNextIP}
+              disabled={ipamBusy}
+              class="inline-flex items-center gap-1.5 rounded-lg border border-indigo-300 dark:border-indigo-800/60 bg-indigo-50 dark:bg-indigo-950/40 px-3 py-1.5 text-xs font-bold text-indigo-800 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 cursor-pointer disabled:opacity-40"
+            >
+              <Wand2 class="h-3.5 w-3.5" />
+              <span>{$_("report.ipamRequestNext")}</span>
+            </button>
+          </div>
+
+          {#if managedAddresses.length > 0}
+            <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 max-h-60 overflow-y-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 sticky top-0">
+                  <tr>
+                    <th class="px-3 py-1.5 font-semibold">IP</th>
+                    <th class="px-3 py-1.5 font-semibold">Status</th>
+                    <th class="px-3 py-1.5 font-semibold">Hostname</th>
+                    <th class="px-3 py-1.5 font-semibold">MAC</th>
+                    <th class="px-3 py-1.5 font-semibold">Owner</th>
+                    <th class="px-3 py-1.5 font-semibold text-right">{$_("common.actions")}</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-200/80 dark:divide-slate-800/40">
+                  {#each managedAddresses as addr}
+                    <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                      <td class="px-3 py-1.5 font-mono font-semibold text-slate-800 dark:text-slate-200">{addr.ip}</td>
+                      <td class="px-3 py-1.5 uppercase text-[10px] font-bold text-cyan-700 dark:text-cyan-300">{addr.status}</td>
+                      <td class="px-3 py-1.5 text-slate-700 dark:text-slate-300">{addr.hostname || "-"}</td>
+                      <td class="px-3 py-1.5 font-mono text-[11px] text-slate-500 dark:text-slate-400">{addr.mac || "-"}</td>
+                      <td class="px-3 py-1.5 text-slate-600 dark:text-slate-400">{addr.owner || "-"}</td>
+                      <td class="px-3 py-1.5 text-right">
+                        <button
+                          type="button"
+                          onclick={() => handleDeleteAddress(addr.id)}
+                          class="inline-flex items-center rounded border border-rose-300 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/40 p-1 text-rose-700 dark:text-rose-300 hover:bg-rose-100 cursor-pointer"
+                        >
+                          <Trash2 class="h-3 w-3" />
+                        </button>
+                      </td>
+                    </tr>
+                  {/each}
+                </tbody>
+              </table>
+            </div>
+          {/if}
+        </div>
+      {/if}
+    {/if}
+  </div>
 
   {#if showAiExplainModal}
     <ReportAIExplainModal

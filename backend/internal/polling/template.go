@@ -66,10 +66,13 @@ func GenerateAutoPollings(ctx context.Context, node *datastore.NodeEnt, pt *Poll
 		Extractor: pt.Extractor,
 		Script:    pt.Script,
 		Level:     pt.Level,
-		PollInt:   60,
-		Timeout:   1,
-		Retry:     1,
-		State:     StateUnknown,
+		PollInt:         60,
+		Timeout:         1,
+		Retry:           1,
+		LogMode:         pt.LogMode,
+		FailTolerance:   pt.FailTolerance,
+		RepairTolerance: pt.RepairTolerance,
+		State:           StateUnknown,
 	}
 	if p.Type == "" {
 		p.Type = "ping"
