@@ -116,6 +116,12 @@ func ExecuteCommand(ctx context.Context, store datastore.DataStore, node *datast
 		res.Error = "empty command"
 		return res
 	}
+	if store != nil {
+		if err := ValidateAllowedCommand(store.GetDataDir(), cmd); err != nil {
+			res.Error = err.Error()
+			return res
+		}
+	}
 	if port <= 0 || port > 65535 {
 		port = 22
 	}

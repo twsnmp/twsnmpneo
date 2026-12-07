@@ -3420,6 +3420,12 @@
     "keyRegenerated": "Generated a new SSH keypair. Please update authorized_keys on target servers.",
     "useSystemKey": "Use System Key Auth",
     "credSaved": "Credential profile saved.",
-    "noCreds": "No shared credential profiles registered yet."
+    "noCreds": "No shared credential profiles registered yet.",
+    "allowedCmdLabel": "Command (Select from Allowlist)",
+    "allowlistNote": "For security, only built-in commands or entries in ssh_allowed_commands.txt can be executed.",
+    "notInAllowlist": "Not in allowlist",
+    "allowedListTitle": "Allowed SSH Commands",
+    "readOnlyBadge": "Read-Only (Not editable via Web)",
+    "allowedListDesc": "Commands permitted for SSH batch execution, config backups, and SSH pollings. To add commands, edit the file below on the server (1 per line; shell metacharacters are rejected on load)."
   }
 }

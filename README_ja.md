@@ -36,7 +36,7 @@
 
 ### 1. モダンWeb & 3D ビジュアライゼーション
 - **p5.js マップキャンバス**: ノードアイコン（MDIフォント/カスタム画像）、SW-HUBネットワークポートパネル（LED点灯・折り返し表示）、トラフィックに応じた線の太さ・パケットフローアニメーション、全11種の描画アイテム（KPIカード、スパークライン、ゲージ、形状、画像）。
-- **MapLibre GIS 位置情報マップ**: 国土地理院・OpenStreetMap・CARTO 等の地図タイル上にノードを配置し、広域拠点網の地理的物理配置とリアルタイム稼働状態を監視。未配置ノード配置、マーカードラッグ＆ドロップ、表示位置保存に対応。
+- **MapLibre GIS 位置情報マップ**: 国土地理院・OpenStreetMap・CARTO 等の地図タイル上にノードを配置し、広域拠点網の地理的物理配置・ノード間接続ライン（リンクオーバーレイ）・リアルタイム稼働状態を監視。未配置ノード配置、マーカードラッグ＆ドロップ、表示位置保存に対応。
 - **3D 仮想ハードウェアパネル（`vpanel`）**: WebGLによる3Dスイッチングハブ描画。RJ45ポートテクスチャ、Link UP/DOWN緑LED、1Gbps+橙LED、POWER青LED、マウスによる3D回転・自動回転表示。
 - **Apache ECharts 分析チャート**: レスポンス推移、トラフィック量、IPAMヒートマップ、各種ログの時系列・ヒストグラム分析。
 - **ポーリング詳細 & 時系列統計分析**: 9タブ構成の横長モーダル（ダウンタイム/SLA、ポーリングログ履歴、Raw/時間別時系列＋線形回帰予測、ヒストグラム・基本統計量、QQプロット、LOESS STL分解、`gonum` FFT周期解析、AIレポート）による高度なポーリング深掘り分析。
@@ -51,7 +51,7 @@
 - **Syslog プローブタグ柔軟解析 & DNS 逆引きキャッシュ**: 各種プローブログ（`twpcap`, `twWifiScan`, `twBlueScan`, `twwinlog`, `twagentneo` 等）のタグを自動判別・正規化し、レポート集計時は未登録ノードのホスト名を DNS 逆引きキャッシュで高速解決。
 
 ### 3. ネイティブ AI & 内蔵 MCP (Model Context Protocol) サーバー
-- **Streamable HTTP MCP サーバー (`/api/mcp`)**: 44種の運用・診断ツール（ノード/ライン/ポーリング CRUD、即時チェック、NetFlow 検索、AI 異常検知スコア、ポーリング相関分析、OTel メトリクス/トレース、各種レポート、センサー種別フィルタ等）と32種のプロンプトテンプレートを AI エージェント（Cursor, Claude Desktop, Antigravity など）に提供（セキュリティ強化のため初期状態では無効、JWT `auth` モードがデフォルト）。
+- **Streamable HTTP MCP サーバー (`/api/mcp`)**: 46種の運用・診断ツール（ノード/ライン/ポーリング CRUD、NetJSON トポロジー・スナップショット差分取得、即時チェック、NetFlow 検索、AI 異常検知スコア、ポーリング相関分析、OTel メトリクス/トレース、各種レポート、センサー種別フィルタ等）と32種のプロンプトテンプレートを AI エージェント（Cursor, Claude Desktop, Antigravity など）に提供（セキュリティ強化のため初期状態では無効、JWT `auth` モードがデフォルト）。
 - **マルチLLMエンジン (`tensai` v0.0.35+)**: Gemini（デフォルト `gemini-3.5-flash-lite`、429/5xx 一時エラーに対する指数バックオフ自動リトライ・思考パート除外対応）、OpenAI, Claude, ローカル Ollama への接続、思考モデル（Thinking models）対応、タイムアウト延長（15分）、および WebGPU オフライン推論に対応。定期日報の AI 要約生成でも一時的な LLM エラー時に自動リトライを行います。
 - **ワンクリック AI 診断**: イベントログの原因分析、全レポート画面（Syslog, TRAP, NetFlow, IP, ARP, Sensor, MQTT, OTel 等）での統計データAI診断（Markdown表示、WAITアニメーション）、ノード健全性診断。
 - **OTel APM & AI/LLM ポーリング**: OTel メトリック集計・トレースエラー率/P95レイテンシ・ハートビート監視ポーリング、OTelView からのワンクリックポーリング作成、HTTP ポーリングによる OpenAI 互換 / Ollama API の死活・RTT・モデル数監視。
@@ -83,8 +83,15 @@
 - **システム管理**: システムステータス（デーモン稼働状態・バインドエラー検出、DB容量予測、バックアップ管理、ワンクリックセルフアップデート）とリソースモニターの2タブ構成
 
 ### 6. 高可用性（Active-Standby HA）& 組み込み Coraza WAF
-- **Active-Standby 冗長化 (HA)**: OS 非依存の内蔵 HA クラスタ機能。HMAC-SHA256 署名付きピアハートビート＆データレプリケーション（`bbolt` スナップショット、Parquet ログ、`images/`、`extmibs/`）、スプリットブレインを防ぐ Witness 監視、ノンプリエンプティブ復帰、認証不要の LB ヘルスチェック（`GET /api/health?ha=active`）、Web UI からの計画切り替えに対応。詳細は **[冗長化ガイド](https://twsnmp.github.io/twsnmpneo/ha_ja.html)** を参照してください。
+- **Active-Standby 冗長化 (HA)**: OS 非依存の内蔵 HA クラスタ機能。HMAC-SHA256 署名付きピアハートビート＆データレプリケーション（`bbolt` スナップショット、Parquet ログ、`images/`、`extmibs/`）、スプリットブレインを防ぐ Witness 監視、ノンプリエンプティブ復帰、認証不要の LB ヘルスチェック（`GET /api/health?ha=active`）、Web UI からの計画切り替え、およびピア認証/ハートビートエラーの詳細診断表示に対応。詳細は **[冗長化ガイド](https://twsnmp.github.io/twsnmpneo/ha_ja.html)** を参照してください。
 - **組み込み Coraza WAF & 分析・ポーリング**: Pure-Go 版 **OWASP Coraza v3** + **CRS v4** を内蔵（`off` / `detection` / `on` モード切替、`TWSNMP Preset` による誤検知低減、`TrustedProxies` による IP スプーフィング対策）。検知ログを Apache Parquet に永続化し、専用の WAF 分析ビュー（検知チャート、ブロック上位ルール・攻撃元 IP、1クリックルール無効化）および内蔵 `waf` ポーリング（`stats` / `log` モード）による AI 異常検知に対応。詳細は **[組み込み WAF ガイド](https://twsnmp.github.io/twsnmpneo/waf_ja.html)** を参照してください。
+
+### 7. NetJSON トポロジー・階層型 IPAM・SSH 一括運用 & エンタープライズ監視
+- **NetJSON トポロジー & スナップショット差分比較**: 標準 **NetJSON (`NetworkGraph`)** 形式でのトポロジーエクスポート/インポート（`GET /api/topology`, `POST /api/topology/receive`）、スナップショット保存・差分比較（`GET /api/topology/diff`）、および OpenWISP/OpenWrt 互換 **NetJSON `DeviceMonitoring`** 受信（`POST /api/monitoring/netjson`）に対応。
+- **階層型 IPAM 管理**: 永続的な IPv4/IPv6 サブネット管理（VLAN ID・ゲートウェイ・アラート閾値）、空き IP 自動払い出し、ARP/ノード情報と照合した不正・重複 IP 検知、CSV インポート/エクスポートに対応。
+- **SSH 一括運用・設定バックアップ & PKI SSH デプロイ**: バックエンド自動生成の Ed25519 SSH クライアント鍵ペア、共有認証プロファイル管理、SSH ホスト公開鍵検証（TOFU / 固定鍵）、複数ノードへの SSH 一括コマンド実行、設定バックアップと行単位ドリフト（差分）検知、および PKI 画面からの証明書/CA ワンクリック SSH デプロイ（期限切れ警告バナー付き）に対応。
+- **RADIUS ポーラー・グループ/メンテナンスウィンドウ・許容時間設定**: アクティブ `radius` ポーリング（Access-Request / Status-Server）および 802.1X アカウンティングセッション監視、ノードグループ/タグ管理、計画メンテナンス中のアラート抑止ウィンドウ、フラッピング防止のための障害/復旧許容時間設定に対応。
+- **PQC 耐量子暗号監視 & Cisco Wi-Fi/モバイル MIB**: TLS 証明書監視・レポートでの耐量子暗号（PQC）対応状況判定、および Cisco Wi-Fi / 4G・5G モバイル通信向け MIB ポーリングテンプレートを標準搭載。
 
 ---
 

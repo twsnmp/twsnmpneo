@@ -4,11 +4,13 @@
   import { _ } from "svelte-i18n";
   import {
     type CredentialEnt,
+    type AllowedSSHCommandsResp,
     fetchCredentials,
     saveCredential,
     deleteCredential,
     fetchSystemSSHPublicKey,
     regenerateSystemSSHPublicKey,
+    fetchAllowedSSHCommands,
   } from "../../api";
 
   let {
@@ -26,15 +28,18 @@
   let keyCopied = $state(false);
   let busy = $state(false);
   let noticeMsg = $state("");
+  let allowedInfo = $state<AllowedSSHCommandsResp>({ builtin: [], custom: [], commands: [], file_path: "" });
 
   export const loadSSH = async () => {
     try {
-      const [creds, pubKey] = await Promise.all([
+      const [creds, pubKey, allowResp] = await Promise.all([
         fetchCredentials().catch(() => [] as CredentialEnt[]),
         fetchSystemSSHPublicKey().catch(() => ""),
+        fetchAllowedSSHCommands().catch(() => ({ builtin: [], custom: [], commands: [], file_path: "" })),
       ]);
       credentials = creds;
       systemPublicKey = pubKey;
+      allowedInfo = allowResp;
     } catch (e: any) {
       onError?.(e?.message || String(e));
     }
@@ -219,5 +224,37 @@
     {:else}
       <p class="text-xs text-slate-500 dark:text-slate-400 italic">{$_("sshops.noCreds")}</p>
     {/if}
+  </div>
+
+  <!-- Read-only Allowed SSH Commands List -->
+  <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 p-5 shadow-sm space-y-3">
+    <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
+      <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100">
+        {$_("sshops.allowedListTitle")} ({allowedInfo.commands.length})
+      </h3>
+      <span class="rounded px-2 py-0.5 text-[10px] font-bold uppercase bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+        {$_("sshops.readOnlyBadge")}
+      </span>
+    </div>
+    <p class="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
+      {$_("sshops.allowedListDesc")}
+    </p>
+    {#if allowedInfo.file_path}
+      <div class="rounded-lg bg-slate-100 dark:bg-slate-950 px-3 py-1.5 text-[11px] font-mono text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800">
+        {allowedInfo.file_path}
+      </div>
+    {/if}
+    <div class="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto pt-1">
+      {#each allowedInfo.builtin as cmd}
+        <span class="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2 py-1 text-[11px] font-mono text-slate-700 dark:text-slate-300">
+          {cmd}
+        </span>
+      {/each}
+      {#each allowedInfo.custom as cmd}
+        <span class="rounded-lg border border-emerald-300 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-1 text-[11px] font-mono text-emerald-800 dark:text-emerald-300">
+          {cmd}
+        </span>
+      {/each}
+    </div>
   </div>
 </div>

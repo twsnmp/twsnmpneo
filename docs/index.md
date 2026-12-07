@@ -27,8 +27,9 @@ It consolidates the container portability of **TWSNMP FC** and the advanced visu
 - **TWAgent & AI Security Telemetry (`twagentneo`)**: Zero-config cross-platform agent ingestion, live host telemetry, Sigma rule detection with local LLM verification, File Integrity Monitoring (FIM), and CIS Benchmark Security Configuration Assessment (SCA).
 - **Apache Parquet Columnar Storage & Fast Compaction**: Millions of Syslog, TRAP, NetFlow, and sFlow records stored with high compression ratios, in-memory caching, timestamp range filtering, and automated background file compaction.
 - **Enterprise Database Backup & Disaster Recovery**: Transaction-safe live snapshots via `bbolt.Tx.CopyFile`, automated recurring schedules, generation rotation, web-based archive management, and offline CLI disaster recovery & compaction.
-- **Native AI & Built-in MCP Server (44 Tools)**: Integrated multi-LLM client (`tensai`) and Model Context Protocol (MCP) server for instant root cause diagnosis, topology/polling automation, NetFlow & AI anomaly inspection, polling correlation analysis, OTel APM metrics/traces inspection, and natural language polling creation.
-- **Self-Contained Private PKI**: Issue, renew, and automate TLS certificates via ACME and SCEP directly within your network manager.
+- **Native AI & Built-in MCP Server (46 Tools)**: Integrated multi-LLM client (`tensai`) and Model Context Protocol (MCP) server for instant root cause diagnosis, topology/polling automation, NetJSON topology & snapshot diffing, NetFlow & AI anomaly inspection, polling correlation analysis, OTel APM metrics/traces inspection, and natural language polling creation.
+- **Self-Contained Private PKI & SSH Operations**: Issue, renew, and automate TLS certificates via ACME and SCEP directly within your network manager, deploy certificates via SSH, and execute concurrent SSH batch commands/configuration backups with shared credentials.
+- **NetJSON, Managed IPAM & RADIUS**: Standard NetJSON (`NetworkGraph` / `DeviceMonitoring`) interoperability, hierarchical IPv4/IPv6 IPAM with auto-allocation, active RADIUS / 802.1X polling, node groups, and maintenance windows.
 - **Active-Standby High Availability (HA)**: Built-in cross-platform Active/Standby redundancy with autonomous failover, Witness split-brain guard, HMAC-authenticated data replication, and planned switchover ([High Availability Guide](./ha.html)).
 - **Built-in Coraza WAF**: Pure-Go OWASP Coraza v3 + CRS v4 embedded Web Application Firewall with Parquet log analytics, one-click rule tuning, and `waf` polling ([Built-in WAF Guide](./waf.html)).
 
@@ -216,7 +217,8 @@ Configure global map appearance and underlying canvas properties:
 - **Map Name & Canvas Size**: Auto-scaling or fixed virtual dimensions.
 - **Node Icon Size**: 1 (Tiny) to 5 (Huge) slider adjustment.
 - **Background Image**: Overlay network topologies onto architectural blueprints or regional maps with custom coordinate offsets and dimensions.
-- **Import Map Data**: Restore layouts exported from TWSNMP FC, FK, or NEO.
+- **Import Map Data**: Restore or import layouts exported from TWSNMP FC, FK, NEO, or standard **NetJSON (`NetworkGraph`)** format.
+- **NetJSON Export & Topology Snapshots**: Download the current topology in NetJSON format (`GET /api/topology?format=netjson`), ingest NetJSON pushes (`POST /api/topology/receive`), save topology snapshots, and compare structural/state differences (`Diff`).
 
 ![](./images/en/settings_map.png)
 
@@ -231,6 +233,7 @@ Powered by MapLibre GL, the GIS Location view visualizes node physical distribut
 - **Save Default View**: Save the current map center and zoom level as the default startup viewpoint with a single click.
 - **Location Lock Toggle**: Toggle editing mode to lock markers and prevent accidental dragging during monitoring operations.
 - **Real-Time State Indicators**: Node marker icons and labels dynamically reflect real-time operational health (Normal, Warning, High Error, Critical).
+- **Topology Link Overlay**: Toggle `Show Links` to render `LineEnt` connections between geocoded nodes as state-colored GeoJSON lines on the GIS map.
 
 ![](./images/en/location_config.png)
 
@@ -264,7 +267,7 @@ View and manage all monitored nodes, IP/MAC bindings, hardware vendors, and oper
 
 ![](./images/en/node_list.png)
 
-Right-clicking any node and selecting "Info" opens the Node Details view, displaying system health metrics and an **inline list of all configured pollings**. Users can inspect polling trend charts, jump directly into polling edits, or launch node editing via the dedicated top-level action button.
+Right-clicking any node and selecting "Info" opens the Node Details view, displaying system health metrics and an **inline list of all configured pollings**. Users can inspect polling trend charts, add new pollings directly from the Polling tab, jump into polling edits, or launch node editing via the dedicated top-level action button.
 
 ![](./images/en/node_detail.png)
 
@@ -275,24 +278,26 @@ Clicking the **AI Node Health Diagnosis** button triggers an LLM evaluation of n
 ### Node Property Editor (2-Column & Shared Auth)
 
 The node configuration dialog features an expansive two-column layout:
-- **Left Column (Primary Information)**: Hostname, IP address, MAC address, address mode, icon selector (MDI or custom graphics), description, and auto-recheck option.
-- **Right Column (Protocols & Credentials)**: Protocol-sensitive input fields, multiple URL endpoints for web monitoring, and one-click credential application from global Shared Credentials presets.
+- **Left Column (Primary Information)**: Hostname, IP address, MAC address, address mode, icon selector (MDI or custom graphics), node groups/tags (comma-separated), description, and auto-recheck option.
+- **Right Column (Protocols & Credentials)**: Protocol-sensitive input fields, multiple URL endpoints for web monitoring, SSH host public key verification (TOFU / fixed key), and one-click credential application from global Shared Credentials presets.
 
 ![](./images/en/node_dialog.png)
 
 ### Extensive Polling Protocols
 
 - **PING**: ICMP, UDP, Smokeping, MTR
-- **SNMP**: v1 / v2c / v3 Get, Walk, and Table extractions
+- **SNMP**: v1 / v2c / v3 Get, Walk, and Table extractions (including built-in Cisco Wi-Fi and 4G/5G cellular MIB templates)
 - **HTTP / HTTPS**: Response codes, latency, body regex matching, SSL validity, dynamic JSON metrics (`metrics/json`)
 - **AI / LLM Endpoint Monitoring (`http`)**: Health, latency (`rtt_ms`), and available model count (`models`) monitoring for OpenAI-compatible (`/v1/models`) and Ollama (`/api/tags`) endpoints with auto-bearer token extraction
 - **OpenTelemetry APM (`otel`)**: OTel metrics aggregation (Gauge/Sum direct calculation, min/max/count/elapsed), distributed trace evaluation (error rate, P95 duration, HTTP 4xx/5xx and gRPC errors), and telemetry heartbeat loss detection
 - **TCP / TLS**: Port reachability, handshake latency, certificate verification, and PQC (Post-Quantum Cryptography) readiness checks (`pqc` mode for hybrid/PQC key exchange and ML-DSA certificates)
+- **RADIUS (`radius`)**: Active RADIUS authentication (`Access-Request`) / `Status-Server` probing and 802.1X accounting session monitoring
 - **DNS / NTP**: Query resolution and time offset
 - **gNMI**: gRPC telemetry streaming and config inspection
 - **STUN**: Public IP monitoring and NAT type detection
 - **MQTT**: IoT topic subscription and metric assertion
 - **Env (`env`)**: Global environmental, disaster, and space weather open API monitoring (earthquakes, lightning, solar flares/Kp index, Open-Meteo weather)
+- **Flapping Prevention (Tolerance Thresholds)**: Configurable `Fail tolerance (sec)` and `Repair tolerance (sec)` per polling to suppress transient spike alerts.
 
 ![](./images/en/polling_list.png)
 
@@ -307,7 +312,7 @@ Clicking a polling's detail button from the Polling List, Node Details, or Polli
 
 ![](./images/en/polling_detail_stl_fft.png)
 
-Global default polling parameters (interval, timeout, retry count, SNMP mode, community string) can be configured under System Configuration:
+Global default polling parameters (interval, timeout, retry count, SNMP mode, community string) and **Maintenance Windows** (scheduled alert/action suppression by node or group) can be configured under System Configuration:
 
 ![](./images/en/settings_polling.png)
 
@@ -356,8 +361,8 @@ TWSNMP NEO incorporates 10 dedicated analytics engines:
 ### Device Analytics (LAN / Wi-Fi / Bluetooth / FDB)
 Vendor OUI breakdown, signal strength, and rogue device tracking.
 
-### IPAM (IP Address Management Heatmap)
-Multi-subnet utilization heatmaps and IP conflict detection.
+### IPAM (IP Address Management Heatmap & Managed Subnets)
+Multi-subnet utilization heatmaps, IP conflict/rogue IP detection against live ARP/Node tables, persistent hierarchical IPv4/IPv6 subnet management (VLAN ID, Gateway, alert thresholds), next-available IP auto-allocation, and CSV import/export. Also supports ingesting OpenWISP/OpenWrt **NetJSON `DeviceMonitoring`** payloads (`POST /api/monitoring/netjson`).
 
 ![](./images/en/report_ipam_heatmap.png)
 
@@ -466,7 +471,10 @@ A complete, self-contained Private PKI system embedded directly within your netw
 ![](./images/en/pki_root_ca.png)
 
 ### Root CA Setup & Certificate Ledger
-Generate Root CA keys and certificates securely (supporting RSA and ECDSA key curves) with explicit initialization. Features unified keyword search, revoked certificate counts, column sorting, pagination, CSV export, individual PEM download, and revocation actions.
+Generate Root CA keys and certificates securely (supporting RSA and ECDSA key curves) with explicit initialization. Features expiring/expired certificate warning banners, unified keyword search, revoked certificate counts, column sorting, pagination, CSV export, individual PEM download, revocation actions, and one-click **SSH Certificate/CA Deployment** with optional service reload commands.
+
+### SSH Batch Operations, Config Backups & Shared Credentials
+Launch **SSH Ops** (`SSHBatchModal`) from the List or PKI view to execute concurrent SSH commands across multiple nodes, capture configuration backups with line-by-line drift detection, and manage reusable **Shared Credential Profiles** alongside an auto-generated backend Ed25519 SSH client keypair (public-key export and key rotation).
 
 ### In-Browser CSR Generation
 Simultaneously generate private keys and CSRs with immediate ZIP package downloads. Issue and download signed PEM certificates from uploaded CSR files.
@@ -503,7 +511,7 @@ HTTP timeouts for local and external LLMs are extended to 15 minutes, with built
 ### Native Streamable HTTP MCP Server
 
 TWSNMP NEO provides a built-in **Model Context Protocol (MCP)** server over Streamable HTTP (`/api/mcp`). For security, MCP is disabled by default (`EnableMCP: false`) and defaults to JWT `auth` mode; enable it in AI & MCP settings when connecting external AI agents.
-44 diagnostic and management tools (node/line/polling CRUD, immediate polling check, Ping/SNMP/MIB, NetFlow/Syslog/Trap/Event logs, AI anomaly scores, polling correlation analysis, OTel APM metrics/traces, report summaries, sensor filters) and 32 prompt templates are exposed directly to AI agents like Cursor, Claude Desktop, and Antigravity to inspect network status, query logs, manage monitoring configurations, and execute diagnostic tools autonomously.
+46 diagnostic and management tools (node/line/polling CRUD, NetJSON topology & snapshot diff, immediate polling check, Ping/SNMP/MIB, NetFlow/Syslog/Trap/Event logs, AI anomaly scores, polling correlation analysis, OTel APM metrics/traces, report summaries, sensor filters) and 32 prompt templates are exposed directly to AI agents like Cursor, Claude Desktop, and Antigravity to inspect network status, query logs, manage monitoring configurations, and execute diagnostic tools autonomously.
 
 Refer to the **[MCP Specification & Guide](mcp.html)** and **[AI Prompts Guide](prompt.html)** for architecture details.
 
@@ -621,7 +629,7 @@ Manage built-in Material Design Icons (MDI) and import/export custom PNG/JPEG/SV
 Configure built-in **Active-Standby High Availability** from the **High Availability (HA)** tab in System Settings (admin only) or via CLI flags / environment variables (`-ha-enable`, `TWSNMP_HA_ENABLE`):
 - **Autonomous Failover & Witness Guard**: Standby monitors Active via HMAC-SHA256 heartbeats and verifies Witness IP reachability before promoting, preventing split-brain scenarios.
 - **Data Replication**: Automatically synchronizes `bbolt` snapshots, Parquet logs, custom `images/`, and `extmibs/` to the Standby node.
-- **Planned Switchover & Status Monitoring**: Inspect HA role (`HA ACTIVE` / `STANDBY` header badge), peer reachability, and sync lag from the System Status view, and execute zero-data-loss planned switchovers or manual syncs with one click.
+- **Planned Switchover & Status Monitoring**: Inspect HA role (`HA ACTIVE` / `STANDBY` header badge), peer reachability, sync lag, and detailed peer authentication/heartbeat error diagnostics from the System Status and HA Settings views, and execute zero-data-loss planned switchovers or manual syncs with one click.
 
 For cloud (AWS / GCP / Azure) and on-premises (Docker Compose + HAProxy, Keepalived, Windows/macOS) deployment guides, refer to the **[High Availability Guide](./ha.html)**.
 

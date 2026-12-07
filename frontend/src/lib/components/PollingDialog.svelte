@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { _ } from "svelte-i18n";
-  import { savePolling, generatePollingScript, type PollingEnt, type NodeEnt } from "../api";
+  import { savePolling, generatePollingScript, fetchAllowedSSHCommands, type PollingEnt, type NodeEnt } from "../api";
   import { X, Save, CheckSquare, Sparkles, RotateCw, Check } from "@lucide/svelte";
   import CodeJar from "./CodeJar.svelte";
   import Prism from "prismjs";
@@ -74,6 +74,7 @@
   let generatedScript = $state("");
   let generatedExplanation = $state("");
   let aiScriptError = $state("");
+  let allowedSSHCommands = $state<string[]>([]);
 
   const handleGenerateScript = async () => {
     if (!aiScriptPurpose.trim() || isGeneratingScript) return;
@@ -164,6 +165,7 @@
       retry = polling?.retry ?? polling?.Retry ?? 1;
       failTolerance = polling?.fail_tolerance ?? polling?.FailTolerance ?? 0;
       repairTolerance = polling?.repair_tolerance ?? polling?.RepairTolerance ?? 0;
+      fetchAllowedSSHCommands().then((r) => { allowedSSHCommands = r.commands || []; }).catch(() => {});
       logMode = polling?.log_mode ?? polling?.LogMode ?? 0;
       failAction = polling?.fail_action ?? polling?.FailAction ?? "";
       repairAction = polling?.repair_action ?? polling?.RepairAction ?? "";
@@ -477,9 +479,22 @@
         <!-- Params -->
         <div class="space-y-1.5">
           <label for="poll-params" class={labelClass}>{$_("polling.params")}</label>
-          <input id="poll-params" class={`${controlClass} font-mono`} bind:value={params} />
+          {#if type === "ssh"}
+            <select id="poll-params" bind:value={params} class={`${controlClass} font-mono`}>
+              {#if params && !allowedSSHCommands.includes(params)}
+                <option value={params}>{params} ({$_("sshops.notInAllowlist")})</option>
+              {/if}
+              {#each allowedSSHCommands as cmd}
+                <option value={cmd}>{cmd}</option>
+              {/each}
+            </select>
+          {:else}
+            <input id="poll-params" class={`${controlClass} font-mono`} bind:value={params} />
+          {/if}
           <p class="text-[11px] text-slate-500 dark:text-slate-400">
-            {#if type === "otel"}
+            {#if type === "ssh"}
+              {$_("sshops.allowlistNote")}
+            {:else if type === "otel"}
               {$_("polling.otelParamsHelp")}
             {:else if type === "env"}
               {$_("polling.envParamsHelp") || "例: lat=35.68,lon=139.75,radius=20 (空欄時はノードの位置情報・地図中心を自動使用)"}

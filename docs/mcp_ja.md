@@ -40,7 +40,7 @@ TWSNMP NEO の MCP サーバーは、最新の **Streamable HTTP** トランス�
 
 ## 3. 公開ツール (Tools) 一覧
 
-TWSNMP NEO MCP サーバーは、以下の 44 種類の高機能ツールおよび 32 種類のプロンプトテンプレートを提供します：
+TWSNMP NEO MCP サーバーは、以下の 46 種類の高機能ツールおよび 32 種類のプロンプトテンプレートを提供します：
 
 ### 3.1 マップ・トポロジー操作
 
@@ -55,6 +55,8 @@ TWSNMP NEO MCP サーバーは、以下の 44 種類の高機能ツールおよ�
 | `get_line_list` | 接続ライン一覧取得 | `node_filter`, `state_filter` |
 | `add_line` | 2ノードまたは `NET:<network_id>` コンテナ間の接続ライン作成 | `node_id1` (必須), `node_id2` (必須), `polling_id1`, `polling_id2`, `polling_id`, `width`, `port`, `info` |
 | `delete_line` | 接続ラインの削除 | `id` (必須) |
+| `get_topology_netjson` | ネットワークトポロジー全体を標準 NetJSON `NetworkGraph` 形式で取得 | `include_metrics` |
+| `get_topology_diff` | 現在のトポロジーと保存済みスナップショット（または `'latest'`）の差分比較 | `snapshot_id` |
 | `get_system_status` | システム状態、メモリ/Goroutine、`uptime`/`uptime_sec`、登録件数、設定済み受信機状態の取得 | なし |
 | `diagnose_node` | 指定ノードに対する Ping/SNMP/HTTP リアルタイム診断 | `node_id` (必須) |
 

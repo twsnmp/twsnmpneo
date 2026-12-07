@@ -11,6 +11,21 @@ import (
 	"github.com/twsnmp/twsnmpneo/backend/internal/sshops"
 )
 
+func requireAdminRole(c echo.Context) error {
+	caller, _ := c.Get("user").(*datastore.UserEnt)
+	if caller == nil || caller.Role != "admin" {
+		return c.JSON(http.StatusForbidden, map[string]string{"error": "admin privilege required"})
+	}
+	return nil
+}
+
+func callerName(c echo.Context) string {
+	if caller, _ := c.Get("user").(*datastore.UserEnt); caller != nil && caller.User != "" {
+		return caller.User
+	}
+	return "unknown"
+}
+
 func maskCredential(c *datastore.CredentialEnt) map[string]any {
 	return map[string]any{
 		"id":                c.ID,
@@ -50,6 +65,9 @@ func registerSSHOpsRoutes(apiGroup *echo.Group, store datastore.DataStore) {
 
 	// POST /api/credentials
 	apiGroup.POST("/credentials", func(c echo.Context) error {
+		if err := requireAdminRole(c); err != nil {
+			return err
+		}
 		var req datastore.CredentialEnt
 		if err := c.Bind(&req); err != nil {
 			return c.JSON(http.StatusBadRequest, map[string]string{"error": err.Error()})
@@ -80,14 +98,31 @@ func registerSSHOpsRoutes(apiGroup *echo.Group, store datastore.DataStore) {
 
 	// DELETE /api/credentials/:id
 	apiGroup.DELETE("/credentials/:id", func(c echo.Context) error {
+		if err := requireAdminRole(c); err != nil {
+			return err
+		}
 		if err := store.DeleteCredential(c.Request().Context(), c.Param("id")); err != nil {
 			return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		}
 		return c.JSON(http.StatusOK, map[string]string{"status": "ok"})
 	})
 
+	// GET /api/ssh/allowed-commands (read-only allowlist view; editable only via <datadir>/ssh_allowed_commands.txt)
+	apiGroup.GET("/ssh/allowed-commands", func(c echo.Context) error {
+		builtin, custom, combined, filePath := sshops.LoadAllowedCommands(store.GetDataDir())
+		return c.JSON(http.StatusOK, map[string]any{
+			"builtin":   builtin,
+			"custom":    custom,
+			"commands":  combined,
+			"file_path": filePath,
+		})
+	})
+
 	// POST /api/ssh/exec
 	apiGroup.POST("/ssh/exec", func(c echo.Context) error {
+		if err := requireAdminRole(c); err != nil {
+			return err
+		}
 		var req struct {
 			NodeIDs     []string `json:"node_ids"`
 			Command     string   `json:"command"`
@@ -98,13 +133,20 @@ func registerSSHOpsRoutes(apiGroup *echo.Group, store datastore.DataStore) {
 		if err := c.Bind(&req); err != nil {
 			return c.JSON(http.StatusBadRequest, map[string]string{"error": err.Error()})
 		}
-		if strings.TrimSpace(req.Command) == "" {
-			return c.JSON(http.StatusBadRequest, map[string]string{"error": "command is required"})
+		ctx := c.Request().Context()
+		actor := callerName(c)
+		if err := sshops.ValidateAllowedCommand(store.GetDataDir(), req.Command); err != nil {
+			_ = store.AddEventLog(ctx, &datastore.EventLogEnt{
+				Time:  time.Now().UnixNano(),
+				Type:  "user",
+				Level: "warn",
+				Event: fmt.Sprintf("SSH batch exec blocked for %s (%s): cmd=%q err=%v", actor, c.RealIP(), req.Command, err),
+			})
+			return c.JSON(http.StatusForbidden, map[string]string{"error": err.Error()})
 		}
 		if len(req.NodeIDs) == 0 {
 			return c.JSON(http.StatusBadRequest, map[string]string{"error": "at least one node_id is required"})
 		}
-		ctx := c.Request().Context()
 		var targetNodes []*datastore.NodeEnt
 		for _, id := range req.NodeIDs {
 			if n, err := store.GetNode(ctx, id); err == nil && n != nil {
@@ -122,7 +164,7 @@ func registerSSHOpsRoutes(apiGroup *echo.Group, store datastore.DataStore) {
 			Time:  time.Now().UnixNano(),
 			Type:  "user",
 			Level: "info",
-			Event: fmt.Sprintf("SSH batch exec (%s): %d/%d succeeded", req.Command, okCount, len(results)),
+			Event: fmt.Sprintf("SSH batch exec by %s (%s) cmd=%q: %d/%d succeeded", actor, c.RealIP(), req.Command, okCount, len(results)),
 		})
 		return c.JSON(http.StatusOK, map[string]any{
 			"results": results,
@@ -133,6 +175,9 @@ func registerSSHOpsRoutes(apiGroup *echo.Group, store datastore.DataStore) {
 
 	// POST /api/ssh/backup
 	apiGroup.POST("/ssh/backup", func(c echo.Context) error {
+		if err := requireAdminRole(c); err != nil {
+			return err
+		}
 		var req struct {
 			NodeIDs []string `json:"node_ids"`
 			Command string   `json:"command"`
@@ -145,10 +190,19 @@ func registerSSHOpsRoutes(apiGroup *echo.Group, store datastore.DataStore) {
 		if strings.TrimSpace(req.Command) == "" {
 			req.Command = "show running-config"
 		}
+		ctx := c.Request().Context()
+		if err := sshops.ValidateAllowedCommand(store.GetDataDir(), req.Command); err != nil {
+			_ = store.AddEventLog(ctx, &datastore.EventLogEnt{
+				Time:  time.Now().UnixNano(),
+				Type:  "user",
+				Level: "warn",
+				Event: fmt.Sprintf("SSH backup blocked for %s (%s): cmd=%q err=%v", callerName(c), c.RealIP(), req.Command, err),
+			})
+			return c.JSON(http.StatusForbidden, map[string]string{"error": err.Error()})
+		}
 		if len(req.NodeIDs) == 0 {
 			return c.JSON(http.StatusBadRequest, map[string]string{"error": "at least one node_id is required"})
 		}
-		ctx := c.Request().Context()
 		var targetNodes []*datastore.NodeEnt
 		for _, id := range req.NodeIDs {
 			if n, err := store.GetNode(ctx, id); err == nil && n != nil {
@@ -227,6 +281,9 @@ func registerSSHOpsRoutes(apiGroup *echo.Group, store datastore.DataStore) {
 
 	// POST /api/ssh/public-key/regenerate
 	apiGroup.POST("/ssh/public-key/regenerate", func(c echo.Context) error {
+		if err := requireAdminRole(c); err != nil {
+			return err
+		}
 		ctx := c.Request().Context()
 		pubAuth, err := store.RegenerateSSHKeyPair(ctx)
 		if err != nil {

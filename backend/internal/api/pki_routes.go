@@ -307,6 +307,9 @@ func registerPKIRoutes(api *echo.Group, manager *pki.Manager, store datastore.Da
 
 	// POST /api/pki/deploy-ssh
 	group.POST("/deploy-ssh", func(c echo.Context) error {
+		if err := requireAdminRole(c); err != nil {
+			return err
+		}
 		if store == nil || manager == nil {
 			return echo.ErrInternalServerError
 		}
@@ -325,6 +328,17 @@ func registerPKIRoutes(api *echo.Group, manager *pki.Manager, store datastore.Da
 			return c.JSON(http.StatusBadRequest, map[string]string{"error": "cert_id, node_id, and cert_path are required"})
 		}
 		ctx := c.Request().Context()
+		if strings.TrimSpace(req.ReloadCmd) != "" {
+			if err := sshops.ValidateAllowedCommand(store.GetDataDir(), req.ReloadCmd); err != nil {
+				_ = store.AddEventLog(ctx, &datastore.EventLogEnt{
+					Time:  time.Now().UnixNano(),
+					Type:  "user",
+					Level: "warn",
+					Event: fmt.Sprintf("PKI deploy reload_cmd blocked for %s (%s): cmd=%q err=%v", callerName(c), c.RealIP(), req.ReloadCmd, err),
+				})
+				return c.JSON(http.StatusForbidden, map[string]string{"error": err.Error()})
+			}
+		}
 		cert, err := store.GetPKICert(ctx, req.CertID)
 		if err != nil || cert == nil || cert.Certificate == "" {
 			return c.JSON(http.StatusNotFound, map[string]string{"error": "certificate not found"})

@@ -5048,6 +5048,21 @@ export async function deleteMaintenanceWindow(id: string): Promise<void> {
   if (!res.ok) throw new Error(`Failed to delete maintenance window: ${res.statusText}`);
 }
 
+export interface AllowedSSHCommandsResp {
+  builtin: string[];
+  custom: string[];
+  commands: string[];
+  file_path: string;
+}
+
+export async function fetchAllowedSSHCommands(): Promise<AllowedSSHCommandsResp> {
+  const res = await apiFetch(`${API_BASE}/ssh/allowed-commands`);
+  if (!res.ok) {
+    throw new Error(`Failed to fetch allowed SSH commands: ${res.statusText}`);
+  }
+  return await res.json();
+}
+
 
 
 

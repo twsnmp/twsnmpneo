@@ -3419,6 +3419,12 @@
     "keyRegenerated": "新しい SSH 鍵ペアを生成しました。対象サーバーの公開鍵も更新してください。",
     "useSystemKey": "システム公開鍵認証を使用"
     ,"credSaved": "共通認証プロファイルを保存しました。",
-    "noCreds": "登録された共通認証プロファイルはまだありません。"
+    "noCreds": "登録された共通認証プロファイルはまだありません。",
+    "allowedCmdLabel": "実行コマンド (許可リストから選択)",
+    "allowlistNote": "セキュリティ保護のため、組み込みまたはデータストアの ssh_allowed_commands.txt に登録されたコマンドのみ実行できます。",
+    "notInAllowlist": "未許可",
+    "allowedListTitle": "許可された SSH コマンド一覧",
+    "readOnlyBadge": "読み取り専用 (Web編集不可)",
+    "allowedListDesc": "SSH 一括実行・構成バックアップ・SSH ポーリングで実行可能なコマンドです。追加する場合はサーバー上の下記ファイルへ 1 行 1 コマンドで追記してください（メタ文字は読み込み時に拒否されます）。"
   }
 }

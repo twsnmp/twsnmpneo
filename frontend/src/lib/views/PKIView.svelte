@@ -38,6 +38,7 @@
     fetchExpiringPKICerts,
     deployPKICertSSH,
     fetchNodes,
+    fetchAllowedSSHCommands,
     type CreateCAReq,
     type CSRReqEnt,
     type PKIControlEnt,
@@ -57,10 +58,12 @@
   let deployCAPath = $state("/etc/ssl/certs/twsnmp-ca.pem");
   let deployReloadCmd = $state("");
   let deployBusy = $state(false);
+  let allowedSSHCommands = $state<string[]>([]);
 
   const openDeployModal = (cert: PKICertEnt) => {
     deployCert = cert;
     deployNodeId = allNodes[0]?.id || allNodes[0]?.ID || "";
+    fetchAllowedSSHCommands().then((r) => { allowedSSHCommands = r.commands || []; }).catch(() => {});
     showDeployModal = true;
   };
 
@@ -1276,7 +1279,12 @@
         </div>
         <div>
           <label for="pki-deploy-reload" class="block font-semibold mb-1">{$_("pki.deployReloadCmd")}</label>
-          <input id="pki-deploy-reload" type="text" bind:value={deployReloadCmd} placeholder="systemctl reload nginx" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2.5 py-1.5 font-mono" />
+          <select id="pki-deploy-reload" bind:value={deployReloadCmd} class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2.5 py-1.5 font-mono">
+            <option value="">-</option>
+            {#each allowedSSHCommands as cmd}
+              <option value={cmd}>{cmd}</option>
+            {/each}
+          </select>
         </div>
       </div>
       <div class="flex justify-end gap-2 pt-2">

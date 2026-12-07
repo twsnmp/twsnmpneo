@@ -16,7 +16,8 @@ import (
 
 // SSHPoller executes remote commands over SSH and evaluates output.
 type SSHPoller struct {
-	store datastore.DataStore
+	store            datastore.DataStore
+	enforceAllowlist bool
 }
 
 func NewSSHPoller() *SSHPoller {
@@ -24,7 +25,7 @@ func NewSSHPoller() *SSHPoller {
 }
 
 func NewSSHPollerWithStore(store datastore.DataStore) *SSHPoller {
-	return &SSHPoller{store: store}
+	return &SSHPoller{store: store, enforceAllowlist: store != nil}
 }
 
 func (p *SSHPoller) Poll(_ context.Context, pe *datastore.PollingEnt, node *datastore.NodeEnt) (*Result, error) {
@@ -47,6 +48,20 @@ func (p *SSHPoller) Poll(_ context.Context, pe *datastore.PollingEnt, node *data
 			}, nil
 		}
 		port = pe.Mode
+	}
+
+	if p.enforceAllowlist {
+		dataDir := ""
+		if p.store != nil {
+			dataDir = p.store.GetDataDir()
+		}
+		if err := sshops.ValidateAllowedCommand(dataDir, cmdStr); err != nil {
+			return &Result{
+				State:   StateUnknown,
+				Message: fmt.Sprintf("ssh command rejected: %v", err),
+				Fields:  map[string]interface{}{"error": err.Error()},
+			}, nil
+		}
 	}
 
 	timeoutSec := pe.Timeout

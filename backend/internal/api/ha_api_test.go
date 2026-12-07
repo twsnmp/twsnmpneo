@@ -25,7 +25,7 @@ func TestHAHealthAndStandbyReadOnlyAPI(t *testing.T) {
 	sec, _ := ha.GenerateSecret()
 	haMgr, err := ha.NewManager(ha.Options{
 		DataDir: dir,
-		Version: "v0.10.0-test",
+		Version: "v0.11.0-test",
 		Store:   store,
 		Overrides: ha.CLIOverrides{
 			HasEnable: true,
@@ -43,7 +43,7 @@ func TestHAHealthAndStandbyReadOnlyAPI(t *testing.T) {
 		DataDir:   dir,
 		Store:     store,
 		HAManager: haMgr,
-		Version:   "v0.10.0-test",
+		Version:   "v0.11.0-test",
 	})
 	if err != nil {
 		t.Fatalf("api.NewServer: %v", err)

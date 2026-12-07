@@ -76,7 +76,27 @@ func TestCredentialsAndSSHOpsRoutes(t *testing.T) {
 		t.Fatalf("unexpected ssh public-key response: %d %s", rec.Code, rec.Body.String())
 	}
 
-	// 5. Delete credential
+	// 5. Fetch read-only allowlist commands
+	req = httptest.NewRequest(http.MethodGet, "/api/ssh/allowed-commands", nil)
+	rec = httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "show running-config") {
+		t.Fatalf("unexpected allowed-commands response: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// 6. Attempt arbitrary SSH command -> must be blocked with 403
+	req = httptest.NewRequest(http.MethodPost, "/api/ssh/exec", bytes.NewBufferString(`{
+		"node_ids": ["n1"],
+		"command": "rm -rf /tmp/test"
+	}`))
+	req.Header.Set("Content-Type", "application/json")
+	rec = httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for unapproved SSH command, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// 7. Delete credential
 	req = httptest.NewRequest(http.MethodDelete, "/api/credentials/"+credResp.ID, nil)
 	rec = httptest.NewRecorder()
 	e.ServeHTTP(rec, req)

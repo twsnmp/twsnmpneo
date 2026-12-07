@@ -35,7 +35,7 @@
 
 ### 1. Modern Web & 3D Visualization
 - **p5.js Topology Canvas**: Node icons (MDI font/custom images), switching hub network port panels with LED indicators, bandwidth flow animation, and 11 distinct draw item types (KPI cards, sparklines, gauges, shapes, images).
-- **MapLibre GIS Geographic Map**: Plot and monitor nodes across geographical layers (OpenStreetMap, GSI, CARTO) with real-time status coloring, marker drag-and-drop repositioning, unplaced node placement, and default view persistence.
+- **MapLibre GIS Geographic Map**: Plot and monitor nodes across geographical layers (OpenStreetMap, GSI, CARTO) with real-time status coloring, topology link overlays, marker drag-and-drop repositioning, unplaced node placement, and default view persistence.
 - **3D Virtual Hardware Panel (`vpanel`)**: WebGL-accelerated 3D switch rendering with RJ45 port textures, Link UP/DOWN & 1Gbps+ speed LEDs, power LEDs, and interactive orbit controls.
 - **Apache ECharts Analytics**: High-performance multi-axis time-series charts, IPAM utilization heatmaps, response time distribution, and traffic rate graphs.
 - **Polling Detail & Time-Series Analytics**: 9-tab landscape `PollingDetailModal` featuring downtime/SLA metrics, `dataZoom`-filtered polling log history, Raw/Hourly time-series with linear regression forecasting, descriptive statistics & histogram, QQ plot, LOESS STL decomposition, `gonum` FFT frequency spectrum, and AI diagnosis.
@@ -50,7 +50,7 @@
 - **Probe Tag Parsing & Cached Reverse DNS**: Automatically extracts and normalizes tags for probe logs (`twpcap`, `twWifiScan`, `twBlueScan`, `twwinlog`, `twagentneo`) and resolves hostnames dynamically for unregistered IP nodes via cached reverse DNS lookup.
 
 ### 3. Native AI & Built-in MCP Server
-- **Streamable HTTP MCP Server (`/api/mcp`)**: Native Model Context Protocol server (disabled by default, defaulting to JWT `auth` mode for security) exposing 44 diagnostic/management tools (node/line/polling CRUD, immediate polling check, NetFlow search, AI anomaly scores, polling correlation analysis, OTel metrics/traces, report summaries, sensor filters) and 32 prompt templates to AI agents (Cursor, Claude Desktop, Antigravity, etc.).
+- **Streamable HTTP MCP Server (`/api/mcp`)**: Native Model Context Protocol server (disabled by default, defaulting to JWT `auth` mode for security) exposing 46 diagnostic/management tools (node/line/polling CRUD, NetJSON topology & snapshot diff, immediate polling check, NetFlow search, AI anomaly scores, polling correlation analysis, OTel metrics/traces, report summaries, sensor filters) and 32 prompt templates to AI agents (Cursor, Claude Desktop, Antigravity, etc.).
 - **Multi-LLM Engine (`tensai` v0.0.35+)**: Seamlessly connects to Gemini (default `gemini-3.5-flash-lite` with automatic 429/5xx exponential backoff retry and thinking-part filtering), OpenAI, Claude, and local Ollama models with support for thinking models, extended timeouts (15 minutes), and WebGPU offline inference. Periodic AI report summaries also automatically retry transient LLM failures.
 - **In-App AI Diagnosis**: One-click AI diagnosis across all report views (Syslog, TRAP, NetFlow, IP, ARP, Sensor, MQTT, OTel) with rich Markdown output, smooth loading animations, and automated root cause analysis.
 - **OTel APM & AI/LLM Polling**: OTel metric evaluation, trace error-rate/P95 latency, and telemetry heartbeat polling with one-click polling generation from OTelView. HTTP polling monitoring OpenAI-compatible and Ollama endpoints (availability, RTT, model counts).
@@ -82,8 +82,15 @@
 - **System Administration**: Reorganized two-tab management view (System Status & Resource Monitor) with live update notifications, receiver bind error reporting, backup management modal, and one-click in-place upgrades
 
 ### 6. Active-Standby High Availability & Built-in Coraza WAF
-- **Active-Standby High Availability (HA)**: Cross-platform built-in HA cluster redundancy with HMAC-SHA256 peer heartbeat & replication (`bbolt` snapshots, Parquet logs, `images/`, `extmibs/`), Witness reachability guard against split-brain, non-preemptive recovery, zero-auth LB health check (`GET /api/health?ha=active`), and planned switchover. See the **[High Availability Guide](https://twsnmp.github.io/twsnmpneo/ha.html)**.
+- **Active-Standby High Availability (HA)**: Cross-platform built-in HA cluster redundancy with HMAC-SHA256 peer heartbeat & replication (`bbolt` snapshots, Parquet logs, `images/`, `extmibs/`), Witness reachability guard against split-brain, non-preemptive recovery, zero-auth LB health check (`GET /api/health?ha=active`), planned switchover, and detailed peer authentication/heartbeat error diagnostics. See the **[High Availability Guide](https://twsnmp.github.io/twsnmpneo/ha.html)**.
 - **Built-in Coraza WAF & Analytics**: Pure-Go **OWASP Coraza v3** + **CRS v4** embedded WAF (`off` / `detection` / `on` modes) with `TWSNMP Preset` false-positive mitigation, `TrustedProxies` anti-spoofing, Apache Parquet log persistence, dedicated WAF Analytics View (charts, top blocked rules/IPs, one-click rule disabling), and built-in `waf` polling (`stats` / `log`) with AI anomaly detection. See the **[Built-in WAF Guide](https://twsnmp.github.io/twsnmpneo/waf.html)**.
+
+### 7. NetJSON Topology, Managed IPAM, SSH Ops & Enterprise Monitoring
+- **NetJSON Topology & Snapshot Diffing**: Export/import topologies in standard **NetJSON (`NetworkGraph`)** format (`GET /api/topology`, `POST /api/topology/receive`), save topology snapshots, compare structural/state diffs (`GET /api/topology/diff`), and ingest OpenWISP/OpenWrt **NetJSON `DeviceMonitoring`** payloads (`POST /api/monitoring/netjson`).
+- **Managed Hierarchical IPAM**: Persistent hierarchical IPv4/IPv6 subnet management (VLAN ID, Gateway, alert thresholds), next-available IP auto-allocation, rogue/conflict IP detection against live ARP/Node tables, and CSV import/export.
+- **SSH Batch Operations, Config Backups & PKI SSH Deploy**: Auto-generated backend Ed25519 SSH client keypair, shared credential profiles, SSH host public key verification (TOFU / fixed key), concurrent multi-node SSH command execution, configuration backups with line-by-line drift detection, and one-click PKI certificate/CA deployment via SSH with expiry alert banners.
+- **Active RADIUS Poller, Node Groups, Maintenance Windows & Tolerance**: Active `radius` polling (Access-Request / Status-Server) and 802.1X accounting session monitoring, node group/tag assignment, scheduled maintenance windows to suppress alerts/actions, and polling fail/repair tolerance thresholds to prevent flapping.
+- **PQC Readiness & Cisco Wi-Fi/Mobile MIBs**: Post-Quantum Cryptography (PQC) key-exchange/signature readiness monitoring in TLS certificate polling and reports, plus built-in Cisco Wi-Fi and 4G/5G cellular MIB polling templates.
 
 ---
 
