@@ -5,6 +5,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -143,6 +145,58 @@ func (c *Config) Normalize() {
 	if c.Epoch == 0 {
 		c.Epoch = 1
 	}
+}
+
+// ValidatePeerURL validates and normalizes an HA peer base URL.
+// An empty string is allowed (peer not configured). Non-empty URLs must use
+// http or https, specify a non-empty host, and omit credentials, paths, queries,
+// fragments, and link-local addresses.
+func ValidatePeerURL(raw string) (string, error) {
+	trimmed := strings.TrimRight(strings.TrimSpace(raw), "/")
+	if trimmed == "" {
+		return "", nil
+	}
+	u, err := url.Parse(trimmed)
+	if err != nil {
+		return "", fmt.Errorf("invalid peer_url: %w", err)
+	}
+	scheme := strings.ToLower(u.Scheme)
+	if scheme != "http" && scheme != "https" {
+		return "", fmt.Errorf("invalid peer_url scheme %q: must be http or https", u.Scheme)
+	}
+	if u.User != nil {
+		return "", fmt.Errorf("invalid peer_url: userinfo is not allowed")
+	}
+	host := u.Hostname()
+	if host == "" || strings.TrimSpace(host) != host {
+		return "", fmt.Errorf("invalid peer_url: missing or invalid host")
+	}
+	if u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
+		return "", fmt.Errorf("invalid peer_url: path, query, and fragment are not allowed")
+	}
+	if ip := net.ParseIP(host); ip != nil && ip.IsLinkLocalUnicast() {
+		return "", fmt.Errorf("invalid peer_url: link-local address is not allowed")
+	}
+	return (&url.URL{Scheme: scheme, Host: u.Host}).String(), nil
+}
+
+func buildPeerURL(baseURL, path string, query url.Values) (string, error) {
+	normalized, err := ValidatePeerURL(baseURL)
+	if err != nil {
+		return "", err
+	}
+	if normalized == "" {
+		return "", fmt.Errorf("peer not configured")
+	}
+	u, err := url.Parse(normalized)
+	if err != nil {
+		return "", err
+	}
+	u.Path = path
+	if len(query) > 0 {
+		u.RawQuery = query.Encode()
+	}
+	return u.String(), nil
 }
 
 // Public returns a sanitized copy suitable for returning to the Web UI (secret masked).

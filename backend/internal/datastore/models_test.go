@@ -36,3 +36,22 @@ func TestNotifyConfUnmarshalPrefersCurrentFields(t *testing.T) {
 		t.Fatalf("current fields should take precedence: %+v", conf)
 	}
 }
+
+func TestWAFConfigExcludedPathsValidation(t *testing.T) {
+	cfg := DefaultWAFConf()
+	cfg.ExcludedPaths = []string{"healthz", "/api/public"}
+	if err := NormalizeWAFConf(&cfg); err != nil {
+		t.Fatalf("expected valid ExcludedPaths to succeed, got: %v", err)
+	}
+	if len(cfg.ExcludedPaths) != 2 || cfg.ExcludedPaths[0] != "/healthz" || cfg.ExcludedPaths[1] != "/api/public" {
+		t.Fatalf("unexpected normalized ExcludedPaths: %v", cfg.ExcludedPaths)
+	}
+
+	for _, bad := range []string{"//evil.com", `/\evil.com`} {
+		badCfg := DefaultWAFConf()
+		badCfg.ExcludedPaths = []string{bad}
+		if err := NormalizeWAFConf(&badCfg); err == nil {
+			t.Fatalf("expected error for invalid ExcludedPaths entry %q, got nil", bad)
+		}
+	}
+}

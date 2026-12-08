@@ -914,6 +914,9 @@ func NormalizeWAFConf(c *WAFConfEnt) error {
 		if !strings.HasPrefix(p, "/") {
 			p = "/" + p
 		}
+		if len(p) > 1 && (p[1] == '/' || p[1] == '\\') {
+			return fmt.Errorf("invalid excluded path %q: must not start with // or /\\", raw)
+		}
 		if _, exists := seenPath[p]; !exists {
 			seenPath[p] = struct{}{}
 			paths = append(paths, p)

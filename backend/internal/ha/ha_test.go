@@ -694,4 +694,40 @@ func TestPeerSecretMismatchErrorStatus(t *testing.T) {
 	}
 }
 
+func TestValidatePeerURL(t *testing.T) {
+	valid := []struct {
+		in   string
+		want string
+	}{
+		{"", ""},
+		{"  ", ""},
+		{"https://192.168.1.102:8080/", "https://192.168.1.102:8080"},
+		{"HTTP://peer.local:8080", "http://peer.local:8080"},
+	}
+	for _, tc := range valid {
+		got, err := ha.ValidatePeerURL(tc.in)
+		if err != nil {
+			t.Fatalf("ValidatePeerURL(%q) unexpected error: %v", tc.in, err)
+		}
+		if got != tc.want {
+			t.Fatalf("ValidatePeerURL(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+
+	invalid := []string{
+		"ftp://192.168.1.10:21",
+		"https://user:pass@192.168.1.10:8080",
+		"https://192.168.1.10:8080/extra",
+		"https://192.168.1.10:8080?foo=bar",
+		"https://192.168.1.10:8080#frag",
+		"http://169.254.169.254",
+		"https://",
+	}
+	for _, in := range invalid {
+		if _, err := ha.ValidatePeerURL(in); err == nil {
+			t.Fatalf("ValidatePeerURL(%q) expected error, got nil", in)
+		}
+	}
+}
+
 

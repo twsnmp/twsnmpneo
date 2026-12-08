@@ -287,7 +287,10 @@ func (m *Manager) SyncOnce(ctx context.Context, flushPeer bool) error {
 }
 
 func (m *Manager) pullAndApplySnapshot(ctx context.Context, cfg Config) error {
-	snapURL := cfg.PeerURL + "/api/ha/peer/snapshot"
+	snapURL, err := buildPeerURL(cfg.PeerURL, "/api/ha/peer/snapshot", nil)
+	if err != nil {
+		return err
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, snapURL, nil)
 	if err != nil {
 		return fmt.Errorf("build snapshot request: %w", err)
@@ -360,7 +363,10 @@ func (m *Manager) pullAndApplyFiles(ctx context.Context, cfg Config, flushPeer b
 	if flushPeer {
 		q.Set("flush", "1")
 	}
-	manifestURL := cfg.PeerURL + "/api/ha/peer/manifest?" + q.Encode()
+	manifestURL, err := buildPeerURL(cfg.PeerURL, "/api/ha/peer/manifest", q)
+	if err != nil {
+		return err
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, manifestURL, nil)
 	if err != nil {
 		return fmt.Errorf("build manifest request: %w", err)
@@ -486,7 +492,10 @@ func (m *Manager) downloadSyncFile(ctx context.Context, cfg Config, item FileMan
 	q := url.Values{}
 	q.Set("category", item.Category)
 	q.Set("path", item.Path)
-	fileURL := cfg.PeerURL + "/api/ha/peer/file?" + q.Encode()
+	fileURL, err := buildPeerURL(cfg.PeerURL, "/api/ha/peer/file", q)
+	if err != nil {
+		return err
+	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fileURL, nil)
 	if err != nil {

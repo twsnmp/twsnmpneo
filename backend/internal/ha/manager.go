@@ -219,6 +219,9 @@ func (m *Manager) httpClient(insecureSkipVerify bool, longTransfer bool) *http.C
 	return &http.Client{
 		Timeout:   timeout,
 		Transport: tr,
+		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
 	}
 }
 
@@ -341,6 +344,12 @@ func (m *Manager) UpdateConfig(ctx context.Context, incoming Config) error {
 		incoming.Epoch = prev.Epoch
 	}
 	incoming.Normalize()
+	normalizedPeerURL, err := ValidatePeerURL(incoming.PeerURL)
+	if err != nil {
+		m.mu.Unlock()
+		return err
+	}
+	incoming.PeerURL = normalizedPeerURL
 
 	if incoming.Enable && incoming.Secret == "" {
 		sec, err := GenerateSecret()
@@ -569,7 +578,10 @@ func (m *Manager) sendHeartbeat(ctx context.Context, cfg Config) (*HeartbeatPayl
 		return nil, err
 	}
 
-	hbURL := cfg.PeerURL + "/api/ha/peer/heartbeat"
+	hbURL, err := buildPeerURL(cfg.PeerURL, "/api/ha/peer/heartbeat", nil)
+	if err != nil {
+		return nil, err
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, hbURL, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
@@ -1006,7 +1018,10 @@ func (m *Manager) Switchover(ctx context.Context) (*SwitchoverResponse, error) {
 			Epoch:  nextEpoch,
 		}
 		body, _ := json.Marshal(reqPayload)
-		swURL := cfg.PeerURL + "/api/ha/peer/switchover"
+		swURL, err := buildPeerURL(cfg.PeerURL, "/api/ha/peer/switchover", nil)
+		if err != nil {
+			return nil, err
+		}
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, swURL, bytes.NewReader(body))
 		if err != nil {
 			return nil, err
@@ -1048,27 +1063,28 @@ func (m *Manager) Switchover(ctx context.Context) (*SwitchoverResponse, error) {
 			Epoch:  nextEpoch,
 		}
 		body, _ := json.Marshal(reqPayload)
-		swURL := cfg.PeerURL + "/api/ha/peer/switchover"
-		prepCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-		req, err := http.NewRequestWithContext(prepCtx, http.MethodPost, swURL, bytes.NewReader(body))
-		if err == nil {
-			req.Header.Set("Content-Type", "application/json")
-			if sErr := SignRequest(req, body, cfg.Secret); sErr == nil {
-				if resp, dErr := m.httpClient(cfg.InsecureSkipVerify, false).Do(req); dErr == nil {
-					var peerResp SwitchoverResponse
-					_ = json.NewDecoder(io.LimitReader(resp.Body, 65536)).Decode(&peerResp)
-					resp.Body.Close()
-					if peerResp.Epoch >= nextEpoch {
-						nextEpoch = peerResp.Epoch + 1
+		if swURL, err := buildPeerURL(cfg.PeerURL, "/api/ha/peer/switchover", nil); err == nil {
+			prepCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+			req, err := http.NewRequestWithContext(prepCtx, http.MethodPost, swURL, bytes.NewReader(body))
+			if err == nil {
+				req.Header.Set("Content-Type", "application/json")
+				if sErr := SignRequest(req, body, cfg.Secret); sErr == nil {
+					if resp, dErr := m.httpClient(cfg.InsecureSkipVerify, false).Do(req); dErr == nil {
+						var peerResp SwitchoverResponse
+						_ = json.NewDecoder(io.LimitReader(resp.Body, 65536)).Decode(&peerResp)
+						resp.Body.Close()
+						if peerResp.Epoch >= nextEpoch {
+							nextEpoch = peerResp.Epoch + 1
+						}
+						// Pull final flushed state from peer before promoting
+						syncCtx, sCancel := context.WithTimeout(ctx, 2*time.Minute)
+						_ = m.SyncOnce(syncCtx, true)
+						sCancel()
 					}
-					// Pull final flushed state from peer before promoting
-					syncCtx, sCancel := context.WithTimeout(ctx, 2*time.Minute)
-					_ = m.SyncOnce(syncCtx, true)
-					sCancel()
 				}
 			}
+			cancel()
 		}
-		cancel()
 	}
 
 	m.promoteToActive(ctx, nextEpoch, "HA planned switchover: promoted to ACTIVE by administrator")

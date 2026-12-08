@@ -60,6 +60,9 @@ func registerHARoutes(apiGroup *echo.Group, haMgr *ha.Manager) {
 		if err := c.Bind(&req); err != nil {
 			return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid HA configuration payload"})
 		}
+		if _, err := ha.ValidatePeerURL(req.PeerURL); err != nil {
+			return c.JSON(http.StatusBadRequest, map[string]string{"error": err.Error()})
+		}
 		if err := haMgr.UpdateConfig(c.Request().Context(), req); err != nil {
 			return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		}
