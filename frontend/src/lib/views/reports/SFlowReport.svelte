@@ -812,7 +812,7 @@
           {#if sortedSFlowConversations.length === 0}
             <tr>
               <td colspan="7" class="p-6 text-center text-slate-500 font-sans">
-                データがありません
+                {$_("common.noData") || "データがありません"}
               </td>
             </tr>
           {:else}
@@ -967,7 +967,7 @@
           {#if sortedSFlowServers.length === 0}
             <tr>
               <td colspan="7" class="p-6 text-center text-slate-500 font-sans">
-                データがありません
+                {$_("common.noData") || "データがありません"}
               </td>
             </tr>
           {:else}
@@ -1087,7 +1087,7 @@
           {#if sortedSFlowServices.length === 0}
             <tr>
               <td colspan="5" class="p-6 text-center text-slate-500 font-sans">
-                データがありません
+                {$_("common.noData") || "データがありません"}
               </td>
             </tr>
           {:else}
@@ -1191,7 +1191,7 @@
           {#if sortedSFlowFumbles.length === 0}
             <tr>
               <td colspan="5" class="p-6 text-center text-slate-500 font-sans">
-                Fumble Flow（拒絶・異常通信）は検出されていません
+                {$_("report.noFumbleFlow") || "Fumble Flow（拒絶・異常通信）は検出されていません"}
               </td>
             </tr>
           {:else}
@@ -1294,7 +1294,7 @@
           {#if sortedSFlowProtocols.length === 0}
             <tr>
               <td colspan="4" class="p-6 text-center text-slate-500 font-sans">
-                データがありません
+                {$_("common.noData") || "データがありません"}
               </td>
             </tr>
           {:else}

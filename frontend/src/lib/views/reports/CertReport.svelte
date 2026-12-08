@@ -293,7 +293,7 @@
   const handleDeleteItem = async (item: any) => {
     const ok = await showConfirm({
       title: $_('common.confirmDelete') || 'ポーリング削除の確認',
-      message: `ポーリング「${item.pollingName}」(${item.target}:${item.port}) を削除しますか？`,
+      message: $_('report.confirmDeleteCertPolling', { values: { name: item.pollingName, target: item.target, port: item.port } }) || `ポーリング「${item.pollingName}」(${item.target}:${item.port}) を削除しますか？`,
       type: 'danger',
       confirmText: $_('common.delete') || '削除',
     });
@@ -306,7 +306,7 @@
     } catch (e: any) {
       showAlert({
         title: $_('common.error') || 'エラー',
-        message: "削除に失敗しました: " + (e?.message || e),
+        message: $_('report.certDeleteFailed', { values: { error: e?.message || e } }) || "削除に失敗しました: " + (e?.message || e),
         type: 'danger',
       });
     }
@@ -349,10 +349,10 @@
       type="button"
       onclick={() => (showGlobalAiExplain = true)}
       class="flex items-center gap-1.5 rounded-xl border border-cyan-500/40 bg-cyan-500/10 hover:bg-cyan-500/20 px-3.5 py-1.5 text-xs font-bold text-cyan-600 dark:text-cyan-400 shadow-xs transition-all cursor-pointer"
-      title="TLS証明書全体をAIセキュリティ監査"
+      title={$_("report.aiCertTitle") || "TLS証明書全体をAIセキュリティ監査"}
     >
       <Sparkles class="w-4 h-4 text-cyan-500" />
-      <span>AI証明書セキュリティ診断</span>
+      <span>{$_("report.btnAiCert") || "AI証明書セキュリティ診断"}</span>
     </button>
   </div>
 
@@ -744,7 +744,7 @@
                           onclick={() => { editingPolling = c.polling; showPollingModal = true; }}
                           class="ml-auto text-cyan-400 hover:text-cyan-300 underline cursor-pointer"
                         >
-                          ポーリング設定を編集
+                          {$_("report.editPollingSettings") || "ポーリング設定を編集"}
                         </button>
                       </div>
                     </div>

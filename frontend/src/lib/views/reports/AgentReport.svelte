@@ -1604,18 +1604,18 @@
                           </div>
                           {#if sc.SummaryJa}
                             <div class="text-xs text-slate-700 dark:text-slate-300">
-                              <span class="font-semibold text-indigo-600 dark:text-indigo-400">要約: </span>
+                              <span class="font-semibold text-indigo-600 dark:text-indigo-400">{$_("report.twagentSummaryLabel") || "要約: "}</span>
                               {sc.SummaryJa}
                             </div>
                           {/if}
                           {#if sc.ActionJa}
                             <div class="p-2 rounded-lg bg-white/80 dark:bg-slate-900/80 border border-indigo-100 dark:border-indigo-900/40 text-xs text-slate-800 dark:text-slate-200">
-                              <span class="font-bold text-indigo-700 dark:text-indigo-300">推奨対処: </span>
+                              <span class="font-bold text-indigo-700 dark:text-indigo-300">{$_("report.twagentActionLabel") || "推奨対処: "}</span>
                               {sc.ActionJa}
                             </div>
                           {/if}
                           {#if !sc.SummaryJa && !sc.ActionJa}
-                            <p class="text-slate-500 italic text-xs">ローカルLLM判定による助言なし (未判定または低深刻度)</p>
+                            <p class="text-slate-500 italic text-xs">{$_("report.twagentNoLlmAdvice") || "ローカルLLM判定による助言なし (未判定または低深刻度)"}</p>
                           {/if}
                           <div class="pt-1 flex items-center justify-end gap-2">
                             <button
@@ -1627,7 +1627,7 @@
                               class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-700 transition cursor-pointer"
                             >
                               <Sparkles class="w-3 h-3" />
-                              <span>AIで解説</span>
+                              <span>{$_("report.btnAiExplain") || "AIで解説"}</span>
                             </button>
                           </div>
                         </div>

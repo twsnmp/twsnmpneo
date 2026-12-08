@@ -348,7 +348,7 @@
       showAddNode = false;
       addNodeId = "";
       await refreshNodes();
-      showToast(`${target.name} を地図上に配置しました`);
+      showToast($_("location.placedToast", { values: { name: target.name } }) || `${target.name} を地図上に配置しました`);
     } catch (err) {
       console.error("Failed to update node location:", err);
     }
@@ -382,7 +382,7 @@
       const clearedName = selectedNode.name;
       selectedNode = null;
       await refreshNodes();
-      showToast(`${clearedName} を地図から削除しました`);
+      showToast($_("location.removedToast", { values: { name: clearedName } }) || `${clearedName} を地図から削除しました`);
     } catch (err) {
       console.error("Failed to clear node coordinates:", err);
     }
@@ -655,12 +655,12 @@
 
       <div class="space-y-2 text-xs">
         <div class="text-slate-500 dark:text-slate-400">
-          座標: <span class="font-mono text-slate-700 dark:text-slate-300">{contextLoc}</span>
+          {$_("location.coordinates") || "座標:"} <span class="font-mono text-slate-700 dark:text-slate-300">{contextLoc}</span>
         </div>
 
         {#if unplacedNodes.length === 0}
           <div class="rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-500/20 p-2.5 text-amber-600 dark:text-amber-400">
-            未配置のノードがありません。
+            {$_("location.noUnplacedNodes") || "未配置のノードがありません。"}
           </div>
         {:else}
           <label for="context-node-select" class="block font-semibold text-slate-800 dark:text-slate-200">

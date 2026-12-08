@@ -329,65 +329,65 @@
               </select>
             {:else if type === "snmp"}
               <select id="poll-mode" bind:value={mode} class={controlClass}>
-                <option value="">get (OID GET / 値取得)</option>
-                <option value="delta">delta (前回値との差分)</option>
-                <option value="ps">ps (1秒あたりの増分 rate)</option>
-                <option value="sysUpTime">sysUpTime (稼働時間・再起動検知)</option>
-                <option value="ifOperStatus">ifOperStatus (ポート稼働状態)</option>
-                <option value="traffic">traffic (トラフィック bps/pps)</option>
-                <option value="count">count (Walk マッチ行数カウント)</option>
-                <option value="process">process (プロセス一覧・変化検知)</option>
-                <option value="stats">stats (テーブル数値集計 sum/avg)</option>
-                <option value="hrSystemDate">hrSystemDate (システム時刻差分)</option>
-                <option value="script">script (snmpGet スクリプト)</option>
+                <option value="">{$_("polling.modes.snmpGet") || "get (OID GET / 値取得)"}</option>
+                <option value="delta">{$_("polling.modes.snmpDelta") || "delta (前回値との差分)"}</option>
+                <option value="ps">{$_("polling.modes.snmpPs") || "ps (1秒あたりの増分 rate)"}</option>
+                <option value="sysUpTime">{$_("polling.modes.snmpSysUpTime") || "sysUpTime (稼働時間・再起動検知)"}</option>
+                <option value="ifOperStatus">{$_("polling.modes.snmpIfOperStatus") || "ifOperStatus (ポート稼働状態)"}</option>
+                <option value="traffic">{$_("polling.modes.snmpTraffic") || "traffic (トラフィック bps/pps)"}</option>
+                <option value="count">{$_("polling.modes.snmpCount") || "count (Walk マッチ行数カウント)"}</option>
+                <option value="process">{$_("polling.modes.snmpProcess") || "process (プロセス一覧・変化検知)"}</option>
+                <option value="stats">{$_("polling.modes.snmpStats") || "stats (テーブル数値集計 sum/avg)"}</option>
+                <option value="hrSystemDate">{$_("polling.modes.snmpHrSystemDate") || "hrSystemDate (システム時刻差分)"}</option>
+                <option value="script">{$_("polling.modes.snmpScript") || "script (snmpGet スクリプト)"}</option>
               </select>
             {:else if type === "http" || type === "https"}
               <select id="poll-mode" bind:value={mode} class={controlClass}>
                 <option value="">{$_("polling.modeDefault")}</option>
-                <option value="hash">hash (コンテンツSHA256変化検知)</option>
-                <option value="metrics">metrics (サーバーメトリクス解析)</option>
-                <option value="metrics/json">metrics/json (JSONメトリクス)</option>
-                <option value="llm/openai">llm/openai (OpenAI/vLLM /v1/models)</option>
-                <option value="llm/ollama">llm/ollama (Ollama /api/tags)</option>
+                <option value="hash">{$_("polling.modes.httpHash") || "hash (コンテンツSHA256変化検知)"}</option>
+                <option value="metrics">{$_("polling.modes.httpMetrics") || "metrics (サーバーメトリクス解析)"}</option>
+                <option value="metrics/json">{$_("polling.modes.httpMetricsJson") || "metrics/json (JSONメトリクス)"}</option>
+                <option value="llm/openai">{$_("polling.modes.httpLlmOpenai") || "llm/openai (OpenAI/vLLM /v1/models)"}</option>
+                <option value="llm/ollama">{$_("polling.modes.httpLlmOllama") || "llm/ollama (Ollama /api/tags)"}</option>
               </select>
             {:else if type === "otel"}
               <select id="poll-mode" bind:value={mode} class={controlClass}>
-                <option value="metric">metric (メトリクス値監視)</option>
-                <option value="trace">trace (トレースエラー率・遅延監視)</option>
-                <option value="heartbeat">heartbeat (ハートビート受信途絶監視)</option>
+                <option value="metric">{$_("polling.modes.otelMetric") || "metric (メトリクス値監視)"}</option>
+                <option value="trace">{$_("polling.modes.otelTrace") || "trace (トレースエラー率・遅延監視)"}</option>
+                <option value="heartbeat">{$_("polling.modes.otelHeartbeat") || "heartbeat (ハートビート受信途絶監視)"}</option>
               </select>
             {:else if type === "env"}
               <select id="poll-mode" bind:value={mode} class={controlClass}>
-                <option value="weather">weather (気象・気圧・CAPE / Open-Meteo)</option>
-                <option value="quake">quake (地震情報 / P2P・JMA・USGS)</option>
-                <option value="liden">liden (落雷・雷雨リスク / 気象庁LIDEN・Open-Meteo)</option>
-                <option value="space">space (宇宙天気・太陽フレア・Kp指数 / NOAA)</option>
+                <option value="weather">{$_("polling.modes.envWeather") || "weather (気象・気圧・CAPE / Open-Meteo)"}</option>
+                <option value="quake">{$_("polling.modes.envQuake") || "quake (地震情報 / P2P・JMA・USGS)"}</option>
+                <option value="liden">{$_("polling.modes.envLiden") || "liden (落雷・雷雨リスク / 気象庁LIDEN・Open-Meteo)"}</option>
+                <option value="space">{$_("polling.modes.envSpace") || "space (宇宙天気・太陽フレア・Kp指数 / NOAA)"}</option>
               </select>
             {:else if type === "waf"}
               <select id="poll-mode" bind:value={mode} class={controlClass}>
-                <option value="stats">stats (ランタイムカウンタ・差分監視)</option>
-                <option value="log">log (Parquet WAFログ集計監視)</option>
+                <option value="stats">{$_("polling.modes.wafStats") || "stats (ランタイムカウンタ・差分監視)"}</option>
+                <option value="log">{$_("polling.modes.wafLog") || "log (Parquet WAFログ集計監視)"}</option>
               </select>
             {:else if type === "tcp" || type === "tls"}
               <select id="poll-mode" bind:value={mode} class={controlClass}>
                 <option value="">{type === "tls" ? "verify" : $_("polling.modeDefault")}</option>
                 {#if type === "tls"}
-                  <option value="cert">cert (サーバー証明書レポート)</option>
-                  <option value="pqc">pqc (PQC対応確認)</option>
+                  <option value="cert">{$_("polling.modes.tlsCert") || "cert (サーバー証明書レポート)"}</option>
+                  <option value="pqc">{$_("polling.modes.tlsPqc") || "pqc (PQC対応確認)"}</option>
                 {/if}
-                <option value="verify">verify (証明書検証)</option>
-                <option value="version">version (バージョン確認)</option>
-                <option value="expire">expire (有効期限確認)</option>
+                <option value="verify">{$_("polling.modes.tcpVerify") || "verify (証明書検証)"}</option>
+                <option value="version">{$_("polling.modes.tcpVersion") || "version (バージョン確認)"}</option>
+                <option value="expire">{$_("polling.modes.tcpExpire") || "expire (有効期限確認)"}</option>
               </select>
             {:else if type === "dns"}
               <select id="poll-mode" bind:value={mode} class={controlClass}>
-                <option value="ipaddr">ipaddr (A/AAAA・IP変化検知)</option>
-                <option value="addr">addr (正引き)</option>
-                <option value="host">host (逆引き)</option>
-                <option value="mx">mx (メールサーバー)</option>
-                <option value="ns">ns (ネームサーバー)</option>
-                <option value="txt">txt (テキストレコード)</option>
-                <option value="cname">cname (エイリアス)</option>
+                <option value="ipaddr">{$_("polling.modes.dnsIpaddr") || "ipaddr (A/AAAA・IP変化検知)"}</option>
+                <option value="addr">{$_("polling.modes.dnsAddr") || "addr (正引き)"}</option>
+                <option value="host">{$_("polling.modes.dnsHost") || "host (逆引き)"}</option>
+                <option value="mx">{$_("polling.modes.dnsMx") || "mx (メールサーバー)"}</option>
+                <option value="ns">{$_("polling.modes.dnsNs") || "ns (ネームサーバー)"}</option>
+                <option value="txt">{$_("polling.modes.dnsTxt") || "txt (テキストレコード)"}</option>
+                <option value="cname">{$_("polling.modes.dnsCname") || "cname (エイリアス)"}</option>
               </select>
             {:else if type === "stun"}
               <select id="poll-mode" bind:value={mode} class={controlClass}>
@@ -396,41 +396,41 @@
               </select>
             {:else if type === "syslog"}
               <select id="poll-mode" bind:value={mode} class={controlClass}>
-                <option value="">count (ログ件数カウント)</option>
-                <option value="pri">pri (プライオリティ別集計)</option>
-                <option value="stats">stats (統計集計)</option>
-                <option value="sigma">sigma (Sigma脅威検知ルール)</option>
+                <option value="">{$_("polling.modes.syslogCount") || "count (ログ件数カウント)"}</option>
+                <option value="pri">{$_("polling.modes.syslogPri") || "pri (プライオリティ別集計)"}</option>
+                <option value="stats">{$_("polling.modes.syslogStats") || "stats (統計集計)"}</option>
+                <option value="sigma">{$_("polling.modes.syslogSigma") || "sigma (Sigma脅威検知ルール)"}</option>
               </select>
             {:else if type === "trap" || type === "snmptrap"}
               <select id="poll-mode" bind:value={mode} class={controlClass}>
-                <option value="">count (TRAP件数カウント)</option>
-                <option value="stats">stats (統計集計)</option>
+                <option value="">{$_("polling.modes.trapCount") || "count (TRAP件数カウント)"}</option>
+                <option value="stats">{$_("polling.modes.syslogStats") || "stats (統計集計)"}</option>
               </select>
             {:else if type === "arplog"}
               <select id="poll-mode" bind:value={mode} class={controlClass}>
-                <option value="">count (ARPイベントカウント)</option>
-                <option value="stats">stats (統計集計)</option>
+                <option value="">{$_("polling.modes.arpCount") || "count (ARPイベントカウント)"}</option>
+                <option value="stats">{$_("polling.modes.syslogStats") || "stats (統計集計)"}</option>
               </select>
             {:else if type === "netflow"}
               <select id="poll-mode" bind:value={mode} class={controlClass}>
-                <option value="traffic">traffic (流量 bps/pps)</option>
-                <option value="count">count (フロー件数)</option>
-                <option value="stats">stats (統計集計)</option>
+                <option value="traffic">{$_("polling.modes.flowTraffic") || "traffic (流量 bps/pps)"}</option>
+                <option value="count">{$_("polling.modes.flowCount") || "count (フロー件数)"}</option>
+                <option value="stats">{$_("polling.modes.syslogStats") || "stats (統計集計)"}</option>
               </select>
             {:else if type === "gnmi"}
               <select id="poll-mode" bind:value={mode} class={controlClass}>
-                <option value="">get (テレメトリ取得)</option>
-                <option value="subscribe">subscribe (購読ストリーム)</option>
+                <option value="">{$_("polling.modes.gnmiGet") || "get (テレメトリ取得)"}</option>
+                <option value="subscribe">{$_("polling.modes.gnmiSubscribe") || "subscribe (購読ストリーム)"}</option>
               </select>
             {:else if type === "mqtt"}
               <select id="poll-mode" bind:value={mode} class={controlClass}>
-                <option value="">subscribe (トピック購読)</option>
-                <option value="connect">connect (接続確認・RTT)</option>
+                <option value="">{$_("polling.modes.mqttSubscribe") || "subscribe (トピック購読)"}</option>
+                <option value="connect">{$_("polling.modes.mqttConnect") || "connect (接続確認・RTT)"}</option>
               </select>
             {:else if type === "email"}
               <select id="poll-mode" bind:value={mode} class={controlClass}>
-                <option value="">stats (メール件数・サイズ)</option>
-                <option value="login">login (接続確認・RTT)</option>
+                <option value="">{$_("polling.modes.emailStats") || "stats (メール件数・サイズ)"}</option>
+                <option value="login">{$_("polling.modes.emailLogin") || "login (接続確認・RTT)"}</option>
               </select>
             {:else if type === "radius"}
               <select id="poll-mode" bind:value={mode} class={controlClass}>
@@ -439,7 +439,7 @@
               </select>
             {:else if type === "twlogeye"}
               <select id="poll-mode" bind:value={mode} class={controlClass}>
-                <option value="">notify (通知監視)</option>
+                <option value="">{$_("polling.modes.twlogeyeNotify") || "notify (通知監視)"}</option>
                 <option value="report.syslog">report.syslog</option>
                 <option value="report.trap">report.trap</option>
                 <option value="report.netflow">report.netflow</option>
@@ -681,10 +681,10 @@
             id="ai-script-input"
             type="text"
             bind:value={aiScriptPurpose}
-            placeholder="例: HTTPステータスが200かつRTTが500ms以内"
+            placeholder={$_("polling.aiScriptPlaceholder") || "例: HTTPステータスが200かつRTTが500ms以内"}
             class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 p-2.5 text-xs text-slate-900 dark:text-slate-100 focus:border-cyan-500 focus:outline-none"
           />
-          <p class="text-[10px] text-slate-400">※TWSNMP規約に従い、正常時にtrue、障害時にfalseとなるJavaScript式を自動構築します。</p>
+          <p class="text-[10px] text-slate-400">{$_("polling.aiScriptHint") || "※TWSNMP規約に従い、正常時にtrue、障害時にfalseとなるJavaScript式を自動構築します。"}</p>
         </div>
 
         <div class="flex justify-end">
@@ -712,7 +712,7 @@
 
         {#if generatedScript}
           <div class="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
-            <span class="font-bold text-slate-700 dark:text-slate-300">生成された判定式:</span>
+            <span class="font-bold text-slate-700 dark:text-slate-300">{$_("polling.aiScriptGeneratedLabel") || "生成された判定式:"}</span>
             <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-950 p-3 font-mono text-xs text-emerald-400 overflow-x-auto">
               <code>{generatedScript}</code>
             </div>

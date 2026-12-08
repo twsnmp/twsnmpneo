@@ -450,7 +450,7 @@
       editNameModalOpen = false;
       await loadAll();
     } catch (err: any) {
-      alert("名前の変更に失敗しました: " + (err.message || err));
+      alert($_("report.renameFailed", { values: { error: err.message || err } }) || ("名前の変更に失敗しました: " + (err.message || err)));
     }
   };
 

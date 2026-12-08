@@ -161,8 +161,8 @@
           status = {
             state: "error",
             progress: 0,
-            message: "再接続タイムアウト",
-            error: "サーバーの再起動の確認にタイムアウトしました。手動で画面を更新してください。",
+            message: $_("system.reconnectTimeout") || "再接続タイムアウト",
+            error: $_("system.reconnectTimeoutDesc") || "サーバーの再起動の確認にタイムアウトしました。手動で画面を更新してください。",
           };
         }
       }

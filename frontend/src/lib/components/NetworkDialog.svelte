@@ -219,7 +219,7 @@
         {#if errorMsg}
           <div class="flex items-center gap-2 rounded-xl border border-amber-800/40 bg-amber-950/40 p-3.5 text-xs font-medium text-amber-300 shadow-sm">
             <AlertTriangle class="h-4 w-4 text-amber-400 shrink-0" />
-            <span>SNMP状態: {errorMsg}</span>
+            <span>{$_('network.snmpStatus', { values: { error: errorMsg } }) || `SNMP状態: ${errorMsg}`}</span>
           </div>
         {/if}
 

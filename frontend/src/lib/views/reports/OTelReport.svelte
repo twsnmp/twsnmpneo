@@ -366,7 +366,7 @@
     {#if totalPages > 1}
       <div class="flex items-center justify-between p-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40 text-xs">
         <span class="text-slate-500">
-          {(page - 1) * pageSize + 1} - {Math.min(page * pageSize, filteredMetrics.length)} / {filteredMetrics.length} 系列
+          {(page - 1) * pageSize + 1} - {Math.min(page * pageSize, filteredMetrics.length)} / {filteredMetrics.length} {$_("report.unitSeries") || "系列"}
         </span>
         <div class="flex items-center gap-1">
           <button

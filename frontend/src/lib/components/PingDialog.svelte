@@ -656,7 +656,7 @@
             class={`flex items-center gap-1.5 border-b-2 px-3 py-2 transition-colors cursor-pointer ${activeTab === "ai" ? "border-cyan-500 text-cyan-600 dark:text-cyan-400 font-bold" : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"}`}
           >
             <Sparkles class="h-3.5 w-3.5 text-cyan-500" />
-            <span>AI品質診断</span>
+            <span>{$_("Ping.aiTabTitle") || "AI品質診断"}</span>
           </button>
         {/if}
       </div>
@@ -769,9 +769,9 @@
             <div class="flex flex-wrap items-center justify-between gap-3 bg-slate-50 dark:bg-slate-900/60 px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-800">
               <div class="flex items-center gap-3">
                 <div class="text-xs">
-                  <span class="text-slate-500 dark:text-slate-400">対象:</span>
+                  <span class="text-slate-500 dark:text-slate-400">{$_("Ping.aiTargetLabel") || "対象:"}</span>
                   <span class="font-bold text-slate-800 dark:text-slate-100 font-mono ml-1">{ip}</span>
-                  <span class="text-slate-400 text-[11px] ml-2">({results.length} 回送信 / MTR: {mtrHops.length} ホップ)</span>
+                  <span class="text-slate-400 text-[11px] ml-2">({$_("Ping.aiStatsSummary", { values: { sent: results.length, hops: mtrHops.length } }) || `${results.length} 回送信 / MTR: ${mtrHops.length} ホップ`})</span>
                 </div>
               </div>
 
@@ -802,10 +802,10 @@
                 >
                   {#if aiLoading}
                     <RefreshCw class="h-3.5 w-3.5 animate-spin" />
-                    <span>AI診断中...</span>
+                    <span>{$_("Ping.aiDiagnosing") || "AI診断中..."}</span>
                   {:else}
                     <Sparkles class="h-3.5 w-3.5" />
-                    <span>{aiResult ? "再診断を実行" : "AI品質診断を実行"}</span>
+                    <span>{aiResult ? ($_("Ping.aiRediagnoseBtn") || "再診断を実行") : ($_("Ping.aiRunDiagnosisBtn") || "AI品質診断を実行")}</span>
                   {/if}
                 </button>
               </div>
@@ -816,7 +816,7 @@
               <div class="flex flex-col items-center justify-center p-12 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/30">
                 <AnimatedCatLogo mode="loading" size="lg" />
                 <span class="text-xs font-semibold text-cyan-600 dark:text-cyan-400 mt-3 animate-pulse">
-                  Ping応答データ・MTR経路情報をマルチLLMで分析中...
+                  {$_("Ping.aiAnalyzingPing") || "Ping応答データ・MTR経路情報をマルチLLMで分析中..."}
                 </span>
               </div>
             {/if}
@@ -832,7 +832,7 @@
             {#if !aiResult && !aiLoading && !aiError}
               <div class="flex flex-col items-center justify-center p-12 text-center text-slate-400 rounded-xl border border-slate-200 dark:border-slate-800">
                 <Sparkles class="h-10 w-10 text-cyan-500/40 mb-3" />
-                <p class="text-xs font-medium">「AI品質診断を実行」ボタンをクリックすると、応答時間のジッター、パケット損失率、経路のボトルネックをAIが総合診断します。</p>
+                <p class="text-xs font-medium">{$_("Ping.aiIdlePrompt") || "「AI品質診断を実行」ボタンをクリックすると、応答時間のジッター、パケット損失率、経路のボトルネックをAIが総合診断します。"}</p>
               </div>
             {/if}
 
@@ -841,7 +841,7 @@
               <div class="space-y-4">
                 <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3">
                   <div class="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
-                    <span class="text-xs font-bold text-slate-700 dark:text-slate-300">ネットワーク品質診断レポート</span>
+                    <span class="text-xs font-bold text-slate-700 dark:text-slate-300">{$_("Ping.aiReportTitle") || "ネットワーク品質診断レポート"}</span>
                     <button
                       type="button"
                       onclick={handleCopyAIDiagnosis}
@@ -849,10 +849,10 @@
                     >
                       {#if aiCopied}
                         <Check class="h-3.5 w-3.5 text-emerald-500" />
-                        <span class="text-emerald-600 font-semibold">コピー完了</span>
+                        <span class="text-emerald-600 font-semibold">{$_("common.copied") || "コピー完了"}</span>
                       {:else}
                         <Copy class="h-3.5 w-3.5" />
-                        <span>診断をコピー</span>
+                        <span>{$_("Ping.copyDiagnosis") || "診断をコピー"}</span>
                       {/if}
                     </button>
                   </div>

@@ -304,7 +304,7 @@
       <button
         onclick={() => (showAIAssistDialog = true)}
         class="flex items-center gap-1.5 rounded-xl border border-cyan-500/30 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-600 dark:text-cyan-400 px-3.5 py-1.5 text-xs font-bold transition-all cursor-pointer shadow-xs"
-        title="AIポーリング作成支援"
+        title={$_('polling.aiAssistTitle') || 'AIポーリング作成支援'}
       >
         <Sparkles class="h-3.5 w-3.5" />
         <span>{$_('polling.aiAssistBtn') || 'AI作成支援'}</span>

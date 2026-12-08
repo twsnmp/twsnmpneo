@@ -290,7 +290,7 @@
       {#if loading}
         <div class="flex flex-col items-center justify-center py-16 gap-3">
           <Loader2 class="h-8 w-8 animate-spin text-blue-500" />
-          <span class="text-sm text-slate-500">読み込み中...</span>
+          <span class="text-sm text-slate-500">{$_("common.loading") || "読み込み中..."}</span>
         </div>
       {:else if showStats}
         <!-- Running Progress Statistics -->
@@ -326,7 +326,7 @@
           <!-- SNMP Detection -->
           <div class="space-y-1.5">
             <div class="flex justify-between text-xs font-semibold">
-              <span class="text-amber-600 dark:text-amber-400">SNMP応答</span>
+              <span class="text-amber-600 dark:text-amber-400">{$_("Discover.SnmpResponse") || "SNMP応答"}</span>
               <span class="font-mono text-amber-600 dark:text-amber-400">{stats.Snmp} / {stats.Found}</span>
             </div>
             <div class="w-full h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">

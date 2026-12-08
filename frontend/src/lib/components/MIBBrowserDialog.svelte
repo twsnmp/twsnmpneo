@@ -576,10 +576,10 @@
             type="button"
             onclick={() => (showAISearch = !showAISearch)}
             class="flex items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-3 py-1.5 text-xs font-semibold text-cyan-700 hover:bg-cyan-500/20 dark:border-cyan-500/40 dark:bg-cyan-950/60 dark:text-cyan-300 dark:hover:bg-cyan-900/60 transition-colors cursor-pointer"
-            title="自然言語でMIB/OIDを検索"
+            title={$_("mib.aiSearchTooltip") || "自然言語でMIB/OIDを検索"}
           >
             <Sparkles class="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
-            <span>AI MIB検索</span>
+            <span>{$_("mib.aiSearchBtn") || "AI MIB検索"}</span>
           </button>
 
           <select
@@ -612,7 +612,7 @@
             <div class="flex items-center justify-between">
               <span class="text-xs font-bold text-cyan-800 dark:text-cyan-300 flex items-center gap-1.5">
                 <Sparkles class="h-3.5 w-3.5" />
-                <span>AI自然言語MIB/OID検索</span>
+                <span>{$_("mib.aiSearchTitle") || "AI自然言語MIB/OID検索"}</span>
               </span>
               <div class="inline-flex rounded-md border border-slate-200 dark:border-slate-700 p-0.5 text-[10px] bg-white dark:bg-slate-900">
                 <button
@@ -648,10 +648,10 @@
               >
                 {#if aiSearchLoading}
                   <RefreshCw class="h-3 w-3 animate-spin" />
-                  <span>検索中...</span>
+                  <span>{$_("mib.searching") || "検索中..."}</span>
                 {:else}
                   <Search class="h-3 w-3" />
-                  <span>検索</span>
+                  <span>{$_("mib.searchBtn") || "検索"}</span>
                 {/if}
               </button>
             </div>
@@ -659,7 +659,7 @@
             {#if aiSearchLoading}
               <div class="py-4 flex flex-col items-center justify-center">
                 <AnimatedCatLogo mode="loading" size="sm" />
-                <span class="text-[11px] text-cyan-600 dark:text-cyan-400 mt-2">MIBデータベースを推論照合中...</span>
+                <span class="text-[11px] text-cyan-600 dark:text-cyan-400 mt-2">{$_("mib.inferringMib") || "MIBデータベースを推論照合中..."}</span>
               </div>
             {/if}
 
@@ -669,7 +669,7 @@
 
             {#if aiSuggestions.length > 0}
               <div class="space-y-1.5 pt-1">
-                <span class="text-[11px] font-bold text-slate-500 dark:text-slate-400">候補 (クリックで選択して取得):</span>
+                <span class="text-[11px] font-bold text-slate-500 dark:text-slate-400">{$_("mib.candidatesPrompt") || "候補 (クリックで選択して取得):"}</span>
                 <div class="max-h-48 overflow-y-auto space-y-1 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1.5">
                   {#each aiSuggestions as s}
                     <button
@@ -779,10 +779,10 @@
                   showAIExplainModal = true;
                 }}
                 class="flex items-center gap-1.5 rounded-md border border-cyan-500/40 bg-cyan-500/10 px-2.5 py-1 text-xs font-bold text-cyan-700 hover:bg-cyan-500/20 dark:border-cyan-500/40 dark:bg-cyan-950/60 dark:text-cyan-300 dark:hover:bg-cyan-900/60 transition-colors cursor-pointer"
-                title="取得結果をAIで分析・解説"
+                title={$_("mib.aiExplainTooltip") || "取得結果をAIで分析・解説"}
               >
                 <Sparkles class="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
-                <span>AI解説</span>
+                <span>{$_("mib.aiExplainBtn") || "AI解説"}</span>
               </button>
             {/if}
           </div>
@@ -1043,7 +1043,7 @@
       <div class="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950">
         <div class="flex items-center gap-2.5 text-base font-bold text-cyan-600 dark:text-cyan-400">
           <Sparkles class="h-5 w-5" />
-          <span>AI MIB解説・診断 (AI MIB Explanation)</span>
+          <span>{$_("mib.aiExplainModalTitle") || "AI MIB解説・診断"}</span>
         </div>
         <div class="flex items-center gap-3">
           <div class="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 p-0.5 text-xs bg-white dark:bg-slate-900">
@@ -1075,9 +1075,9 @@
       <div class="flex-1 flex flex-col min-h-0 overflow-y-auto p-6 space-y-4">
         <div class="flex items-center justify-between bg-slate-50 dark:bg-slate-800/60 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs">
           <div>
-            <span class="font-bold text-slate-700 dark:text-slate-300">対象: </span>
+            <span class="font-bold text-slate-700 dark:text-slate-300">{$_("mib.aiTargetLabel") || "対象:"} </span>
             <span class="font-semibold text-cyan-600 dark:text-cyan-400">{targetName} ({lastQueryName || nameOrOid})</span>
-            <span class="text-slate-400 ml-2">({results.length} 件取得済み)</span>
+            <span class="text-slate-400 ml-2">({$_("mib.aiResultsCount", { values: { count: results.length } }) || `${results.length} 件取得済み`})</span>
           </div>
           <button
             type="button"
@@ -1087,10 +1087,10 @@
           >
             {#if aiExplainLoading}
               <RefreshCw class="h-3.5 w-3.5 animate-spin" />
-              <span>AI推論中...</span>
+              <span>{$_("mib.aiInferring") || "AI推論中..."}</span>
             {:else}
               <Sparkles class="h-3.5 w-3.5" />
-              <span>{aiExplainResult ? "再解説を実行" : "AI解説を生成"}</span>
+              <span>{aiExplainResult ? ($_("mib.aiReexplainBtn") || "再解説を実行") : ($_("mib.aiGenerateExplainBtn") || "AI解説を生成")}</span>
             {/if}
           </button>
         </div>
@@ -1099,7 +1099,7 @@
           <div class="flex flex-col items-center justify-center p-12 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/30">
             <AnimatedCatLogo mode="loading" size="lg" />
             <span class="text-xs font-semibold text-cyan-600 dark:text-cyan-400 mt-3 animate-pulse">
-              SNMP取得データをマルチLLMで分析中...
+              {$_("mib.aiAnalyzingSnmp") || "SNMP取得データをマルチLLMで分析中..."}
             </span>
           </div>
         {/if}
@@ -1113,7 +1113,7 @@
         {#if !aiExplainResult && !aiExplainLoading && !aiExplainError}
           <div class="flex-1 flex flex-col items-center justify-center p-8 text-center text-slate-400">
             <Sparkles class="h-10 w-10 text-cyan-500/40 mb-3" />
-            <p class="text-xs font-medium">「AI解説を生成」ボタンをクリックすると、取得したMIBデータの意味や状態をAIがわかりやすく解説します。</p>
+            <p class="text-xs font-medium">{$_("mib.aiIdlePrompt") || "「AI解説を生成」ボタンをクリックすると、取得したMIBデータの意味や状態をAIがわかりやすく解説します。"}</p>
           </div>
         {/if}
 
@@ -1121,7 +1121,7 @@
           <div class="space-y-4">
             <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-5 space-y-3">
               <div class="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
-                <span class="text-xs font-bold text-slate-700 dark:text-slate-300">詳細解説 &amp; 診断結果</span>
+                <span class="text-xs font-bold text-slate-700 dark:text-slate-300">{$_("mib.aiResultTitle") || "詳細解説 & 診断結果"}</span>
                 <button
                   type="button"
                   onclick={handleCopyAIExplain}
@@ -1129,10 +1129,10 @@
                 >
                   {#if aiExplainCopied}
                     <Check class="h-3.5 w-3.5 text-emerald-500" />
-                    <span class="text-emerald-600 font-semibold">コピー完了</span>
+                    <span class="text-emerald-600 font-semibold">{$_("common.copied") || "コピー完了"}</span>
                   {:else}
                     <Copy class="h-3.5 w-3.5" />
-                    <span>解説をコピー</span>
+                    <span>{$_("mib.copyExplanation") || "解説をコピー"}</span>
                   {/if}
                 </button>
               </div>

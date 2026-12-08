@@ -637,7 +637,7 @@
                 onclick={() => (showUpdateModal = true)}
                 class="text-[10px] text-cyan-600 dark:text-cyan-400 hover:underline font-medium"
               >
-                詳細を見る &rarr;
+                {$_("common.viewDetails") || "詳細を見る"} &rarr;
               </button>
             {/if}
           </div>

@@ -2,6 +2,7 @@
   import type { NodeEnt, PollingEnt } from '$lib/api';
   import { saveNode, deleteNode } from '$lib/api';
   import { showConfirm } from '../stores/modalStore';
+  import { _ } from 'svelte-i18n';
   import { Server, Plus, Trash2, Edit2, CheckCircle, AlertTriangle, AlertCircle, HelpCircle } from '@lucide/svelte';
 
   let { nodes = [], pollings = [], onRefresh }: {
@@ -51,10 +52,10 @@
 
   async function handleDelete(id: string) {
     const ok = await showConfirm({
-      title: 'ノード削除の確認',
-      message: 'このノードを削除してもよろしいですか？',
+      title: $_('common.confirmDelete') || 'ノード削除の確認',
+      message: $_('common.confirmDeleteNodeMsg') || 'このノードを削除してもよろしいですか？',
       type: 'danger',
-      confirmText: '削除',
+      confirmText: $_('common.delete') || '削除',
     });
     if (!ok) return;
     await deleteNode(id);

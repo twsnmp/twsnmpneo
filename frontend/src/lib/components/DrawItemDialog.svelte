@@ -86,15 +86,15 @@
     const v = (varName || "").toLowerCase();
     if (v === "rtt") {
       if (typeof rawVal === "number" && rawVal > 1000) {
-        return { format: "%.2f ms", scale: 0.000001, desc: "ms (ナノ秒変換)" };
+        return { format: "%.2f ms", scale: 0.000001, desc: $_("DrawItem.rec.rttNs") || "ms (ナノ秒変換)" };
       }
       return { format: "%.2f ms", scale: 1.0, desc: "ms" };
     }
     if (v.includes("bps") || v === "traffic" || v === "throughput") {
-      return { format: "BPS", scale: 1.0, desc: "自動単位(bps/Mbps/Gbps)" };
+      return { format: "BPS", scale: 1.0, desc: $_("DrawItem.rec.bps") || "自動単位(bps/Mbps/Gbps)" };
     }
     if (v.includes("pps")) {
-      return { format: "PPS", scale: 1.0, desc: "自動パケット数(PPS)" };
+      return { format: "PPS", scale: 1.0, desc: $_("DrawItem.rec.pps") || "自動パケット数(PPS)" };
     }
     if (
       v.includes("cpu") ||
@@ -104,54 +104,54 @@
       v.includes("util")
     ) {
       if (typeof rawVal === "number" && rawVal <= 1.0 && rawVal > 0) {
-        return { format: "%.1f%%", scale: 100.0, desc: "パーセント (0-1比率)" };
+        return { format: "%.1f%%", scale: 100.0, desc: $_("DrawItem.rec.pctRatio") || "パーセント (0-1比率)" };
       }
-      return { format: "%.1f%%", scale: 1.0, desc: "パーセント (%)" };
+      return { format: "%.1f%%", scale: 1.0, desc: $_("DrawItem.rec.pct") || "パーセント (%)" };
     }
     if (v.includes("temp")) {
-      return { format: "%.1f ℃", scale: 1.0, desc: "温度 (℃)" };
+      return { format: "%.1f ℃", scale: 1.0, desc: $_("DrawItem.rec.temp") || "温度 (℃)" };
     }
     if (v.includes("humid")) {
-      return { format: "%.1f%%", scale: 1.0, desc: "湿度 (%)" };
+      return { format: "%.1f%%", scale: 1.0, desc: $_("DrawItem.rec.humid") || "湿度 (%)" };
     }
     if (v === "pressure" || v === "pressure_msl") {
-      return { format: "%.1f hPa", scale: 1.0, desc: "気圧 (hPa)" };
+      return { format: "%.1f hPa", scale: 1.0, desc: $_("DrawItem.rec.pressure") || "気圧 (hPa)" };
     }
     if (v === "pressure_diff_3h") {
-      return { format: "%+.1f hPa/3h", scale: 1.0, desc: "3時間気圧変化 (hPa)" };
+      return { format: "%+.1f hPa/3h", scale: 1.0, desc: $_("DrawItem.rec.pressureDiff3h") || "3時間気圧変化 (hPa)" };
     }
     if (v === "cape") {
-      return { format: "%.0f J/kg", scale: 1.0, desc: "大気不安定度 (CAPE)" };
+      return { format: "%.0f J/kg", scale: 1.0, desc: $_("DrawItem.rec.cape") || "大気不安定度 (CAPE)" };
     }
     if (v === "kp_index") {
-      return { format: "Kp %.1f", scale: 1.0, desc: "地磁気嵐 Kp指数" };
+      return { format: "Kp %.1f", scale: 1.0, desc: $_("DrawItem.rec.kpIndex") || "地磁気嵐 Kp指数" };
     }
     if (v === "flare_score") {
-      return { format: "%.2f", scale: 1.0, desc: "太陽フレア等級スコア" };
+      return { format: "%.2f", scale: 1.0, desc: $_("DrawItem.rec.flareScore") || "太陽フレア等級スコア" };
     }
     if (v === "strike_count" || v === "close_count") {
-      return { format: "%.0f strikes", scale: 1.0, desc: "落雷数" };
+      return { format: "%.0f strikes", scale: 1.0, desc: $_("DrawItem.rec.strikes") || "落雷数" };
     }
     if (v === "nearest_km" || v === "distance_km") {
-      return { format: "%.1f km", scale: 1.0, desc: "距離 (km)" };
+      return { format: "%.1f km", scale: 1.0, desc: $_("DrawItem.rec.distance") || "距離 (km)" };
     }
     if (v === "intensity" || v === "max_intensity") {
-      return { format: "震度 %.1f", scale: 1.0, desc: "震度 (JMA)" };
+      return { format: $_("DrawItem.rec.intensityFormat") || "震度 %.1f", scale: 1.0, desc: $_("DrawItem.rec.intensity") || "震度 (JMA)" };
     }
     if (v === "wind" || v === "wind_gust") {
-      return { format: "%.1f m/s", scale: 1.0, desc: "風速 (m/s)" };
+      return { format: "%.1f m/s", scale: 1.0, desc: $_("DrawItem.rec.wind") || "風速 (m/s)" };
     }
     if (v.includes("volt")) {
-      return { format: "%.2f V", scale: 1.0, desc: "電圧 (V)" };
+      return { format: "%.2f V", scale: 1.0, desc: $_("DrawItem.rec.volt") || "電圧 (V)" };
     }
     if (v === "loss") {
-      return { format: "%.1f%%", scale: 1.0, desc: "パケット損失率 (%)" };
+      return { format: "%.1f%%", scale: 1.0, desc: $_("DrawItem.rec.loss") || "パケット損失率 (%)" };
     }
     if (v === "load") {
-      return { format: "LOAD=%.2f", scale: 1.0, desc: "システム負荷" };
+      return { format: "LOAD=%.2f", scale: 1.0, desc: $_("DrawItem.rec.load") || "システム負荷" };
     }
     if (v === "count") {
-      return { format: "COUNT=%.0f", scale: 1.0, desc: "回数" };
+      return { format: "COUNT=%.0f", scale: 1.0, desc: $_("DrawItem.rec.count") || "回数" };
     }
     return null;
   };

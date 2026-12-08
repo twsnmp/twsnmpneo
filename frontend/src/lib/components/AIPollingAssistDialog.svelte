@@ -208,7 +208,7 @@
 
           <!-- Prompt Preset Chips -->
           <div class="flex flex-wrap gap-1.5 pt-1">
-            <span class="text-[11px] text-slate-400 flex items-center pr-1">例:</span>
+            <span class="text-[11px] text-slate-400 flex items-center pr-1">{$_('common.examplePrefix') || '例:'}</span>
             {#each presets as p}
               <button
                 type="button"

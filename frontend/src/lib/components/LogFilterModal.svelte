@@ -424,7 +424,7 @@
           {#if draft.single}
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div class="space-y-1">
-                <div class="font-semibold text-slate-700 dark:text-slate-300">IP アドレス (Src / Dst)</div>
+                <div class="font-semibold text-slate-700 dark:text-slate-300">{$_('log.filterModal.ipAddressSrcDst') || 'IP アドレス (Src / Dst)'}</div>
                 <input
                   type="text"
                   placeholder="192.168.1.1..."
@@ -433,7 +433,7 @@
                 />
               </div>
               <div class="space-y-1">
-                <div class="font-semibold text-slate-700 dark:text-slate-300">ポート (Src / Dst)</div>
+                <div class="font-semibold text-slate-700 dark:text-slate-300">{$_('log.filterModal.portSrcDst') || 'ポート (Src / Dst)'}</div>
                 <input
                   type="text"
                   placeholder="80, 443, 22..."
@@ -564,7 +564,7 @@
             {#if draft.single}
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div class="space-y-1">
-                  <div class="font-semibold text-slate-700 dark:text-slate-300">IP アドレス (Src / Dst)</div>
+                  <div class="font-semibold text-slate-700 dark:text-slate-300">{$_('log.filterModal.ipAddressSrcDst') || 'IP アドレス (Src / Dst)'}</div>
                   <input
                     type="text"
                     placeholder="192.168.1.1..."
@@ -573,7 +573,7 @@
                   />
                 </div>
                 <div class="space-y-1">
-                  <div class="font-semibold text-slate-700 dark:text-slate-300">ポート (Src / Dst)</div>
+                  <div class="font-semibold text-slate-700 dark:text-slate-300">{$_('log.filterModal.portSrcDst') || 'ポート (Src / Dst)'}</div>
                   <input
                     type="text"
                     placeholder="80, 443..."
