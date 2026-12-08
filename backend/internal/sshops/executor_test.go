@@ -150,3 +150,24 @@ func TestComputeLineDiff(t *testing.T) {
 		t.Fatalf("expected added description line in diff, got:\n%s", diff)
 	}
 }
+
+func TestUploadContentValidation(t *testing.T) {
+	ctx := context.Background()
+	node := &datastore.NodeEnt{ID: "n1", Name: "r1", IP: "127.0.0.1"}
+	if err := UploadContent(ctx, nil, node, "/etc/ssl/cert.pem\nrm -rf /", []byte("x"), "0644", 22, 5); err == nil {
+		t.Fatalf("expected error for remotePath with newline")
+	}
+	if err := UploadContent(ctx, nil, node, "/etc/ssl/cert.pem", []byte("x"), "0644;id", 22, 5); err == nil {
+		t.Fatalf("expected error for invalid fileMode")
+	}
+}
+
+func TestBatchExecuteCapsConcurrency(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	nodes := []*datastore.NodeEnt{{ID: "n1", Name: "r1", IP: "127.0.0.1"}}
+	results := BatchExecute(ctx, nil, nodes, "show version", 22, 1, 1000000)
+	if len(results) != 1 {
+		t.Fatalf("expected 1 result, got %d", len(results))
+	}
+}

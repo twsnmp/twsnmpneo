@@ -181,10 +181,15 @@ func ExecuteCommand(ctx context.Context, store datastore.DataStore, node *datast
 	return res
 }
 
+const maxBatchConcurrency = 50
+
 // BatchExecute runs an SSH command concurrently across multiple nodes with bounded parallelism.
 func BatchExecute(ctx context.Context, store datastore.DataStore, nodes []*datastore.NodeEnt, cmd string, port int, timeoutSec int, concurrency int) []ExecResult {
 	if concurrency <= 0 {
 		concurrency = 5
+	}
+	if concurrency > maxBatchConcurrency {
+		concurrency = maxBatchConcurrency
 	}
 	results := make([]ExecResult, len(nodes))
 	sem := make(chan struct{}, concurrency)
@@ -222,8 +227,14 @@ func UploadContent(ctx context.Context, store datastore.DataStore, node *datasto
 	if strings.TrimSpace(remotePath) == "" {
 		return fmt.Errorf("remote path is required")
 	}
+	if strings.ContainsAny(remotePath, "\x00\r\n") {
+		return fmt.Errorf("invalid remote path")
+	}
 	if fileMode == "" {
 		fileMode = "0644"
+	}
+	if !isValidOctalMode(fileMode) {
+		return fmt.Errorf("invalid file mode %q", fileMode)
 	}
 	if port <= 0 || port > 65535 {
 		port = 22
@@ -265,6 +276,18 @@ func UploadContent(ctx context.Context, store datastore.DataStore, node *datasto
 		return fmt.Errorf("upload %s failed: %v (%s)", remotePath, err, strings.TrimSpace(string(out)))
 	}
 	return nil
+}
+
+func isValidOctalMode(mode string) bool {
+	if len(mode) != 3 && len(mode) != 4 {
+		return false
+	}
+	for i := 0; i < len(mode); i++ {
+		if mode[i] < '0' || mode[i] > '7' {
+			return false
+		}
+	}
+	return true
 }
 
 // HashContent returns the hex-encoded SHA-256 hash of content.
