@@ -81,7 +81,7 @@ To prevent false positives on legitimate network management workflows, `ApplyTWS
 
 ### Path Exclusions & Disabling Rules
 
-* **`ExcludedPaths`**: Exempt specific URI paths from WAF inspection using exact matches or trailing-slash prefix matches.
+* **`ExcludedPaths`**: Exempt specific URI paths from WAF inspection using exact matches or trailing-slash prefix matches (paths starting with `//` or `/\` are rejected).
 * **`DisabledRuleIDs`**: Disable specific OWASP CRS rule IDs via `SecRuleRemoveById`. You can also disable noisy rules directly from the WAF Analytics View.
 
 ---

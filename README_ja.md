@@ -52,7 +52,7 @@
 
 ### 3. ネイティブ AI & 内蔵 MCP (Model Context Protocol) サーバー
 - **Streamable HTTP MCP サーバー (`/api/mcp`)**: 46種の運用・診断ツール（ノード/ライン/ポーリング CRUD、NetJSON トポロジー・スナップショット差分取得、即時チェック、NetFlow 検索、AI 異常検知スコア、ポーリング相関分析、OTel メトリクス/トレース、各種レポート、センサー種別フィルタ等）と32種のプロンプトテンプレートを AI エージェント（Cursor, Claude Desktop, Antigravity など）に提供（セキュリティ強化のため初期状態では無効、JWT `auth` モードがデフォルト）。
-- **マルチLLMエンジン (`tensai` v0.0.35+)**: Gemini（デフォルト `gemini-3.5-flash-lite`、429/5xx 一時エラーに対する指数バックオフ自動リトライ・思考パート除外対応）、OpenAI, Claude, ローカル Ollama への接続、思考モデル（Thinking models）対応、タイムアウト延長（15分）、および WebGPU オフライン推論に対応。定期日報の AI 要約生成でも一時的な LLM エラー時に自動リトライを行います。
+- **マルチLLMエンジン (`tensai` v0.0.37+)**: Gemini（デフォルト `gemini-3.5-flash-lite`、429/5xx 一時エラーに対する指数バックオフ自動リトライ・思考パート除外対応）、OpenAI, Claude, ローカル Ollama への接続、思考モデル（Thinking models）対応、タイムアウト延長（15分）、WebGPU オフライン推論、および Pure-Go ModernBERT テキスト埋め込み（`Ruri v3` 等）に対応。定期日報の AI 要約生成でも一時的な LLM エラー時に自動リトライを行います。
 - **ワンクリック AI 診断**: イベントログの原因分析、全レポート画面（Syslog, TRAP, NetFlow, IP, ARP, Sensor, MQTT, OTel 等）での統計データAI診断（Markdown表示、WAITアニメーション）、ノード健全性診断。
 - **OTel APM & AI/LLM ポーリング**: OTel メトリック集計・トレースエラー率/P95レイテンシ・ハートビート監視ポーリング、OTelView からのワンクリックポーリング作成、HTTP ポーリングによる OpenAI 互換 / Ollama API の死活・RTT・モデル数監視。
 
@@ -89,7 +89,7 @@
 ### 7. NetJSON トポロジー・階層型 IPAM・SSH 一括運用 & エンタープライズ監視
 - **NetJSON トポロジー & スナップショット差分比較**: 標準 **NetJSON (`NetworkGraph`)** 形式でのトポロジーエクスポート/インポート（`GET /api/topology`, `POST /api/topology/receive`）、スナップショット保存・差分比較（`GET /api/topology/diff`）、および OpenWISP/OpenWrt 互換 **NetJSON `DeviceMonitoring`** 受信（`POST /api/monitoring/netjson`）に対応。
 - **階層型 IPAM 管理**: 永続的な IPv4/IPv6 サブネット管理（VLAN ID・ゲートウェイ・アラート閾値）、空き IP 自動払い出し、ARP/ノード情報と照合した不正・重複 IP 検知、CSV インポート/エクスポートに対応。
-- **SSH 一括運用・設定バックアップ & PKI SSH デプロイ**: バックエンド自動生成の Ed25519 SSH クライアント鍵ペア、共有認証プロファイル管理、SSH ホスト公開鍵検証（TOFU / 固定鍵）、厳格な読み取り専用コマンドホワイトリスト（組み込みコマンド＋サーバー上の `<datadir>/ssh_allowed_commands.txt` によるシェルメタ文字フィルタ、Web UI からは編集不可の参照専用、SSH 一括実行・バックアップ・PKI 再読み込みコマンド・`ssh` ポーリングのすべてに適用）、`admin` ロール限定 RBAC と監査ログ記録、複数ノードへの SSH 一括コマンド実行、設定バックアップと行単位ドリフト（差分）検知、および PKI 画面からの証明書/CA ワンクリック SSH デプロイ（期限切れ警告バナー付き）に対応。
+- **SSH 一括運用・設定バックアップ & PKI SSH デプロイ**: バックエンド自動生成の Ed25519 SSH クライアント鍵ペア、共有認証プロファイル管理、SSH ホスト公開鍵検証（TOFU / 固定鍵）、厳格な読み取り専用コマンドホワイトリスト（組み込みコマンド＋サーバー上の `<datadir>/ssh_allowed_commands.txt` によるシェルメタ文字フィルタ、Web UI からは編集不可の参照専用、SSH 一括実行・バックアップ・PKI 再読み込みコマンド・`ssh` ポーリングのすべてに適用）、`admin` ロール限定 RBAC と監査ログ記録、同時実行数上限（最大 50）およびアップロードパス/パーミッション検証、複数ノードへの SSH 一括コマンド実行、設定バックアップと行単位ドリフト（差分）検知、および PKI 画面からの証明書/CA ワンクリック SSH デプロイ（期限切れ警告バナー付き）に対応。
 - **RADIUS ポーラー・グループ/メンテナンスウィンドウ・許容時間設定**: アクティブ `radius` ポーリング（Access-Request / Status-Server）および 802.1X アカウンティングセッション監視、ノードグループ/タグ管理、計画メンテナンス中のアラート抑止ウィンドウ、フラッピング防止のための障害/復旧許容時間設定に対応。
 - **PQC 耐量子暗号監視 & Cisco Wi-Fi/モバイル MIB**: TLS 証明書監視・レポートでの耐量子暗号（PQC）対応状況判定、および Cisco Wi-Fi / 4G・5G モバイル通信向け MIB ポーリングテンプレートを標準搭載。
 

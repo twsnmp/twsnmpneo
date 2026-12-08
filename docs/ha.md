@@ -101,7 +101,7 @@ Log in as an `admin` user on both nodes:
 | `-ha-enable` | `TWSNMP_HA_ENABLE` | `false` | Enable Active-Standby HA mode |
 | `-ha-node-id` | `TWSNMP_HA_NODE_ID` | auto | Unique node identifier |
 | `-ha-priority` | `TWSNMP_HA_PRIORITY` | `primary` | `primary` or `secondary` |
-| `-ha-peer` | `TWSNMP_HA_PEER` | empty | Peer TWSNMP NEO base URL |
+| `-ha-peer` | `TWSNMP_HA_PEER` | empty | Peer TWSNMP NEO base URL (`http`/`https` only; credentials, paths, queries, fragments, and link-local addresses are rejected) |
 | `-ha-secret` | `TWSNMP_HA_SECRET` | empty | 256-bit shared secret for HMAC-SHA256 |
 | `-ha-allowed-ips` | `TWSNMP_HA_ALLOWED_IPS` | PeerURL IP | Comma-separated allowed peer IPs/CIDRs (`*` for any) |
 | `-ha-witness` | `TWSNMP_HA_WITNESS` | monitored nodes | Comma-separated Witness IPs or `host:port` |

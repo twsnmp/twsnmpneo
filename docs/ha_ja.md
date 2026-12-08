@@ -118,7 +118,7 @@ TWSNMP NEO の冗長化は、**「TWSNMP NEO 同士による自律的な死活�
 | `-ha-enable` | `TWSNMP_HA_ENABLE` | `false` | HA モードを有効化 (`true` / `false`) |
 | `-ha-node-id` | `TWSNMP_HA_NODE_ID` | 自動生成 | ノード識別子（ホスト名＋ランダム文字列） |
 | `-ha-priority` | `TWSNMP_HA_PRIORITY` | `primary` | `primary` または `secondary` |
-| `-ha-peer` | `TWSNMP_HA_PEER` | なし | 対向 TWSNMP NEO のベース URL（例: `https://10.0.2.10:8080`） |
+| `-ha-peer` | `TWSNMP_HA_PEER` | なし | 対向 TWSNMP NEO のベース URL（例: `https://10.0.2.10:8080`。`http`/`https` のみ許可、認証情報・パス・クエリ・フラグメント・リンクローカルアドレスは拒否） |
 | `-ha-secret` | `TWSNMP_HA_SECRET` | なし | ピア間 HMAC-SHA256 共有鍵（256-bit hex 推奨） |
 | `-ha-allowed-ips` | `TWSNMP_HA_ALLOWED_IPS` | PeerURL IP | 許可する対向 IP / CIDR（カンマ区切り、`*` で全許可） |
 | `-ha-witness` | `TWSNMP_HA_WITNESS` | 監視ノード | Witness 対象（IP または `host:port` のカンマ区切り） |

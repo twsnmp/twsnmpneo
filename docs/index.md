@@ -480,7 +480,7 @@ Generate Root CA keys and certificates securely (supporting RSA and ECDSA key cu
 ### SSH Batch Operations, Config Backups & Shared Credentials
 Launch **SSH Ops** (`SSHBatchModal`) from the List or PKI view (admin-only) to execute concurrent SSH commands across multiple nodes, capture configuration backups with line-by-line drift detection, and manage reusable **Shared Credential Profiles** alongside an auto-generated backend Ed25519 SSH client keypair (public-key export and key rotation).
 - **Read-Only Command Allowlist**: For security, SSH batch execution, configuration backups, PKI reload commands, and `ssh` pollings only permit built-in read-only commands or custom entries explicitly defined in `<datadir>/ssh_allowed_commands.txt` on the server (shell metacharacters are rejected on load; the allowlist is displayed read-only in the Web UI under **Settings > SSH Credentials** and cannot be edited via the browser).
-- **RBAC & Audit Logging**: SSH batch execution, credential management, keypair rotation, and PKI SSH deployment require the `admin` role and record detailed audit events (username, client IP, executed/blocked commands).
+- **RBAC, Concurrency Cap & Audit Logging**: SSH batch execution, credential management, keypair rotation, and PKI SSH deployment require the `admin` role, bound batch concurrency (max 50), validate upload paths and octal file modes, and record detailed audit events (username, client IP, executed/blocked commands).
 
 ![](./images/en/ssh_batch_modal.png)
 
@@ -511,7 +511,7 @@ Gemini integration defaults to `gemini-3.5-flash-lite` with automatic exponentia
 ![](./images/en/ai_settings.png)
 
 #### Local LLM & WebGPU Acceleration
-TWSNMP NEO includes an offline inference engine (`tensai` v0.0.35+) requiring zero external cloud dependencies or API keys. Supports one-click Hugging Face model downloads, expanded model presets, hardware-accelerated local WebGPU inference, rich Markdown output formatting, language switching, and smooth loading animations.
+TWSNMP NEO includes an offline inference engine (`tensai` v0.0.37+) requiring zero external cloud dependencies or API keys. Supports one-click Hugging Face model downloads, expanded model presets (including Pure-Go ModernBERT text embeddings such as `Ruri v3`), hardware-accelerated local WebGPU inference, rich Markdown output formatting, language switching, and smooth loading animations.
 HTTP timeouts for local and external LLMs are extended to 15 minutes, with built-in output parsing for reasoning and thinking models (such as DeepSeek-R1 and Qwen) via Ollama.
 
 ![](./images/en/ai_gpu_manager.png)
