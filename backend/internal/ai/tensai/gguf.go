@@ -36,6 +36,9 @@ func loadQwenGGUF(path string, bits int, forGPU bool) (*qwen, *tokenizer.Tokeniz
 	defer g.Close()
 
 	arch, _ := g.String("general.architecture")
+	if arch == "modern-bert" {
+		return nil, nil, fmt.Errorf("%s is an embedding model (modern-bert); use LoadEmbedder instead", path)
+	}
 	if arch == "" {
 		arch = "qwen2"
 	}

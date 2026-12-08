@@ -90,6 +90,7 @@ var PresetModels = map[string]string{
 	"llama-3.2-1b":       "https://huggingface.co/unsloth/Llama-3.2-1B-Instruct-GGUF/resolve/main/Llama-3.2-1B-Instruct-Q4_K_M.gguf",
 	"deepseek-r1-1.5b":   "https://huggingface.co/unsloth/DeepSeek-R1-Distill-Qwen-1.5B-GGUF/resolve/main/DeepSeek-R1-Distill-Qwen-1.5B-Q4_K_M.gguf",
 	"tinyllama":          "https://huggingface.co/TheBloke/TinyLlama-1.1B-Chat-v1.0-GGUF/resolve/main/tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf",
+	"ruri-v3-310m":       "https://huggingface.co/Targoyle/ruri-v3-310m-GGUF-Q4_K_M-imatrix/resolve/main/ruri-v3-310m-Q4_K_M-imatrix.gguf",
 }
 
 // PresetModelMetadata provides UI-friendly information for preset models
@@ -113,6 +114,7 @@ var PresetModelMetadata = []PresetModelInfo{
 	{Name: "llama-3.2-1b", URL: PresetModels["llama-3.2-1b"], Description: "Llama 3.2 1B Instruct (Q4_K_M)", Size: "~750 MB", Params: "1B"},
 	{Name: "deepseek-r1-1.5b", URL: PresetModels["deepseek-r1-1.5b"], Description: "DeepSeek R1 Distill Qwen 1.5B (Q4_K_M)", Size: "~1.1 GB", Params: "1.5B"},
 	{Name: "tinyllama", URL: PresetModels["tinyllama"], Description: "TinyLlama 1.1B Chat (Q4_K_M)", Size: "~670 MB", Params: "1.1B"},
+	{Name: "ruri-v3-310m", URL: PresetModels["ruri-v3-310m"], Description: "Ruri v3 310M (Q4_K_M, Japanese Text Embedding / ModernBERT)", Size: "~204 MB", Params: "310M"},
 }
 
 // DownloadProgress callback
