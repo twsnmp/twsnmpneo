@@ -398,6 +398,8 @@ Integrates rich telemetry and AI security audits from cross-platform `twagentneo
 ### TLS/SSL Certificate Monitoring
 Expiration countdown, revocation status verification, and PQC (Post-Quantum Cryptography) readiness tracking (`Full` / `KEX` / `Cert` / `Classic` badges for hybrid KEMs such as `X25519MLKEM768` and `ML-DSA` certificates).
 
+![](./images/en/report_cert_monitor.png)
+
 ### AI Anomaly Detection Scores
 Statistical anomaly scoring and ranking across nodes and pollings.
 
@@ -471,10 +473,16 @@ A complete, self-contained Private PKI system embedded directly within your netw
 ![](./images/en/pki_root_ca.png)
 
 ### Root CA Setup & Certificate Ledger
-Generate Root CA keys and certificates securely (supporting RSA and ECDSA key curves) with explicit initialization. Features expiring/expired certificate warning banners, unified keyword search, revoked certificate counts, column sorting, pagination, CSV export, individual PEM download, revocation actions, and one-click **SSH Certificate/CA Deployment** with optional service reload commands.
+Generate Root CA keys and certificates securely (supporting RSA and ECDSA key curves) with explicit initialization. Features expiring/expired certificate warning banners, unified keyword search, revoked certificate counts, column sorting, pagination, CSV export, individual PEM download, revocation actions, and one-click **SSH Certificate/CA Deployment** (admin-only, with optional reload commands validated against the SSH allowlist).
+
+![](./images/en/pki_deploy_ssh.png)
 
 ### SSH Batch Operations, Config Backups & Shared Credentials
-Launch **SSH Ops** (`SSHBatchModal`) from the List or PKI view to execute concurrent SSH commands across multiple nodes, capture configuration backups with line-by-line drift detection, and manage reusable **Shared Credential Profiles** alongside an auto-generated backend Ed25519 SSH client keypair (public-key export and key rotation).
+Launch **SSH Ops** (`SSHBatchModal`) from the List or PKI view (admin-only) to execute concurrent SSH commands across multiple nodes, capture configuration backups with line-by-line drift detection, and manage reusable **Shared Credential Profiles** alongside an auto-generated backend Ed25519 SSH client keypair (public-key export and key rotation).
+- **Read-Only Command Allowlist**: For security, SSH batch execution, configuration backups, PKI reload commands, and `ssh` pollings only permit built-in read-only commands or custom entries explicitly defined in `<datadir>/ssh_allowed_commands.txt` on the server (shell metacharacters are rejected on load; the allowlist is displayed read-only in the Web UI under **Settings > SSH Credentials** and cannot be edited via the browser).
+- **RBAC & Audit Logging**: SSH batch execution, credential management, keypair rotation, and PKI SSH deployment require the `admin` role and record detailed audit events (username, client IP, executed/blocked commands).
+
+![](./images/en/ssh_batch_modal.png)
 
 ### In-Browser CSR Generation
 Simultaneously generate private keys and CSRs with immediate ZIP package downloads. Issue and download signed PEM certificates from uploaded CSR files.
@@ -642,6 +650,15 @@ Protect the TWSNMP NEO Web UI and REST API with the embedded **OWASP Coraza v3**
 - **False-Positive Mitigation**: Enable `TWSNMP Preset` to skip body inspection on authenticated operational APIs and allow numeric IP `Host` headers and REST methods (`PUT`/`DELETE`/`PATCH`), plus configure `TrustedProxies`, `AllowedIPs`, `ExcludedPaths`, and `DisabledRuleIDs`.
 
 For tuning, CLI flags, and Parquet log / polling details, refer to the **[Built-in WAF Guide](./waf.html)**.
+
+### SSH Credentials & Allowed Commands
+
+![SSH Credentials Settings](./images/en/settings_ssh.png)
+
+Manage SSH automation credentials and inspect permitted read-only commands from the **SSH Credentials** tab in System Settings (admin only):
+- **System SSH Public Key**: Copy or regenerate the auto-generated backend Ed25519 SSH client keypair (`~/.ssh/authorized_keys` deployment without uploading private keys).
+- **Credential Profiles**: Define reusable SSH user/password or system-key profiles for SSH batch operations, backups, and PKI certificate deployment.
+- **Allowed SSH Commands (Read-Only)**: Displays the combined read-only allowlist (built-in commands plus custom entries from `<datadir>/ssh_allowed_commands.txt`). To protect against command injection, the allowlist cannot be edited from the browser and shell metacharacters are rejected on load.
 
 ### User Account Management & Access Control
 
