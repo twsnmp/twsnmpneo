@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { _ } from "svelte-i18n";
+  import { _, locale } from "svelte-i18n";
   import logoUrl from "../../assets/logo.png";
   import {
     X,
@@ -51,12 +51,16 @@
     { id: "system", icon: Info, label: "nav.system" },
   ];
 
-  const officialLinks = [
+  const isJaLocale = $derived($locale?.startsWith("ja") ?? true);
+
+  const officialLinks = $derived([
     {
       id: "manual",
       titleKey: "help.links.manual",
       descKey: "help.links.manualDesc",
-      url: "https://twsmpneo.github.io",
+      url: isJaLocale
+        ? "https://twsnmp.github.io/twsnmpneo/index_ja.html"
+        : "https://twsnmp.github.io/twsnmpneo/",
       icon: BookOpen,
       badgeColor: "bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20",
       hoverColor: "hover:border-blue-400 dark:hover:border-blue-500",
@@ -106,7 +110,7 @@
       badgeColor: "bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20",
       hoverColor: "hover:border-purple-400 dark:hover:border-purple-500",
     },
-  ];
+  ]);
 
   const handleKeydown = (e: KeyboardEvent) => {
     if (e.key === "Escape" && show) {
