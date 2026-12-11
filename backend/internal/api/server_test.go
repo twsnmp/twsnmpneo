@@ -208,6 +208,9 @@ func TestAPIServer_Endpoints(t *testing.T) {
 	if createdHostNode.IP == "" {
 		t.Errorf("expected localhost to resolve to IP, got empty")
 	}
+	if createdHostNode.State != "unknown" {
+		t.Errorf("expected new node without explicit state to default to unknown, got %q", createdHostNode.State)
+	}
 	// Verify no automatic ping was created
 	allPolls, _ := bStore.ListPollings(context.Background())
 	for _, p := range allPolls {

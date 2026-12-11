@@ -1493,6 +1493,9 @@ func NewServer(cfg Config) (*Server, error) {
 			if !isNew {
 				existing, _ = cfg.Store.GetNode(c.Request().Context(), n.ID)
 			}
+			if (isNew || existing == nil) && n.State == "" {
+				n.State = "unknown"
+			}
 
 			// If address mode is host, resolve IP from node name
 			if n.AddrMode == "host" {

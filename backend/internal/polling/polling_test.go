@@ -1147,6 +1147,60 @@ func TestTwAgentPollers(t *testing.T) {
 	}
 }
 
+func TestCheckNode_NoActivePollingSetsUnknown(t *testing.T) {
+	store, pqStore, cleanup := setupTestEnv(t)
+	defer cleanup()
+	ctx := context.Background()
+
+	mgr := polling.NewManager(polling.Config{
+		Store:        store,
+		LogStore:     pqStore,
+		WorkerCount:  1,
+		PollInterval: 10 * time.Millisecond,
+	})
+
+	node := &datastore.NodeEnt{
+		ID:    "node-no-polling",
+		Name:  "NoPollingNode",
+		IP:    "192.0.2.10",
+		State: polling.StateNormal,
+	}
+	if err := store.SaveNode(ctx, node); err != nil {
+		t.Fatalf("SaveNode: %v", err)
+	}
+
+	// Off-level polling should not count as active polling
+	offPoll := &datastore.PollingEnt{
+		ID:      "poll-off-only",
+		NodeID:  node.ID,
+		Name:    "Disabled Ping",
+		Type:    "ping",
+		Level:   "off",
+		State:   polling.StateNormal,
+		PollInt: 60,
+	}
+	if err := store.SavePolling(ctx, offPoll); err != nil {
+		t.Fatalf("SavePolling: %v", err)
+	}
+
+	count, err := mgr.CheckNode(ctx, node.ID)
+	if err != nil {
+		t.Fatalf("CheckNode returned error: %v", err)
+	}
+	if count != 0 {
+		t.Fatalf("expected 0 active pollings checked, got %d", count)
+	}
+
+	savedNode, err := store.GetNode(ctx, node.ID)
+	if err != nil || savedNode == nil {
+		t.Fatalf("GetNode failed: %v", err)
+	}
+	if savedNode.State != polling.StateUnknown {
+		t.Fatalf("expected node without active pollings to have StateUnknown, got %q", savedNode.State)
+	}
+}
+
+
 
 
 

@@ -102,7 +102,7 @@
               x,
               y,
               icon: convertV4Icon(f[4]),
-              state: "normal",
+              state: "unknown",
               ip: "",
               mac: "",
               url: "",

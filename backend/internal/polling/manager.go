@@ -596,11 +596,7 @@ func (m *Manager) updateNodeState(ctx context.Context, node *datastore.NodeEnt) 
 	})
 
 	if !hasActivePolling {
-		if node.State == "" || node.State == StateHigh || node.State == StateLow || node.State == StateWarn || node.State == StateRepair {
-			newState = StateNormal
-		} else {
-			newState = node.State
-		}
+		newState = StateUnknown
 	}
 
 	if node.State != newState {

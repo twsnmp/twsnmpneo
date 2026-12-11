@@ -431,7 +431,7 @@
       mac: device.mac || "",
       descr: `Auto detected via ARP Watch (Vendor: ${device.vendor || "Unknown"})`,
       icon: "desktop",
-      state: "normal",
+      state: "unknown",
       addr_mode: "ip",
       auto_ack: false,
       x: 0,

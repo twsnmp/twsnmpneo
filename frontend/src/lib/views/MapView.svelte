@@ -459,11 +459,11 @@
     selectedNode = {
       id: "",
       name: "",
-      ip: "192.168.1.10",
+      ip: "",
       mac: "",
       descr: "",
       icon: "desktop",
-      state: "normal",
+      state: "unknown",
       x: clampedX,
       y: clampedY,
     };

@@ -41,7 +41,7 @@
       name: nodeName,
       ip: nodeIP,
       descr: nodeDescr,
-      state: 'normal',
+      state: 'unknown',
       x: 200 + Math.floor(Math.random() * 300),
       y: 150 + Math.floor(Math.random() * 200),
     };

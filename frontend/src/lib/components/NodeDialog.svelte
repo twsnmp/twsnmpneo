@@ -184,7 +184,7 @@
     const finalUrl = urlList.map((u) => u.trim()).filter((u) => u.length > 0).join(",");
 
     const n: any = {
-      ...(node || { id: "", state: "normal" }),
+      ...(node || { id: "", state: "unknown" }),
       name,
       ip,
       mac,
