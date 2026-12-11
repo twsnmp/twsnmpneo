@@ -31,6 +31,10 @@
   let showPassword = $state(false);
   let loading = $state(false);
   let errorMessage = $state('');
+  let usernameInvalid = $state(false);
+  let passwordInvalid = $state(false);
+  let usernameInput = $state<HTMLInputElement | null>(null);
+  let passwordInput = $state<HTMLInputElement | null>(null);
   let currentLocale = $state<SupportedLocale>(getSavedLocale());
   let animated = $state(false);
 
@@ -49,8 +53,17 @@
 
   const handleLogin = async (e: Event) => {
     e.preventDefault();
-    if (!user.trim() || !password) {
+    const missingUser = !user.trim();
+    const missingPassword = !password;
+    usernameInvalid = missingUser;
+    passwordInvalid = missingPassword;
+    if (missingUser || missingPassword) {
       errorMessage = $_('auth.emptyCredentials') || 'ユーザー名とパスワードを入力してください';
+      if (missingUser) {
+        usernameInput?.focus();
+      } else {
+        passwordInput?.focus();
+      }
       return;
     }
 
@@ -142,10 +155,11 @@
     <div
       class="w-full rounded-2xl border border-slate-200/80 bg-white/90 p-6 shadow-xl backdrop-blur-xl dark:border-slate-800/80 dark:bg-slate-900/90 dark:shadow-2xl transition-all duration-700 delay-300 ease-out {animated ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-6'}"
     >
-      <form onsubmit={handleLogin} class="space-y-4">
+      <form novalidate onsubmit={handleLogin} class="space-y-4">
         <!-- Error Alert -->
         {#if errorMessage}
           <div
+            id="login-error-alert"
             data-testid="login-error"
             class="flex items-center gap-2.5 rounded-xl border border-rose-200 bg-rose-50/90 p-3 text-xs font-medium text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300 animate-shake"
             role="alert"
@@ -165,12 +179,21 @@
               <User class="h-4 w-4 text-slate-400 dark:text-slate-500" />
             </div>
             <input
+              bind:this={usernameInput}
               id="login-username"
               data-testid="login-username"
               type="text"
               bind:value={user}
+              oninput={() => {
+                if (usernameInvalid && user.trim()) usernameInvalid = false;
+              }}
               placeholder={$_('auth.usernamePlaceholder') || 'twsnmp'}
               autocomplete="username"
+              autocorrect="off"
+              autocapitalize="none"
+              spellcheck={false}
+              aria-invalid={usernameInvalid ? 'true' : 'false'}
+              aria-describedby={usernameInvalid && errorMessage ? 'login-error-alert' : undefined}
               required
               disabled={loading}
               class="w-full rounded-xl border border-slate-300 bg-slate-50/70 pl-9 pr-3.5 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-cyan-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500/20 dark:border-slate-700 dark:bg-slate-800/60 dark:text-white dark:placeholder:text-slate-500 dark:focus:border-cyan-400 dark:focus:bg-slate-800 transition-all font-mono"
@@ -191,24 +214,36 @@
             </div>
             {#if showPassword}
               <input
+                bind:this={passwordInput}
                 id="login-password"
                 data-testid="login-password"
                 type="text"
                 bind:value={password}
+                oninput={() => {
+                  if (passwordInvalid && password) passwordInvalid = false;
+                }}
                 placeholder="••••••••"
                 autocomplete="current-password"
+                aria-invalid={passwordInvalid ? 'true' : 'false'}
+                aria-describedby={passwordInvalid && errorMessage ? 'login-error-alert' : undefined}
                 required
                 disabled={loading}
                 class="w-full rounded-xl border border-slate-300 bg-slate-50/70 pl-9 pr-10 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-cyan-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500/20 dark:border-slate-700 dark:bg-slate-800/60 dark:text-white dark:placeholder:text-slate-500 dark:focus:border-cyan-400 dark:focus:bg-slate-800 transition-all font-mono"
               />
             {:else}
               <input
+                bind:this={passwordInput}
                 id="login-password"
                 data-testid="login-password"
                 type="password"
                 bind:value={password}
+                oninput={() => {
+                  if (passwordInvalid && password) passwordInvalid = false;
+                }}
                 placeholder="••••••••"
                 autocomplete="current-password"
+                aria-invalid={passwordInvalid ? 'true' : 'false'}
+                aria-describedby={passwordInvalid && errorMessage ? 'login-error-alert' : undefined}
                 required
                 disabled={loading}
                 class="w-full rounded-xl border border-slate-300 bg-slate-50/70 pl-9 pr-10 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-cyan-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500/20 dark:border-slate-700 dark:bg-slate-800/60 dark:text-white dark:placeholder:text-slate-500 dark:focus:border-cyan-400 dark:focus:bg-slate-800 transition-all font-mono"

@@ -2,6 +2,30 @@ import { test, expect } from "../fixtures/test.js";
 import { loginViaUI } from "../fixtures/auth.js";
 
 test.describe("Authentication & RBAC", () => {
+  test("shows localized error alert when submitting empty credentials in English", async ({
+    page,
+    errorMonitor,
+  }) => {
+    await page.goto("/");
+    await expect(page.getByTestId("login-username")).toBeVisible();
+
+    const localeBtn = page.getByTestId("login-locale");
+    if ((await localeBtn.innerText()).trim().toUpperCase() !== "EN") {
+      await localeBtn.click();
+      await expect(localeBtn).toContainText("EN");
+    }
+
+    await page.getByTestId("login-submit").click();
+
+    const errorAlert = page.getByTestId("login-error");
+    await expect(errorAlert).toBeVisible();
+    await expect(errorAlert).toContainText("Please enter both username and password");
+    await expect(page.getByTestId("login-username")).toHaveAttribute("aria-invalid", "true");
+    await expect(page.getByTestId("login-password")).toHaveAttribute("aria-invalid", "true");
+    await expect(page.getByTestId("login-username")).toBeFocused();
+    errorMonitor.assertNoErrors();
+  });
+
   test("rejects invalid login credentials and shows error alert", async ({ page, errorMonitor }) => {
     errorMonitor.allowNext401Login();
     await page.goto("/");
