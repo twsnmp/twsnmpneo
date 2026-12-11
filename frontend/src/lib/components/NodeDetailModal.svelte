@@ -21,6 +21,7 @@
     RmonEtherStatsEnt,
   } from "../api";
   import { showConfirm } from "../stores/modalStore";
+  import { authStore } from "../stores/authStore.svelte";
   import NodeDialog from "./NodeDialog.svelte";
   import PollingDetailModal from "./PollingDetailModal.svelte";
   import PollingDialog from "./PollingDialog.svelte";
@@ -924,17 +925,19 @@
 
         <div class="flex items-center gap-2">
           <!-- Edit Node Button -->
-          <button
-            type="button"
-            title={$_('nodeDetail.editNode') || 'ノード編集'}
-            onclick={() => {
-              showNodeEditDialog = true;
-            }}
-            class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-blue-500/10 hover:bg-blue-500/20 text-blue-700 dark:text-cyan-300 border border-blue-500/30 transition-all cursor-pointer shadow-sm"
-          >
-            <Pencil class="h-3.5 w-3.5 text-blue-600 dark:text-cyan-400" />
-            <span>{$_('nodeDetail.editNode') || 'ノード編集'}</span>
-          </button>
+          {#if !authStore.isReadonly}
+            <button
+              type="button"
+              title={$_('nodeDetail.editNode') || 'ノード編集'}
+              onclick={() => {
+                showNodeEditDialog = true;
+              }}
+              class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-blue-500/10 hover:bg-blue-500/20 text-blue-700 dark:text-cyan-300 border border-blue-500/30 transition-all cursor-pointer shadow-sm"
+            >
+              <Pencil class="h-3.5 w-3.5 text-blue-600 dark:text-cyan-400" />
+              <span>{$_('nodeDetail.editNode') || 'ノード編集'}</span>
+            </button>
+          {/if}
 
           <!-- Maximize / Restore Toggle Button -->
           <button
@@ -1050,14 +1053,16 @@
                   <Radio class="h-3 w-3 text-cyan-500 shrink-0" />
                   <span class="truncate">gNMI</span>
                 </button>
-                <button
-                  type="button"
-                  onclick={handleWakeTargetNode}
-                  class="flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-medium bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30 transition-colors cursor-pointer"
-                >
-                  <Power class="h-3 w-3 text-amber-500 shrink-0" />
-                  <span class="truncate">WOL</span>
-                </button>
+                {#if !authStore.isReadonly}
+                  <button
+                    type="button"
+                    onclick={handleWakeTargetNode}
+                    class="flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-medium bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30 transition-colors cursor-pointer"
+                  >
+                    <Power class="h-3 w-3 text-amber-500 shrink-0" />
+                    <span class="truncate">WOL</span>
+                  </button>
+                {/if}
               </div>
             </div>
           </div>
@@ -1430,26 +1435,28 @@
                 <div class="text-xs text-slate-500 dark:text-slate-400 font-medium">
                   {nodePollings.length} {$_('nodeDetail.recordsUnit')}
                 </div>
-                <div class="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onclick={() => (showAIAssistDialog = true)}
-                    class="flex items-center gap-1.5 rounded-xl border border-cyan-500/30 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-600 dark:text-cyan-400 px-3 py-1.5 text-xs font-bold transition-all cursor-pointer shadow-xs"
-                    title={$_('polling.aiAssistBtn') || 'AI作成支援'}
-                  >
-                    <Sparkles class="h-3.5 w-3.5" />
-                    <span>{$_('polling.aiAssistBtn') || 'AI作成支援'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="nodedetail-add-polling"
-                    onclick={handleOpenAddPolling}
-                    class="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-600 to-cyan-500 hover:from-cyan-500 hover:to-cyan-400 px-3.5 py-1.5 text-xs font-bold text-white shadow-md shadow-cyan-600/30 transition-all cursor-pointer"
-                  >
-                    <Plus class="h-3.5 w-3.5" />
-                    <span>{$_('nodeDetail.addPolling') || 'ポーリングを追加'}</span>
-                  </button>
-                </div>
+                {#if !authStore.isReadonly}
+                  <div class="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onclick={() => (showAIAssistDialog = true)}
+                      class="flex items-center gap-1.5 rounded-xl border border-cyan-500/30 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-600 dark:text-cyan-400 px-3 py-1.5 text-xs font-bold transition-all cursor-pointer shadow-xs"
+                      title={$_('polling.aiAssistBtn') || 'AI作成支援'}
+                    >
+                      <Sparkles class="h-3.5 w-3.5" />
+                      <span>{$_('polling.aiAssistBtn') || 'AI作成支援'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="nodedetail-add-polling"
+                      onclick={handleOpenAddPolling}
+                      class="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-600 to-cyan-500 hover:from-cyan-500 hover:to-cyan-400 px-3.5 py-1.5 text-xs font-bold text-white shadow-md shadow-cyan-600/30 transition-all cursor-pointer"
+                    >
+                      <Plus class="h-3.5 w-3.5" />
+                      <span>{$_('nodeDetail.addPolling') || 'ポーリングを追加'}</span>
+                    </button>
+                  </div>
+                {/if}
               </div>
 
               {#if nodePollings.length === 0}
@@ -1583,24 +1590,26 @@
                             >
                               <Eye class="h-3.5 w-3.5" />
                             </button>
-                            <button
-                              type="button"
-                              title={$_('common.edit')}
-                              aria-label={$_('common.edit')}
-                              onclick={() => handleEditPolling(p as PollingEnt)}
-                              class="p-1 rounded-lg text-slate-400 hover:text-amber-600 dark:hover:text-amber-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                            >
-                              <Pencil class="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              title={$_('common.delete')}
-                              aria-label={$_('common.delete')}
-                              onclick={() => handleDeletePolling(p as PollingEnt)}
-                              class="p-1 rounded-lg text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                            >
-                              <Trash2 class="h-3.5 w-3.5" />
-                            </button>
+                            {#if !authStore.isReadonly}
+                              <button
+                                type="button"
+                                title={$_('common.edit')}
+                                aria-label={$_('common.edit')}
+                                onclick={() => handleEditPolling(p as PollingEnt)}
+                                class="p-1 rounded-lg text-slate-400 hover:text-amber-600 dark:hover:text-amber-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                              >
+                                <Pencil class="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                title={$_('common.delete')}
+                                aria-label={$_('common.delete')}
+                                onclick={() => handleDeletePolling(p as PollingEnt)}
+                                class="p-1 rounded-lg text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                              >
+                                <Trash2 class="h-3.5 w-3.5" />
+                              </button>
+                            {/if}
                           </div>
                         </td>
                       </tr>
@@ -2229,30 +2238,32 @@
                 <p class="text-xs text-slate-500 dark:text-slate-400 max-w-md mb-4">
                   {$_('nodeDetail.noPollingConfiguredDesc') || 'このノードには監視ポーリングが設定されていません。ポーリングタブまたは自動生成からポーリングを追加してください。'}
                 </p>
-                <button
-                  type="button"
-                  onclick={() => {
-                    const nId = node?.id || (node as any)?.ID || "";
-                    addPollingObj = {
-                      id: "",
-                      node_id: nId,
-                      name: "Ping",
-                      type: "ping",
-                      params: "",
-                      state: "unknown",
-                      level: "low",
-                      poll_int: 60,
-                      timeout: 1,
-                      retry: 1,
-                      log_mode: 0,
-                    };
-                    showAddPollingDialog = true;
-                  }}
-                  class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition-all cursor-pointer"
-                >
-                  <Activity class="h-3.5 w-3.5" />
-                  <span>{$_('nodeDetail.addPolling') || 'ポーリングを追加'}</span>
-                </button>
+                {#if !authStore.isReadonly}
+                  <button
+                    type="button"
+                    onclick={() => {
+                      const nId = node?.id || (node as any)?.ID || "";
+                      addPollingObj = {
+                        id: "",
+                        node_id: nId,
+                        name: "Ping",
+                        type: "ping",
+                        params: "",
+                        state: "unknown",
+                        level: "low",
+                        poll_int: 60,
+                        timeout: 1,
+                        retry: 1,
+                        log_mode: 0,
+                      };
+                      showAddPollingDialog = true;
+                    }}
+                    class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition-all cursor-pointer"
+                  >
+                    <Activity class="h-3.5 w-3.5" />
+                    <span>{$_('nodeDetail.addPolling') || 'ポーリングを追加'}</span>
+                  </button>
+                {/if}
               </div>
             {:else}
               <!-- Configured Polling Cards Grid (Matching current Probe Panels style) -->

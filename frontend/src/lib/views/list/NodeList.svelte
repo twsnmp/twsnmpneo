@@ -1,5 +1,6 @@
 <script lang="ts">
   import { _ } from "svelte-i18n";
+  import { authStore } from "../../stores/authStore.svelte";
   import {
     Laptop,
     Search,
@@ -255,23 +256,27 @@
     </div>
 
     <div class="flex items-center gap-2">
-      <button
-        type="button"
-        onclick={() => (showSSHModal = true)}
-        class="flex items-center gap-1.5 rounded-xl border border-indigo-300 dark:border-indigo-800/60 bg-indigo-50 dark:bg-indigo-950/40 px-3.5 py-1.5 text-xs font-bold text-indigo-800 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 transition-all cursor-pointer"
-      >
-        <Terminal class="h-3.5 w-3.5" />
-        <span>{$_('sshops.openBtn')}</span>
-      </button>
+      {#if authStore.isAdmin}
+        <button
+          type="button"
+          onclick={() => (showSSHModal = true)}
+          class="flex items-center gap-1.5 rounded-xl border border-indigo-300 dark:border-indigo-800/60 bg-indigo-50 dark:bg-indigo-950/40 px-3.5 py-1.5 text-xs font-bold text-indigo-800 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 transition-all cursor-pointer"
+        >
+          <Terminal class="h-3.5 w-3.5" />
+          <span>{$_('sshops.openBtn')}</span>
+        </button>
+      {/if}
 
-      <button
-        data-testid="btn-add-node"
-        onclick={handleOpenAdd}
-        class="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-600 to-cyan-500 hover:from-cyan-500 hover:to-cyan-400 px-4 py-1.5 text-xs font-bold text-white shadow-md shadow-cyan-600/30 transition-all cursor-pointer"
-      >
-        <Plus class="h-4 w-4" />
-        <span>{$_('list.addBtn.nodes')}</span>
-      </button>
+      {#if !authStore.isReadonly}
+        <button
+          data-testid="btn-add-node"
+          onclick={handleOpenAdd}
+          class="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-600 to-cyan-500 hover:from-cyan-500 hover:to-cyan-400 px-4 py-1.5 text-xs font-bold text-white shadow-md shadow-cyan-600/30 transition-all cursor-pointer"
+        >
+          <Plus class="h-4 w-4" />
+          <span>{$_('list.addBtn.nodes')}</span>
+        </button>
+      {/if}
 
       <button
         data-testid="btn-refresh-nodes"
@@ -331,22 +336,24 @@
                   >
                     <Box class="h-4 w-4" />
                   </button>
-                  <button
-                    data-testid="btn-node-edit"
-                    onclick={() => handleEditNode(n)}
-                    class="rounded-lg p-1.5 text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40 hover:text-amber-700 dark:hover:text-amber-300 transition-colors cursor-pointer"
-                    title={$_('common.edit')}
-                  >
-                    <Edit3 class="h-4 w-4" />
-                  </button>
-                  <button
-                    data-testid="btn-node-delete"
-                    onclick={() => handleDeleteNode(n.id)}
-                    class="rounded-lg p-1.5 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-rose-700 dark:hover:text-rose-300 transition-colors cursor-pointer"
-                    title={$_('common.delete')}
-                  >
-                    <Trash2 class="h-4 w-4" />
-                  </button>
+                  {#if !authStore.isReadonly}
+                    <button
+                      data-testid="btn-node-edit"
+                      onclick={() => handleEditNode(n)}
+                      class="rounded-lg p-1.5 text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40 hover:text-amber-700 dark:hover:text-amber-300 transition-colors cursor-pointer"
+                      title={$_('common.edit')}
+                    >
+                      <Edit3 class="h-4 w-4" />
+                    </button>
+                    <button
+                      data-testid="btn-node-delete"
+                      onclick={() => handleDeleteNode(n.id)}
+                      class="rounded-lg p-1.5 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-rose-700 dark:hover:text-rose-300 transition-colors cursor-pointer"
+                      title={$_('common.delete')}
+                    >
+                      <Trash2 class="h-4 w-4" />
+                    </button>
+                  {/if}
                 </div>
               </td>
             </tr>

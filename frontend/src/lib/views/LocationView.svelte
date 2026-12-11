@@ -23,6 +23,7 @@
   } from "../common";
   import { resolveMapLibreStyle } from "../map/locStyles";
   import { _ } from "svelte-i18n";
+  import { authStore } from "../stores/authStore.svelte";
   import { showConfirm } from "../stores/modalStore";
   import NodeDetailModal from "../components/NodeDetailModal.svelte";
   import LocConfModal from "../components/LocConfModal.svelte";
@@ -142,7 +143,7 @@
 
     // Right-click contextmenu on map space
     mapInstance.on("contextmenu", (e) => {
-      if (isLocked) return;
+      if (isLocked || authStore.isReadonly) return;
       contextLoc = `${e.lngLat.lng.toFixed(6)},${e.lngLat.lat.toFixed(6)}`;
       contextNodeId = unplacedNodes.length > 0 ? unplacedNodes[0].id : "";
       showContextAddModal = true;
@@ -495,7 +496,7 @@
             <Pencil class="h-3.5 w-3.5" />
             <span>{$_("location.edit") || "編集"}</span>
           </button>
-          {#if !isLocked}
+          {#if !isLocked && !authStore.isReadonly}
             <button
               type="button"
               onclick={removeSelectedNodeLoc}
@@ -510,7 +511,7 @@
       {/if}
 
       <!-- Add Node to Location Dropdown -->
-      {#if unplacedNodes.length > 0 && !isLocked}
+      {#if unplacedNodes.length > 0 && !isLocked && !authStore.isReadonly}
         <div class="relative flex items-center gap-1.5">
           <select
             bind:value={addNodeId}
@@ -531,7 +532,7 @@
       {/if}
 
       <!-- Save Default View Button -->
-      {#if !isLocked}
+      {#if !isLocked && !authStore.isReadonly}
         <button
           type="button"
           disabled={isSavingDef}
@@ -558,31 +559,33 @@
         <span>{$_("location.showLinks") || "リンク表示"}</span>
       </button>
 
-      <!-- Settings Button -->
-      <button
-        type="button"
-        onclick={() => (showLocConfModal = true)}
-        class="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors cursor-pointer"
-        title={$_("location.settings") || "地図設定"}
-      >
-        <Sliders class="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
-        <span>{$_("location.settings") || "地図設定"}</span>
-      </button>
+      {#if !authStore.isReadonly}
+        <!-- Settings Button -->
+        <button
+          type="button"
+          onclick={() => (showLocConfModal = true)}
+          class="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+          title={$_("location.settings") || "地図設定"}
+        >
+          <Sliders class="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
+          <span>{$_("location.settings") || "地図設定"}</span>
+        </button>
 
-      <!-- Lock Toggle Button -->
-      <button
-        type="button"
-        onclick={() => (isLocked = !isLocked)}
-        class="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors cursor-pointer"
-      >
-        {#if isLocked}
-          <Lock class="h-3.5 w-3.5 text-amber-500" />
-          <span>{$_("location.locked") || "位置ロック中"}</span>
-        {:else}
-          <Unlock class="h-3.5 w-3.5 text-slate-400" />
-          <span>{$_("location.unlocked") || "位置編集可能"}</span>
-        {/if}
-      </button>
+        <!-- Lock Toggle Button -->
+        <button
+          type="button"
+          onclick={() => (isLocked = !isLocked)}
+          class="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+        >
+          {#if isLocked}
+            <Lock class="h-3.5 w-3.5 text-amber-500" />
+            <span>{$_("location.locked") || "位置ロック中"}</span>
+          {:else}
+            <Unlock class="h-3.5 w-3.5 text-slate-400" />
+            <span>{$_("location.unlocked") || "位置編集可能"}</span>
+          {/if}
+        </button>
+      {/if}
 
       <!-- Reload Button -->
       <button

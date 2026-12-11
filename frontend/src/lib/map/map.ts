@@ -2,6 +2,7 @@ import P5 from "p5";
 (P5 as any).disableFriendlyErrors = true;
 import { get } from "svelte/store";
 import { locale } from "svelte-i18n";
+import { authStore } from "../stores/authStore.svelte";
 import { getIconCode, getStateColor, isImageIcon, getIconImage, setCustomIcons } from "../common";
 import {
   fetchNodes,
@@ -2243,21 +2244,25 @@ const mapMain = (p5: P5) => {
             });
           }
         });
-        if (list.length > 0) {
+        if (list.length > 0 && !authStore.isReadonly) {
           updateNodePositions(list).catch(console.error);
         }
         draggedNodes.length = 0;
       }
       if (draggedItems.length > 0) {
-        draggedItems.forEach((id) => {
-          if (items[id]) {
-            saveDrawItem(items[id]).catch(console.error);
-          }
-        });
+        if (!authStore.isReadonly) {
+          draggedItems.forEach((id) => {
+            if (items[id]) {
+              saveDrawItem(items[id]).catch(console.error);
+            }
+          });
+        }
         draggedItems.length = 0;
       }
       if (draggedNetwork !== "" && networks[draggedNetwork]) {
-        saveNetwork(networks[draggedNetwork]).catch(console.error);
+        if (!authStore.isReadonly) {
+          saveNetwork(networks[draggedNetwork]).catch(console.error);
+        }
         draggedNetwork = "";
       }
       dragMode = 0;

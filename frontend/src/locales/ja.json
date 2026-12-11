@@ -3209,6 +3209,7 @@
     "errUserNotFound": "指定されたユーザーが見つかりません",
     "errUsernameAndPasswordRequired": "ユーザー名とパスワードは必須です",
     "errReadonlyForbidden": "閲覧専用アカウントのため変更操作は許可されていません",
+    "errAdminRequired": "この操作には管理者権限が必要です",
     "saveFailed": "ユーザーの保存に失敗しました",
     "deleteFailed": "ユーザーの削除に失敗しました",
     "adminOnlyNotice": "ユーザーの追加・削除および権限変更は管理者 (Administrator) のみ実行可能です。"

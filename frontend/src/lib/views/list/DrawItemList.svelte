@@ -1,5 +1,6 @@
 <script lang="ts">
   import { _ } from "svelte-i18n";
+  import { authStore } from "../../stores/authStore.svelte";
   import {
     Search,
     RefreshCw,
@@ -197,13 +198,15 @@
     </div>
 
     <div class="flex items-center gap-2">
-      <button
-        onclick={handleOpenAdd}
-        class="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-600 to-cyan-500 hover:from-cyan-500 hover:to-cyan-400 px-4 py-1.5 text-xs font-bold text-white shadow-md shadow-cyan-600/30 transition-all cursor-pointer"
-      >
-        <Plus class="h-4 w-4" />
-        <span>{$_('list.addBtn.drawitems')}</span>
-      </button>
+      {#if !authStore.isReadonly}
+        <button
+          onclick={handleOpenAdd}
+          class="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-600 to-cyan-500 hover:from-cyan-500 hover:to-cyan-400 px-4 py-1.5 text-xs font-bold text-white shadow-md shadow-cyan-600/30 transition-all cursor-pointer"
+        >
+          <Plus class="h-4 w-4" />
+          <span>{$_('list.addBtn.drawitems')}</span>
+        </button>
+      {/if}
 
       <button
         onclick={onRefresh}
@@ -228,7 +231,9 @@
             {@render sortableHeader("coords", $_('list.table.coords'), "w-32")}
             {@render sortableHeader("size", $_('list.table.size'), "w-32")}
             {@render sortableHeader("color", $_('list.table.color'), "w-28")}
-            <th class="py-1 px-2 text-right w-24">{$_('list.table.action')}</th>
+            {#if !authStore.isReadonly}
+              <th class="py-1 px-2 text-right w-24">{$_('list.table.action')}</th>
+            {/if}
           </tr>
         </thead>
         <tbody class="divide-y divide-slate-100 dark:divide-slate-800/60 font-mono text-slate-700 dark:text-slate-300">
@@ -270,31 +275,33 @@
                   <span class="text-[10px] text-slate-500 dark:text-slate-400">{d.color || "#06b6d4"}</span>
                 </div>
               </td>
-              <td class="py-0 px-1 text-right font-sans">
-                <div class="flex items-center justify-end">
-                  <button
-                    onclick={() => handleEditDrawItem(d)}
-                    class="rounded-lg p-1.5 text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40 hover:text-amber-700 dark:hover:text-amber-300 transition-colors cursor-pointer"
-                    title={$_('common.edit')}
-                  >
-                    <Edit3 class="h-4 w-4" />
-                  </button>
-                  <button
-                    onclick={() => handleCopyDrawItem(d.id)}
-                    class="rounded-lg p-1.5 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 hover:text-indigo-700 dark:hover:text-indigo-300 transition-colors cursor-pointer"
-                    title={$_('common.copy') || 'コピー'}
-                  >
-                    <Copy class="h-4 w-4" />
-                  </button>
-                  <button
-                    onclick={() => handleDeleteDrawItem(d.id)}
-                    class="rounded-lg p-1.5 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-rose-700 dark:hover:text-rose-300 transition-colors cursor-pointer"
-                    title={$_('common.delete')}
-                  >
-                    <Trash2 class="h-4 w-4" />
-                  </button>
-                </div>
-              </td>
+              {#if !authStore.isReadonly}
+                <td class="py-0 px-1 text-right font-sans">
+                  <div class="flex items-center justify-end">
+                    <button
+                      onclick={() => handleEditDrawItem(d)}
+                      class="rounded-lg p-1.5 text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40 hover:text-amber-700 dark:hover:text-amber-300 transition-colors cursor-pointer"
+                      title={$_('common.edit')}
+                    >
+                      <Edit3 class="h-4 w-4" />
+                    </button>
+                    <button
+                      onclick={() => handleCopyDrawItem(d.id)}
+                      class="rounded-lg p-1.5 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 hover:text-indigo-700 dark:hover:text-indigo-300 transition-colors cursor-pointer"
+                      title={$_('common.copy') || 'コピー'}
+                    >
+                      <Copy class="h-4 w-4" />
+                    </button>
+                    <button
+                      onclick={() => handleDeleteDrawItem(d.id)}
+                      class="rounded-lg p-1.5 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-rose-700 dark:hover:text-rose-300 transition-colors cursor-pointer"
+                      title={$_('common.delete')}
+                    >
+                      <Trash2 class="h-4 w-4" />
+                    </button>
+                  </div>
+                </td>
+              {/if}
             </tr>
           {/each}
           {#if filteredDrawItems.length === 0}

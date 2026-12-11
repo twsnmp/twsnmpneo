@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { _ } from "svelte-i18n";
+  import { authStore } from "../stores/authStore.svelte";
   import {
     Laptop,
     Network,
@@ -420,7 +421,7 @@
           <Download class="h-3.5 w-3.5" />
           <span>{$_("report.btnExportCsv")}</span>
         </button>
-        {#if hasClearSupport}
+        {#if hasClearSupport && !authStore.isReadonly}
           <button
             type="button"
             onclick={handleClearReport}

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
+  import { authStore } from "../stores/authStore.svelte";
   import {
     fetchOTelMetrics,
     fetchOTelMetricDetail,
@@ -971,26 +972,30 @@
               <span>{$_('otel.btnReport')}</span>
             </button>
 
-            <button
-              type="button"
-              onclick={openAddPolling}
-              class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-blue-300 dark:border-blue-800/60 bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-900/60 text-blue-800 dark:text-blue-300 text-xs font-semibold transition-colors cursor-pointer shadow-xs"
-            >
-              <PlusCircle class="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
-              <span>{$_('otel.btnPolling')}</span>
-            </button>
+            {#if !authStore.isReadonly}
+              <button
+                type="button"
+                onclick={openAddPolling}
+                class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-blue-300 dark:border-blue-800/60 bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-900/60 text-blue-800 dark:text-blue-300 text-xs font-semibold transition-colors cursor-pointer shadow-xs"
+              >
+                <PlusCircle class="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+                <span>{$_('otel.btnPolling')}</span>
+              </button>
+            {/if}
           {/if}
         {/if}
 
-        <button
-          type="button"
-          onclick={handleDeleteAll}
-          title={$_('otel.btnDeleteAllTitle')}
-          class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-rose-300 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-800 dark:text-rose-300 text-xs font-semibold transition-colors cursor-pointer shadow-xs"
-        >
-          <Trash2 class="h-3.5 w-3.5 text-rose-600 dark:text-rose-400" />
-          <span>{$_('otel.btnDeleteAll')}</span>
-        </button>
+        {#if !authStore.isReadonly}
+          <button
+            type="button"
+            onclick={handleDeleteAll}
+            title={$_('otel.btnDeleteAllTitle')}
+            class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-rose-300 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-800 dark:text-rose-300 text-xs font-semibold transition-colors cursor-pointer shadow-xs"
+          >
+            <Trash2 class="h-3.5 w-3.5 text-rose-600 dark:text-rose-400" />
+            <span>{$_('otel.btnDeleteAll')}</span>
+          </button>
+        {/if}
 
         <button
           type="button"

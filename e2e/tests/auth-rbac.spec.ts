@@ -100,6 +100,55 @@ test.describe("Authentication & RBAC", () => {
     });
     expect(mutateRes.status()).toBe(403);
 
+    // UI mutating controls must be hidden for readonly user
+    await expect(page.getByTestId("btn-config")).toBeHidden();
+
+    await page.getByTestId("map-canvas").click({ button: "right", position: { x: 40, y: 40 } });
+    await expect(page.getByTestId("map-context-menu")).toBeVisible();
+    await expect(page.getByTestId("map-ctx-add-node")).toBeHidden();
+    await expect(page.getByTestId("map-ctx-add-drawitem")).toBeHidden();
+    await expect(page.getByTestId("map-ctx-add-network")).toBeHidden();
+
+    await page.getByTestId("nav-list").click();
+    await expect(page.getByTestId("list-cat-nodes")).toBeVisible();
+    await expect(page.getByTestId("btn-add-node")).toBeHidden();
+    await expect(page.getByTestId("btn-node-edit").first()).toBeHidden();
+    await expect(page.getByTestId("btn-node-delete").first()).toBeHidden();
+
+    errorMonitor.assertNoErrors();
+  });
+
+  test("displays OPERATOR badge and hides admin-only config tabs for user role", async ({
+    page,
+    seededData,
+    request,
+    baseURL,
+    errorMonitor,
+  }) => {
+    const createRes = await request.post(`${baseURL}/api/users`, {
+      headers: { Authorization: `Bearer ${seededData.token}` },
+      data: {
+        user: "operator1",
+        name: "Operator One",
+        password: "operator-password-123",
+        role: "user",
+      },
+    });
+    expect(createRes.ok()).toBeTruthy();
+
+    await loginViaUI(page, {
+      user: "operator1",
+      password: "operator-password-123",
+    });
+    await expect(page.getByTestId("user-badge")).toContainText("operator");
+
+    await expect(page.getByTestId("btn-config")).toBeVisible();
+    await page.getByTestId("btn-config").click();
+    await expect(page.getByTestId("config-modal")).toBeVisible();
+    await expect(page.getByTestId("config-tab-ha")).toBeHidden();
+    await expect(page.getByTestId("config-tab-waf")).toBeHidden();
+    await expect(page.getByTestId("config-tab-ssh")).toBeHidden();
+
     errorMonitor.assertNoErrors();
   });
 });

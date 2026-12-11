@@ -5,6 +5,7 @@
   import { checkNodePos } from "../map/map";
   import { X, Save, Cpu, Shield, Key, Network, Globe, Plus, Trash2, ExternalLink, Eye, EyeOff, Terminal } from "@lucide/svelte";
   import { _ } from "svelte-i18n";
+  import { formatPermissionError } from "../stores/authStore.svelte";
 
   let { show = $bindable(false), node = $bindable<NodeEnt | null>(null), onSave = () => {} }: {
     show: boolean;
@@ -213,7 +214,7 @@
       onSave(saved);
       show = false;
     } catch (e: any) {
-      saveError = $_('node.saveError') + ": " + (e.message || e);
+      saveError = $_('node.saveError') + ": " + formatPermissionError(e);
     }
   };
 </script>

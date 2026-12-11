@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, onDestroy } from "svelte";
+  import { authStore } from "../stores/authStore.svelte";
   import {
     initMAP,
     updateMAP,
@@ -221,17 +222,23 @@
           contextTargetNode = ev.nodeId || ev.Node || "";
           contextTargetNet = ev.networkId || ev.Network || "";
           contextTargetItem = ev.itemId || ev.DrawItem || "";
+          if (authStore.isReadonly && contextTargetItem) {
+            return;
+          }
           showFormatMenu = false;
           showAutoLayoutSubmenu = false;
           editDrawItems = getEditDrawItems();
           showNodeInfo = getShowNodeInfo();
-          checkUndoAutoLayout()
-            .then((res) => {
-              hasUndo = res.hasUndo;
-            })
-            .catch(() => {});
+          if (!authStore.isReadonly) {
+            checkUndoAutoLayout()
+              .then((res) => {
+                hasUndo = res.hasUndo;
+              })
+              .catch(() => {});
+          }
           showContextMenu = true;
         } else if (ev?.type === "formatNodes" || ev?.Cmd === "formatNodes") {
+          if (authStore.isReadonly) return;
           formatNodesList = ev.Nodes || [];
           formatPosX = Math.min(ev.x, window.innerWidth - 200);
           formatPosY = Math.min(ev.y, window.innerHeight - 220);
@@ -245,13 +252,13 @@
               detailNode = n;
               showNodeDetailModal = true;
             }
-          } else if (ev.networkId) {
+          } else if (ev.networkId && !authStore.isReadonly) {
             const net = networks.find((item) => (item.id || item.ID) === ev.networkId);
             if (net) {
               selectedNetwork = { ...net };
               showNetworkDialog = true;
             }
-          } else if (ev.itemId) {
+          } else if (ev.itemId && !authStore.isReadonly) {
             const it = drawItems.find((item) => (item.id || item.ID) === ev.itemId);
             if (it) {
               selectedDrawItem = { ...it };
@@ -925,10 +932,12 @@
           <FileText class="h-3.5 w-3.5 text-sky-500" />
           {$_('map.context.info')}
         </button>
-        <button onclick={handleRecheckTargetNode} class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
-          <RefreshCw class="h-3.5 w-3.5 text-blue-500" />
-          {$_('map.context.recheck')}
-        </button>
+        {#if !authStore.isReadonly}
+          <button onclick={handleRecheckTargetNode} class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
+            <RefreshCw class="h-3.5 w-3.5 text-blue-500" />
+            {$_('map.context.recheck')}
+          </button>
+        {/if}
         <button onclick={handleOpenNodePing} class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
           <Activity class="h-3.5 w-3.5 text-emerald-500" />PING
         </button>
@@ -940,30 +949,32 @@
           <Radio class="h-3.5 w-3.5 text-cyan-500" />
           {$_('map.context.gnmiTool')}
         </button>
-        {#if contextNodeHasMac}
-          <button onclick={handleWakeTargetNode} class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
-            <Power class="h-3.5 w-3.5 text-amber-500" />
-            {$_('map.context.wakeOnLan')}
+        {#if !authStore.isReadonly}
+          {#if contextNodeHasMac}
+            <button onclick={handleWakeTargetNode} class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
+              <Power class="h-3.5 w-3.5 text-amber-500" />
+              {$_('map.context.wakeOnLan')}
+            </button>
+          {/if}
+          <div class="my-1 border-t border-slate-200 dark:border-slate-800"></div>
+          <button onclick={handleEditTargetNode} class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
+            <Edit3 class="h-3.5 w-3.5 text-slate-400" />
+            {$_('map.context.editNode')}
+          </button>
+          <button onclick={handleFindNeighborNode} class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
+            <Compass class="h-3.5 w-3.5 text-indigo-500 dark:text-indigo-400" />
+            {$_('map.context.findNeighbor')}
+          </button>
+          <button onclick={handleCopyTargetNode} class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
+            <Copy class="h-3.5 w-3.5 text-blue-500" />
+            {$_('map.context.copy')}
+          </button>
+          <div class="my-1 border-t border-slate-200 dark:border-slate-800"></div>
+          <button onclick={handleDeleteTargetNode} class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10">
+            <Trash2 class="h-3.5 w-3.5" />
+            {$_('map.context.deleteNode')}
           </button>
         {/if}
-        <div class="my-1 border-t border-slate-200 dark:border-slate-800"></div>
-        <button onclick={handleEditTargetNode} class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
-          <Edit3 class="h-3.5 w-3.5 text-slate-400" />
-          {$_('map.context.editNode')}
-        </button>
-        <button onclick={handleFindNeighborNode} class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
-          <Compass class="h-3.5 w-3.5 text-indigo-500 dark:text-indigo-400" />
-          {$_('map.context.findNeighbor')}
-        </button>
-        <button onclick={handleCopyTargetNode} class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
-          <Copy class="h-3.5 w-3.5 text-blue-500" />
-          {$_('map.context.copy')}
-        </button>
-        <div class="my-1 border-t border-slate-200 dark:border-slate-800"></div>
-        <button onclick={handleDeleteTargetNode} class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10">
-          <Trash2 class="h-3.5 w-3.5" />
-          {$_('map.context.deleteNode')}
-        </button>
         {#if contextNodeUrls.length > 0}
           <div class="my-1 border-t border-slate-200 dark:border-slate-800"></div>
           {#each contextNodeUrls as url}
@@ -986,10 +997,12 @@
           <FileText class="h-3.5 w-3.5 text-sky-500" />
           {$_('map.context.info')}
         </button>
-        <button onclick={handleCheckTargetNetwork} class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
-          <RefreshCw class="h-3.5 w-3.5 text-emerald-500" />
-          {$_('map.context.recheck')}
-        </button>
+        {#if !authStore.isReadonly}
+          <button onclick={handleCheckTargetNetwork} class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
+            <RefreshCw class="h-3.5 w-3.5 text-emerald-500" />
+            {$_('map.context.recheck')}
+          </button>
+        {/if}
         <button onclick={handleOpenNetworkPing} class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
           <Activity class="h-3.5 w-3.5 text-emerald-500" />PING
         </button>
@@ -997,24 +1010,26 @@
           <Eye class="h-3.5 w-3.5 text-teal-500" />
           {$_('map.context.mibBrowser')}
         </button>
-        <button onclick={handleFindNeighborNet} class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
-          <Compass class="h-3.5 w-3.5 text-indigo-500 dark:text-indigo-400" />
-          {$_('map.context.findNeighbor')}
-        </button>
-        <div class="my-1 border-t border-slate-200 dark:border-slate-800"></div>
-        <button onclick={handleEditTargetNetwork} class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium">
-          <Network class="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
-          {$_('map.context.editNetwork')}
-        </button>
-        <button onclick={handleOpenNetworkLines} class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
-          <Activity class="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-          {$_('map.context.editLines')}
-        </button>
-        <div class="my-1 border-t border-slate-200 dark:border-slate-800"></div>
-        <button onclick={handleDeleteTargetNetwork} class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10">
-          <Trash2 class="h-3.5 w-3.5" />
-          {$_('map.context.deleteNetwork')}
-        </button>
+        {#if !authStore.isReadonly}
+          <button onclick={handleFindNeighborNet} class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
+            <Compass class="h-3.5 w-3.5 text-indigo-500 dark:text-indigo-400" />
+            {$_('map.context.findNeighbor')}
+          </button>
+          <div class="my-1 border-t border-slate-200 dark:border-slate-800"></div>
+          <button onclick={handleEditTargetNetwork} class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium">
+            <Network class="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
+            {$_('map.context.editNetwork')}
+          </button>
+          <button onclick={handleOpenNetworkLines} class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
+            <Activity class="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+            {$_('map.context.editLines')}
+          </button>
+          <div class="my-1 border-t border-slate-200 dark:border-slate-800"></div>
+          <button onclick={handleDeleteTargetNetwork} class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10">
+            <Trash2 class="h-3.5 w-3.5" />
+            {$_('map.context.deleteNetwork')}
+          </button>
+        {/if}
       {:else if contextTargetItem}
         <button onclick={handleEditTargetDrawItem} class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium">
           <Pencil class="h-3.5 w-3.5 text-blue-400" />
@@ -1030,128 +1045,130 @@
           {$_('map.context.delete')}
         </button>
       {:else}
-        <!-- Add node (ノード追加) -->
-        <button data-testid="map-ctx-add-node" onclick={handleOpenAddNode} class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium">
-          <Plus class="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
-          <span>{$_('map.context.addNode')}</span>
-        </button>
-        <!-- Draw item (描画アイテム) -->
-        <button data-testid="map-ctx-add-drawitem" onclick={handleOpenAddDrawItem} class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium">
-          <Palette class="h-3.5 w-3.5 text-purple-600 dark:text-purple-400" />
-          <span>{$_('map.context.addDrawItem')}</span>
-        </button>
-        <!-- New Network (新規ネットワーク) -->
-        <button data-testid="map-ctx-add-network" onclick={handleOpenAddNetwork} class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium">
-          <Network class="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-          <span>{$_('map.context.addNetwork')}</span>
-        </button>
-        <!-- Line (ライン) -->
-        <button onclick={handleOpenAddLine} class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium">
-          <Activity class="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
-          <span>{$_('map.context.addLine')}</span>
-        </button>
-
-        <div class="my-1 border-t border-slate-200 dark:border-slate-800"></div>
-
-        <!-- Check all (全て確認) -->
-        <button onclick={handleCheckAll} class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800">
-          <CheckCircle2 class="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-          <span>{$_('map.context.checkAll')}</span>
-        </button>
-
-        <!-- Discover (自動発見) -->
-        <button onclick={handleDiscover} class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800">
-          <Compass class="h-3.5 w-3.5 text-indigo-500 dark:text-indigo-400" />
-          <span>{$_('map.context.discover')}</span>
-        </button>
-
-        <!-- Auto Layout (自動レイアウト) Submenu Trigger -->
-        <div
-          class="relative"
-          role="none"
-          onmouseenter={() => (showAutoLayoutSubmenu = true)}
-          onmouseleave={() => (showAutoLayoutSubmenu = false)}
-        >
-          <button
-            type="button"
-            class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-          >
-            <div class="flex items-center gap-2">
-              <Sparkles class="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
-              <span>{$_('map.context.autoLayout')}</span>
-            </div>
-            <ChevronRight class="h-3.5 w-3.5 text-slate-400" />
+        {#if !authStore.isReadonly}
+          <!-- Add node (ノード追加) -->
+          <button data-testid="map-ctx-add-node" onclick={handleOpenAddNode} class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium">
+            <Plus class="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
+            <span>{$_('map.context.addNode')}</span>
+          </button>
+          <!-- Draw item (描画アイテム) -->
+          <button data-testid="map-ctx-add-drawitem" onclick={handleOpenAddDrawItem} class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium">
+            <Palette class="h-3.5 w-3.5 text-purple-600 dark:text-purple-400" />
+            <span>{$_('map.context.addDrawItem')}</span>
+          </button>
+          <!-- New Network (新規ネットワーク) -->
+          <button data-testid="map-ctx-add-network" onclick={handleOpenAddNetwork} class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium">
+            <Network class="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+            <span>{$_('map.context.addNetwork')}</span>
+          </button>
+          <!-- Line (ライン) -->
+          <button onclick={handleOpenAddLine} class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium">
+            <Activity class="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
+            <span>{$_('map.context.addLine')}</span>
           </button>
 
-          {#if showAutoLayoutSubmenu}
-            <div
-              role="menu"
-              tabindex="-1"
-              class="absolute {contextX + 370 > (typeof window !== 'undefined' ? window.innerWidth : 1200) ? 'right-full mr-1 before:absolute before:-right-2 before:top-0 before:bottom-0 before:w-2 before:content-[\'\']' : 'left-full ml-1 before:absolute before:-left-2 before:top-0 before:bottom-0 before:w-2 before:content-[\'\']'} top-0 min-w-[170px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white/95 dark:bg-slate-900/95 p-1.5 text-xs shadow-xl dark:shadow-2xl backdrop-blur-md z-50"
+          <div class="my-1 border-t border-slate-200 dark:border-slate-800"></div>
+
+          <!-- Check all (全て確認) -->
+          <button onclick={handleCheckAll} class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800">
+            <CheckCircle2 class="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+            <span>{$_('map.context.checkAll')}</span>
+          </button>
+
+          <!-- Discover (自動発見) -->
+          <button onclick={handleDiscover} class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800">
+            <Compass class="h-3.5 w-3.5 text-indigo-500 dark:text-indigo-400" />
+            <span>{$_('map.context.discover')}</span>
+          </button>
+
+          <!-- Auto Layout (自動レイアウト) Submenu Trigger -->
+          <div
+            class="relative"
+            role="none"
+            onmouseenter={() => (showAutoLayoutSubmenu = true)}
+            onmouseleave={() => (showAutoLayoutSubmenu = false)}
+          >
+            <button
+              type="button"
+              class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
             >
-              <!-- 階層型 (Hierarchical) -->
-              <button
-                onclick={() => handleRunAutoLayout(1)}
-                class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
-                <Layers class="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
-                <span>{$_('map.autoLayout.hierarchical')}</span>
-              </button>
-              <!-- クラスター型 (Cluster) -->
-              <button
-                onclick={() => handleRunAutoLayout(2)}
-                class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
-                <CircleDot class="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
-                <span>{$_('map.autoLayout.cluster')}</span>
-              </button>
-              <!-- 分類型 (Categorized) -->
-              <button
-                onclick={() => handleRunAutoLayout(3)}
-                class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
-                <FolderTree class="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
-                <span>{$_('map.autoLayout.categorized')}</span>
-              </button>
-              <!-- グリッド整列... (Grid align) -->
-              <button
-                onclick={handleOpenGridDialog}
-                class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
-                <Grid class="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
-                <span>{$_('map.autoLayout.grid')}...</span>
-              </button>
+              <div class="flex items-center gap-2">
+                <Sparkles class="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
+                <span>{$_('map.context.autoLayout')}</span>
+              </div>
+              <ChevronRight class="h-3.5 w-3.5 text-slate-400" />
+            </button>
 
-              {#if hasUndo}
-                <div class="my-1 border-t border-slate-200 dark:border-slate-800"></div>
-                <!-- 元に戻す (Undo) -->
+            {#if showAutoLayoutSubmenu}
+              <div
+                role="menu"
+                tabindex="-1"
+                class="absolute {contextX + 370 > (typeof window !== 'undefined' ? window.innerWidth : 1200) ? 'right-full mr-1 before:absolute before:-right-2 before:top-0 before:bottom-0 before:w-2 before:content-[\'\']' : 'left-full ml-1 before:absolute before:-left-2 before:top-0 before:bottom-0 before:w-2 before:content-[\'\']'} top-0 min-w-[170px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white/95 dark:bg-slate-900/95 p-1.5 text-xs shadow-xl dark:shadow-2xl backdrop-blur-md z-50"
+              >
+                <!-- 階層型 (Hierarchical) -->
                 <button
-                  onclick={handleUndoAutoLayout}
-                  class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-500/10"
+                  onclick={() => handleRunAutoLayout(1)}
+                  class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800"
                 >
-                  <RotateCcw class="h-3.5 w-3.5" />
-                  <span>{$_('map.autoLayout.undo')}</span>
+                  <Layers class="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
+                  <span>{$_('map.autoLayout.hierarchical')}</span>
                 </button>
-              {/if}
-            </div>
-          {/if}
-        </div>
+                <!-- クラスター型 (Cluster) -->
+                <button
+                  onclick={() => handleRunAutoLayout(2)}
+                  class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800"
+                >
+                  <CircleDot class="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
+                  <span>{$_('map.autoLayout.cluster')}</span>
+                </button>
+                <!-- 分類型 (Categorized) -->
+                <button
+                  onclick={() => handleRunAutoLayout(3)}
+                  class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800"
+                >
+                  <FolderTree class="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
+                  <span>{$_('map.autoLayout.categorized')}</span>
+                </button>
+                <!-- グリッド整列... (Grid align) -->
+                <button
+                  onclick={handleOpenGridDialog}
+                  class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800"
+                >
+                  <Grid class="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
+                  <span>{$_('map.autoLayout.grid')}...</span>
+                </button>
 
-        <div class="my-1 border-t border-slate-200 dark:border-slate-800"></div>
-
-        <!-- Edit mode (編集モード) -->
-        <button
-          onclick={handleToggleEditMode}
-          class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800"
-        >
-          <div class="flex items-center gap-2">
-            <Edit3 class="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
-            <span>{$_('map.context.editMode')}</span>
+                {#if hasUndo}
+                  <div class="my-1 border-t border-slate-200 dark:border-slate-800"></div>
+                  <!-- 元に戻す (Undo) -->
+                  <button
+                    onclick={handleUndoAutoLayout}
+                    class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-500/10"
+                  >
+                    <RotateCcw class="h-3.5 w-3.5" />
+                    <span>{$_('map.autoLayout.undo')}</span>
+                  </button>
+                {/if}
+              </div>
+            {/if}
           </div>
-          {#if editDrawItems}
-            <Check class="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
-          {/if}
-        </button>
+
+          <div class="my-1 border-t border-slate-200 dark:border-slate-800"></div>
+
+          <!-- Edit mode (編集モード) -->
+          <button
+            onclick={handleToggleEditMode}
+            class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800"
+          >
+            <div class="flex items-center gap-2">
+              <Edit3 class="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
+              <span>{$_('map.context.editMode')}</span>
+            </div>
+            {#if editDrawItems}
+              <Check class="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
+            {/if}
+          </button>
+        {/if}
 
         <!-- Node Info (ノード情報) -->
         <button

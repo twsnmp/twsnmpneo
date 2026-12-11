@@ -1,5 +1,6 @@
 <script lang="ts">
   import { _ } from "svelte-i18n";
+  import { authStore } from "../../stores/authStore.svelte";
   import {
     Network,
     Search,
@@ -155,13 +156,15 @@
     </div>
 
     <div class="flex items-center gap-2">
-      <button
-        onclick={handleOpenAdd}
-        class="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-600 to-cyan-500 hover:from-cyan-500 hover:to-cyan-400 px-4 py-1.5 text-xs font-bold text-white shadow-md shadow-cyan-600/30 transition-all cursor-pointer"
-      >
-        <Plus class="h-4 w-4" />
-        <span>{$_('list.addBtn.networks')}</span>
-      </button>
+      {#if !authStore.isReadonly}
+        <button
+          onclick={handleOpenAdd}
+          class="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-600 to-cyan-500 hover:from-cyan-500 hover:to-cyan-400 px-4 py-1.5 text-xs font-bold text-white shadow-md shadow-cyan-600/30 transition-all cursor-pointer"
+        >
+          <Plus class="h-4 w-4" />
+          <span>{$_('list.addBtn.networks')}</span>
+        </button>
+      {/if}
 
       <button
         onclick={onRefresh}
@@ -186,7 +189,9 @@
             {@render sortableHeader("size", $_('list.table.size'), "w-32")}
             {@render sortableHeader("coords", $_('list.table.coords'), "w-32")}
             {@render sortableHeader("descr", $_('list.table.descr'))}
-            <th class="py-1 px-2 text-right w-24">{$_('list.table.action')}</th>
+            {#if !authStore.isReadonly}
+              <th class="py-1 px-2 text-right w-24">{$_('list.table.action')}</th>
+            {/if}
           </tr>
         </thead>
         <tbody class="divide-y divide-slate-100 dark:divide-slate-800/60 font-mono text-slate-700 dark:text-slate-300">
@@ -209,24 +214,26 @@
                 ({net.x}, {net.y})
               </td>
               <td class="py-1 px-2 text-slate-600 dark:text-slate-400 font-sans truncate max-w-xs">{"descr" in net ? (net as any).descr || "-" : "-"}</td>
-              <td class="py-0 px-1 text-right font-sans">
-                <div class="flex items-center justify-end">
-                  <button
-                    onclick={() => handleEditNetwork(net)}
-                    class="rounded-lg p-1.5 text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40 hover:text-amber-700 dark:hover:text-amber-300 transition-colors cursor-pointer"
-                    title={$_('common.edit')}
-                  >
-                    <Edit3 class="h-4 w-4" />
-                  </button>
-                  <button
-                    onclick={() => handleDeleteNetwork(net.id)}
-                    class="rounded-lg p-1.5 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-rose-700 dark:hover:text-rose-300 transition-colors cursor-pointer"
-                    title={$_('common.delete')}
-                  >
-                    <Trash2 class="h-4 w-4" />
-                  </button>
-                </div>
-              </td>
+              {#if !authStore.isReadonly}
+                <td class="py-0 px-1 text-right font-sans">
+                  <div class="flex items-center justify-end">
+                    <button
+                      onclick={() => handleEditNetwork(net)}
+                      class="rounded-lg p-1.5 text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40 hover:text-amber-700 dark:hover:text-amber-300 transition-colors cursor-pointer"
+                      title={$_('common.edit')}
+                    >
+                      <Edit3 class="h-4 w-4" />
+                    </button>
+                    <button
+                      onclick={() => handleDeleteNetwork(net.id)}
+                      class="rounded-lg p-1.5 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-rose-700 dark:hover:text-rose-300 transition-colors cursor-pointer"
+                      title={$_('common.delete')}
+                    >
+                      <Trash2 class="h-4 w-4" />
+                    </button>
+                  </div>
+                </td>
+              {/if}
             </tr>
           {/each}
           {#if filteredNetworks.length === 0}

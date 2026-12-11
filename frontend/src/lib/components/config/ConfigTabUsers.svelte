@@ -78,7 +78,7 @@
       return $_('users.errUsernameAndPasswordRequired') || "ユーザー名とパスワードは必須です";
     }
     if (msg.includes("permission denied: read-only")) {
-      return $_('users.errReadonlyForbidden') || "閲覧専用アカウントのため変更操作は許可されていません";
+      return $_('auth.errReadonlyForbidden') || "閲覧専用アカウントのため変更操作は許可されていません";
     }
     return msg;
   };

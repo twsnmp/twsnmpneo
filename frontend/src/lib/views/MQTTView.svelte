@@ -13,6 +13,7 @@
     type ParquetLogRecord,
   } from "../api";
   import { showConfirm } from "../stores/modalStore";
+  import { authStore } from "../stores/authStore.svelte";
   import { _ } from "svelte-i18n";
   import { renderBytes, renderTime, getStateColor } from "../common";
   import { showLogCountChart, resizeLogCountChart, disposeLogCountChart } from "../charts/logcount";
@@ -618,7 +619,7 @@
       <!-- Action Buttons placed near Reload button -->
       <div class="flex items-center gap-2">
         {#if activeTab === "stats"}
-          {#if selectedIds.size === 1}
+          {#if selectedIds.size === 1 && !authStore.isReadonly}
             <button
               type="button"
               onclick={handleCreatePolling}
@@ -629,7 +630,7 @@
             </button>
           {/if}
 
-          {#if selectedIds.size > 0}
+          {#if selectedIds.size > 0 && !authStore.isReadonly}
             <button
               type="button"
               onclick={handleDeleteSelected}
@@ -651,14 +652,16 @@
             </button>
           {/if}
 
-          <button
-            type="button"
-            onclick={() => (showDeleteAllConfirm = true)}
-            class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-rose-300 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-800 dark:text-rose-300 text-xs font-semibold transition-colors cursor-pointer shadow-xs"
-          >
-            <Trash2 class="h-3.5 w-3.5 text-rose-600 dark:text-rose-400" />
-            <span>{$_('mqtt.btnDeleteAll')}</span>
-          </button>
+          {#if !authStore.isReadonly}
+            <button
+              type="button"
+              onclick={() => (showDeleteAllConfirm = true)}
+              class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-rose-300 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-800 dark:text-rose-300 text-xs font-semibold transition-colors cursor-pointer shadow-xs"
+            >
+              <Trash2 class="h-3.5 w-3.5 text-rose-600 dark:text-rose-400" />
+              <span>{$_('mqtt.btnDeleteAll')}</span>
+            </button>
+          {/if}
 
           <button
             type="button"
@@ -1144,15 +1147,17 @@
                   <span>{$_('mqtt.btnExportCsv')}</span>
                 </button>
 
-                <!-- Clear Logs -->
-                <button
-                  onclick={() => (showClearLogsConfirm = true)}
-                  disabled={logs.length === 0}
-                  class="flex items-center gap-1.5 rounded-xl border border-rose-300 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900 text-rose-800 dark:text-rose-300 px-3 py-1.5 text-xs font-semibold transition-all disabled:opacity-40 shadow-xs cursor-pointer"
-                >
-                  <Trash2 class="h-3.5 w-3.5 text-rose-600 dark:text-rose-400" />
-                  <span>{$_('mqtt.btnClearLogs')}</span>
-                </button>
+                {#if !authStore.isReadonly}
+                  <!-- Clear Logs -->
+                  <button
+                    onclick={() => (showClearLogsConfirm = true)}
+                    disabled={logs.length === 0}
+                    class="flex items-center gap-1.5 rounded-xl border border-rose-300 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900 text-rose-800 dark:text-rose-300 px-3 py-1.5 text-xs font-semibold transition-all disabled:opacity-40 shadow-xs cursor-pointer"
+                  >
+                    <Trash2 class="h-3.5 w-3.5 text-rose-600 dark:text-rose-400" />
+                    <span>{$_('mqtt.btnClearLogs')}</span>
+                  </button>
+                {/if}
               </div>
             </div>
 

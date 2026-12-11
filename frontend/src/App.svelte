@@ -16,6 +16,7 @@
   import GlobalModalHost from "./lib/components/common/GlobalModalHost.svelte";
   import { fetchMapConf, fetchCustomIcons, fetchMe, fetchUpdateCheck, fetchHAStatus, login, logout, setStoredToken, type UserEnt, type HAStatus } from "./lib/api";
   import { setCustomIcons } from "./lib/common";
+  import { authStore, getRoleBadgeLabel } from "./lib/stores/authStore.svelte";
   import { _ } from "svelte-i18n";
   import { switchLocale, getSavedLocale, type SupportedLocale } from "./lib/i18n";
   import logoUrl from "./assets/logo.png";
@@ -72,6 +73,9 @@
 
   let isAuthenticated = $state(false);
   let currentUser = $state<UserEnt | null>(null);
+  $effect(() => {
+    authStore.setUser(currentUser);
+  });
   let authLoading = $state(true);
   let hasUpdate = $state(false);
 
@@ -403,13 +407,13 @@
         {#if currentUser}
           <div
             data-testid="user-badge"
-            title={`Logged in as ${currentUser.name || currentUser.user} (${currentUser.role})`}
+            title={`Logged in as ${currentUser.name || currentUser.user} (${getRoleBadgeLabel(currentUser.role)})`}
             class="flex h-8 items-center gap-1.5 px-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 text-xs font-semibold"
           >
             <UserCircle class="h-4 w-4 text-cyan-600 dark:text-cyan-400" />
             <span class="max-w-[100px] truncate">{currentUser.name || currentUser.user}</span>
             <span class="text-[9px] px-1 py-0.2 rounded font-bold uppercase bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
-              {currentUser.role}
+              {getRoleBadgeLabel(currentUser.role)}
             </span>
           </div>
         {/if}
@@ -425,15 +429,17 @@
           <span>{currentLocale.toUpperCase()}</span>
         </button>
 
-        <!-- Settings Button -->
-        <button
-          data-testid="btn-config"
-          onclick={() => { configInitialTab = "map"; showConfig = true; }}
-          title={$_('nav.settings')}
-          class="flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-slate-700 dark:hover:text-white transition-colors"
-        >
-          <Settings class="h-4 w-4 text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200" />
-        </button>
+        {#if !authStore.isReadonly}
+          <!-- Settings Button -->
+          <button
+            data-testid="btn-config"
+            onclick={() => { configInitialTab = "map"; showConfig = true; }}
+            title={$_('nav.settings')}
+            class="flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-slate-700 dark:hover:text-white transition-colors"
+          >
+            <Settings class="h-4 w-4 text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200" />
+          </button>
+        {/if}
 
         <!-- Theme Toggle -->
         <button

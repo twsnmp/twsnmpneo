@@ -3210,6 +3210,7 @@
     "errUserNotFound": "User not found",
     "errUsernameAndPasswordRequired": "Username and password are required",
     "errReadonlyForbidden": "Permission denied: read-only user cannot perform modifications",
+    "errAdminRequired": "Administrator privileges required for this operation",
     "saveFailed": "Failed to save user",
     "deleteFailed": "Failed to delete user",
     "adminOnlyNotice": "User creation, deletion, and role assignments require Administrator privileges."

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { _ } from "svelte-i18n";
+  import { authStore } from "../../stores/authStore.svelte";
   import {
     Search,
     X,
@@ -201,15 +202,17 @@
       <span>{$_('log.reportBtn')}</span>
     </button>
 
-    <button
-      type="button"
-      onclick={onDeleteAll}
-      title={$_('log.deleteBtn')}
-      class="flex items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 px-3 py-1.5 text-xs font-semibold text-rose-600 dark:text-rose-300 transition-colors cursor-pointer"
-    >
-      <Trash2 class="h-3.5 w-3.5" />
-      <span>{$_('log.deleteBtn')}</span>
-    </button>
+    {#if !authStore.isReadonly}
+      <button
+        type="button"
+        onclick={onDeleteAll}
+        title={$_('log.deleteBtn')}
+        class="flex items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 px-3 py-1.5 text-xs font-semibold text-rose-600 dark:text-rose-300 transition-colors cursor-pointer"
+      >
+        <Trash2 class="h-3.5 w-3.5" />
+        <span>{$_('log.deleteBtn')}</span>
+      </button>
+    {/if}
 
     <button
       type="button"
