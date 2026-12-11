@@ -53,11 +53,13 @@
   let gnmiPassword = $state("");
 
   let saveError = $state("");
+  let isSubmitting = $state(false);
 
   $effect(() => {
     if (show) {
       untrack(() => {
         saveError = "";
+        isSubmitting = false;
         showPassword = false;
         fetchCredentials().then((list) => { credentialsList = list; }).catch(() => {});
 
@@ -173,6 +175,7 @@
   };
 
   const handleSave = async () => {
+    if (isSubmitting) return;
     if (!name || (!ip && addrMode !== "host")) {
       saveError = $_('node.saveError');
       return;
@@ -209,12 +212,16 @@
     };
     checkNodePos(n);
 
+    isSubmitting = true;
+    saveError = "";
     try {
       const saved = await saveNode(n);
       onSave(saved);
       show = false;
     } catch (e: any) {
       saveError = $_('node.saveError') + ": " + formatPermissionError(e);
+    } finally {
+      isSubmitting = false;
     }
   };
 </script>
@@ -226,7 +233,7 @@
     role="dialog"
     aria-modal="true"
     tabindex="-1"
-    onkeydown={(e) => { if (e.key === "Escape") show = false; }}
+    onkeydown={(e) => { if (e.key === "Escape" && !isSubmitting) show = false; }}
   >
     <div class="flex h-auto max-h-[92vh] w-full max-w-4xl flex-col rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0b1329] shadow-2xl overflow-hidden text-slate-800 dark:text-slate-200">
       <!-- Modal Header -->
@@ -243,8 +250,9 @@
         <button
           type="button"
           aria-label={$_('common.close')}
+          disabled={isSubmitting}
           onclick={() => (show = false)}
-          class="rounded-xl p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-800 dark:hover:text-slate-100 transition-colors cursor-pointer"
+          class="rounded-xl p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-800 dark:hover:text-slate-100 disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
         >
           <X class="h-5 w-5" />
         </button>
@@ -740,19 +748,21 @@
         <button
           type="button"
           data-testid="node-btn-cancel"
+          disabled={isSubmitting}
           onclick={() => (show = false)}
-          class="px-4 py-2 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-800 rounded-xl text-xs font-medium text-slate-700 dark:text-slate-300 transition-colors cursor-pointer"
+          class="px-4 py-2 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-800 rounded-xl text-xs font-medium text-slate-700 dark:text-slate-300 disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
         >
           {$_('common.cancel')}
         </button>
         <button
           type="button"
           data-testid="node-btn-save"
+          disabled={isSubmitting}
           onclick={handleSave}
-          class="px-5 py-2.5 bg-gradient-to-r from-cyan-600 to-emerald-600 hover:from-cyan-500 hover:to-emerald-500 text-white rounded-xl text-xs font-bold shadow-lg shadow-cyan-600/30 flex items-center gap-2 transition-all cursor-pointer"
+          class="px-5 py-2.5 bg-gradient-to-r from-cyan-600 to-emerald-600 hover:from-cyan-500 hover:to-emerald-500 text-white rounded-xl text-xs font-bold shadow-lg shadow-cyan-600/30 flex items-center gap-2 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
         >
           <Save class="w-4 h-4" />
-          {$_('common.save')}
+          <span>{isSubmitting ? $_('common.saving') : $_('common.save')}</span>
         </button>
       </div>
     </div>

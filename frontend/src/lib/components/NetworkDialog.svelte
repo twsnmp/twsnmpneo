@@ -28,11 +28,13 @@
   let errorMsg = $state("");
   let ports = $state<any[]>([]);
   let saveError = $state("");
+  let isSubmitting = $state(false);
 
   $effect(() => {
     if (show) {
       untrack(() => {
         saveError = "";
+        isSubmitting = false;
         if (network && (network.id || network.ID)) {
           name = network.name || network.Name || "";
           ip = network.ip || network.IP || "";
@@ -96,6 +98,7 @@
   };
 
   const handleSave = async () => {
+    if (isSubmitting) return;
     if (!name) {
       saveError = $_('network.requiredName');
       return;
@@ -127,12 +130,16 @@
     };
     checkNetworkPos(net);
 
+    isSubmitting = true;
+    saveError = "";
     try {
       const saved = await saveNetwork(net);
       onSave(saved);
       show = false;
     } catch (e: any) {
       saveError = $_('network.saveError') + ": " + (e.message || e);
+    } finally {
+      isSubmitting = false;
     }
   };
 
@@ -183,7 +190,7 @@
     role="dialog"
     aria-modal="true"
     tabindex="-1"
-    onkeydown={(e) => { if (e.key === "Escape") show = false; }}
+    onkeydown={(e) => { if (e.key === "Escape" && !isSubmitting) show = false; }}
   >
     <div class="flex h-auto max-h-[92vh] w-full max-w-2xl flex-col rounded-2xl border border-slate-800 bg-white dark:bg-[#0b1329] shadow-2xl overflow-hidden text-slate-800 dark:text-slate-200">
       <!-- Modal Header -->
@@ -493,18 +500,20 @@
       <div class="flex items-center justify-end gap-3 border-t border-slate-200 dark:border-slate-800/80 bg-slate-50 dark:bg-slate-900/60 px-6 py-3.5 shrink-0">
         <button
           type="button"
+          disabled={isSubmitting}
           onclick={() => (show = false)}
-          class="px-4 py-2 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-medium text-slate-700 dark:text-slate-300 transition-colors cursor-pointer"
+          class="px-4 py-2 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-medium text-slate-700 dark:text-slate-300 disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
         >
           {$_('common.cancel')}
         </button>
         <button
           type="button"
+          disabled={isSubmitting}
           onclick={handleSave}
-          class="px-5 py-2.5 bg-gradient-to-r from-cyan-600 to-emerald-600 hover:from-cyan-500 hover:to-emerald-500 text-white rounded-xl text-xs font-bold shadow-lg shadow-cyan-600/30 flex items-center gap-2 transition-all cursor-pointer"
+          class="px-5 py-2.5 bg-gradient-to-r from-cyan-600 to-emerald-600 hover:from-cyan-500 hover:to-emerald-500 text-white rounded-xl text-xs font-bold shadow-lg shadow-cyan-600/30 flex items-center gap-2 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
         >
           <Save class="w-4 h-4" />
-          {$_('common.save')}
+          <span>{isSubmitting ? $_('common.saving') : $_('common.save')}</span>
         </button>
       </div>
     </div>

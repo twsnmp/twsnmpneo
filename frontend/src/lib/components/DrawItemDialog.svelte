@@ -73,6 +73,7 @@
   let previewDark = $state(true);
   let imagePreview = $state("");
   let saveError = $state("");
+  let isSubmitting = $state(false);
   let fileInputRef = $state<HTMLInputElement | null>(null);
 
   // Recommendations for common variables (from TWSNMP FK)
@@ -376,6 +377,7 @@
     if (show) {
       untrack(() => {
         saveError = "";
+        isSubmitting = false;
         const raw = item;
         const id = raw?.id || (raw as any)?.ID || "";
         const rawType = typeof raw?.type === "number" ? raw.type : (typeof (raw as any)?.Type === "number" ? (raw as any).Type : 11);
@@ -464,6 +466,7 @@
   };
 
   const handleSave = async () => {
+    if (isSubmitting) return;
     const a = Math.max(0, Math.min(255, Math.round(alpha)))
       .toString(16)
       .padStart(2, "0");
@@ -529,12 +532,16 @@
     };
     checkItemPos(payload);
 
+    isSubmitting = true;
+    saveError = "";
     try {
       const saved = await saveDrawItem(payload);
       onSave(saved);
       show = false;
     } catch (e: any) {
       saveError = `${$_("drawItem.saveError")}: ${e.message || e}`;
+    } finally {
+      isSubmitting = false;
     }
   };
 </script>
@@ -546,7 +553,7 @@
     aria-modal="true"
     tabindex="-1"
     onkeydown={(e) => {
-      if (e.key === "Escape") show = false;
+      if (e.key === "Escape" && !isSubmitting) show = false;
     }}
   >
     <div
@@ -1067,18 +1074,20 @@
       >
         <button
           type="button"
+          disabled={isSubmitting}
           onclick={() => (show = false)}
-          class="rounded-xl px-4 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+          class="rounded-xl px-4 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
         >
           {$_("DrawItem.Cancel") || "キャンセル"}
         </button>
         <button
           type="button"
+          disabled={isSubmitting}
           onclick={handleSave}
-          class="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 px-5 py-2 text-xs font-semibold text-white shadow-lg shadow-cyan-500/20 hover:from-cyan-400 hover:to-blue-500 transition-all cursor-pointer"
+          class="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 px-5 py-2 text-xs font-semibold text-white shadow-lg shadow-cyan-500/20 hover:from-cyan-400 hover:to-blue-500 disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer"
         >
           <Save class="h-3.5 w-3.5" />
-          {$_("DrawItem.Save") || "保存"}
+          <span>{isSubmitting ? $_("common.saving") : ($_("DrawItem.Save") || "保存")}</span>
         </button>
       </div>
     </div>

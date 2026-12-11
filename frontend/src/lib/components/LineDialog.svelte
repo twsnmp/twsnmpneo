@@ -33,6 +33,7 @@
   let width = $state(2);
   let lineState = $state("normal");
   let saveError = $state("");
+  let isSubmitting = $state(false);
 
   // Target object helpers
   let isNet1 = $derived(nodeId1.startsWith("NET:"));
@@ -101,6 +102,7 @@
     if (show) {
       untrack(() => {
         saveError = "";
+        isSubmitting = false;
         if (line) {
           nodeId1 = line.node_id1 || (line as any).NodeID1 || "";
           nodeId2 = line.node_id2 || (line as any).NodeID2 || "";
@@ -127,6 +129,7 @@
   });
 
   const handleConnectOrUpdate = async () => {
+    if (isSubmitting) return;
     if (!nodeId1 || !nodeId2) {
       saveError = $_('line.errEndpointsRequired');
       return;
@@ -149,12 +152,16 @@
       state: lineState,
     };
 
+    isSubmitting = true;
+    saveError = "";
     try {
       const saved = await saveLine(payload);
       onSave(saved);
       show = false;
     } catch (e: any) {
       saveError = $_('line.saveError') + ": " + (e.message || e);
+    } finally {
+      isSubmitting = false;
     }
   };
 
@@ -185,7 +192,7 @@
     role="dialog"
     aria-modal="true"
     tabindex="-1"
-    onkeydown={(e) => { if (e.key === "Escape") show = false; }}
+    onkeydown={(e) => { if (e.key === "Escape" && !isSubmitting) show = false; }}
   >
     <div class="flex h-auto max-h-[90vh] w-full max-w-xl flex-col rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0b1329] shadow-2xl overflow-hidden text-slate-800 dark:text-slate-200">
       <!-- Modal Header (twnoaa style) -->
@@ -371,17 +378,22 @@
         <div class="flex items-center gap-3">
           <button
             type="button"
+            disabled={isSubmitting}
             onclick={() => (show = false)}
-            class="px-4 py-2 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-medium text-slate-700 dark:text-slate-300 transition-colors cursor-pointer"
+            class="px-4 py-2 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-medium text-slate-700 dark:text-slate-300 disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
           >
             {$_('common.cancel')}
           </button>
           <button
             type="button"
+            disabled={isSubmitting}
             onclick={handleConnectOrUpdate}
-            class="px-5 py-2.5 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white rounded-xl text-xs font-bold shadow-lg shadow-cyan-600/30 flex items-center gap-2 transition-all cursor-pointer"
+            class="px-5 py-2.5 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white rounded-xl text-xs font-bold shadow-lg shadow-cyan-600/30 flex items-center gap-2 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            {#if line?.id}
+            {#if isSubmitting}
+              <Save class="w-4 h-4" />
+              <span>{$_('common.saving')}</span>
+            {:else if line?.id}
               <Save class="w-4 h-4" />
               {$_('line.update')}
             {:else}
