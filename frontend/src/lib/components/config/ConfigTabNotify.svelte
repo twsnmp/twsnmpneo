@@ -185,7 +185,7 @@
   };
 </script>
 
-<div class="space-y-6 max-w-2xl">
+<div class="space-y-6">
   <!-- Message & Error Alerts for Notify Actions -->
   {#if notifyTestMsg}
     <div class="rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-3 text-xs text-emerald-600 dark:text-emerald-400 flex items-center justify-between">

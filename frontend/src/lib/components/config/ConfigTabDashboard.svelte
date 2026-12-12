@@ -239,7 +239,7 @@
   });
 </script>
 
-<div class="space-y-6 max-w-2xl text-xs">
+<div class="space-y-6 text-xs">
   <!-- 1. Enable Toggle & Key Configuration -->
   <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 p-5 shadow-sm space-y-4">
     <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">

@@ -78,7 +78,7 @@
   };
 </script>
 
-<div class="space-y-6 max-w-2xl">
+<div class="space-y-6">
   <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 p-5 shadow-sm dark:shadow-lg space-y-4">
     <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
       <Network class="w-4 h-4 text-cyan-500 dark:text-cyan-400" />
@@ -125,20 +125,22 @@
           bind:value={snmpMode}
           class="w-full rounded-xl border border-slate-300 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-xs font-medium text-slate-800 dark:text-slate-200 focus:border-cyan-500 focus:outline-none"
         >
-          <option value="v2c">SNMP v2c ({$_('config.recommended')})</option>
+          <option value="v2c">SNMP v2c</option>
           <option value="v3">SNMP v3</option>
           <option value="v1">SNMP v1</option>
         </select>
       </div>
-      <div>
-        <label for="snmp-comm" class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">{$_('config.community')}</label>
-        <input
-          id="snmp-comm"
-          type="text"
-          bind:value={community}
-          class="w-full rounded-xl border border-slate-300 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-xs font-medium text-slate-800 dark:text-slate-200 focus:border-cyan-500 focus:outline-none"
-        />
-      </div>
+      {#if snmpMode !== "v3"}
+        <div>
+          <label for="snmp-comm" class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">{$_('config.community')}</label>
+          <input
+            id="snmp-comm"
+            type="text"
+            bind:value={community}
+            class="w-full rounded-xl border border-slate-300 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-xs font-medium text-slate-800 dark:text-slate-200 focus:border-cyan-500 focus:outline-none"
+          />
+        </div>
+      {/if}
     </div>
 
     {#if snmpMode === "v3"}
@@ -175,7 +177,7 @@
     </h3>
     <p class="text-[11px] text-slate-600 dark:text-slate-400">{$_('config.maintenanceDesc')}</p>
 
-    <div class="grid gap-2 sm:grid-cols-5 items-end rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/50 p-3">
+    <div class="grid gap-3 sm:grid-cols-[2fr_1fr_2fr_1fr_auto] items-end rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/50 p-3">
       <div class="space-y-1">
         <label for="mw-name" class="block text-[11px] font-semibold text-slate-600 dark:text-slate-400">{$_('config.mwName')}</label>
         <input id="mw-name" type="text" bind:value={mwName} placeholder="Switch Upgrade" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100" />

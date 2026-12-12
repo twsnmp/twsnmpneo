@@ -263,7 +263,7 @@
   }
 </script>
 
-<div class="space-y-6 max-w-2xl">
+<div class="space-y-6">
   <!-- Map Base Settings -->
   <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 p-5 shadow-sm dark:shadow-lg space-y-4">
     <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">

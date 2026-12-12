@@ -195,7 +195,7 @@
   });
 </script>
 
-<div class="space-y-6 max-w-4xl">
+<div class="space-y-6">
   <!-- Users Header Card -->
   <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 p-5 shadow-sm dark:shadow-lg space-y-4">
     <div class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">

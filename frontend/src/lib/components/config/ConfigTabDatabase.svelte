@@ -110,7 +110,7 @@
   }
 </script>
 
-<div class="space-y-6 max-w-2xl">
+<div class="space-y-6">
   <!-- GeoIP Database Section -->
   <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 p-5 shadow-sm dark:shadow-lg space-y-4">
     <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
