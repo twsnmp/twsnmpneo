@@ -140,7 +140,7 @@
 
 {#if isOpen}
   <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
-    <div class="relative w-full max-w-3xl max-h-[90vh] flex flex-col rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden">
+    <div class="relative w-full max-w-4xl max-h-[90vh] flex flex-col rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden">
       <!-- Header -->
       <header class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 px-6 py-4 bg-slate-50/50 dark:bg-slate-950/40">
         <div class="flex items-center gap-3">
@@ -256,10 +256,10 @@
                 type="button"
                 onclick={() => handleRunBackup(true)}
                 disabled={actionLoading || status?.running}
-                class="flex-1 flex items-center justify-center gap-1.5 rounded-xl border border-cyan-500/30 bg-cyan-500/10 hover:bg-cyan-500/20 px-3 py-2 text-xs font-semibold text-cyan-600 dark:text-cyan-300 transition-colors cursor-pointer disabled:opacity-50"
+                class="flex-1 flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-cyan-500/30 bg-cyan-500/10 hover:bg-cyan-500/20 px-3 py-2 text-xs font-semibold text-cyan-600 dark:text-cyan-300 transition-colors cursor-pointer disabled:opacity-50"
                 title={$_('system.btnConfigOnlyBackupTitle')}
               >
-                <FileCode class="w-3.5 h-3.5" />
+                <FileCode class="w-3.5 h-3.5 shrink-0" />
                 <span>{$_('system.btnConfigOnlyBackup')}</span>
               </button>
 
@@ -267,10 +267,10 @@
                 type="button"
                 onclick={() => handleRunBackup(false)}
                 disabled={actionLoading || status?.running}
-                class="flex-1 flex items-center justify-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 px-3 py-2 text-xs font-semibold text-emerald-600 dark:text-emerald-300 transition-colors cursor-pointer disabled:opacity-50"
+                class="flex-1 flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 px-3 py-2 text-xs font-semibold text-emerald-600 dark:text-emerald-300 transition-colors cursor-pointer disabled:opacity-50"
                 title={$_('system.btnFullBackupTitle')}
               >
-                <Database class="w-3.5 h-3.5" />
+                <Database class="w-3.5 h-3.5 shrink-0" />
                 <span>{$_('system.btnFullBackup')}</span>
               </button>
 
@@ -279,10 +279,10 @@
                   type="button"
                   onclick={handleStop}
                   disabled={actionLoading}
-                  class="flex items-center gap-1 rounded-xl border border-rose-500/40 bg-rose-500/10 hover:bg-rose-500/20 px-3 py-2 text-xs font-semibold text-rose-500 transition-colors cursor-pointer"
+                  class="flex items-center gap-1 whitespace-nowrap rounded-xl border border-rose-500/40 bg-rose-500/10 hover:bg-rose-500/20 px-3 py-2 text-xs font-semibold text-rose-500 transition-colors cursor-pointer"
                   title={$_('system.btnStopBackupTitle')}
                 >
-                  <StopCircle class="w-3.5 h-3.5" />
+                  <StopCircle class="w-3.5 h-3.5 shrink-0" />
                   <span>{$_('system.btnStopBackup')}</span>
                 </button>
               {/if}
@@ -310,42 +310,42 @@
                 <table class="w-full text-left text-xs border-collapse">
                   <thead>
                     <tr class="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 text-slate-500 dark:text-slate-400 font-semibold">
-                      <th class="px-4 py-2.5">{$_('system.backupFileName')}</th>
-                      <th class="px-4 py-2.5">{$_('system.backupFileType')}</th>
-                      <th class="px-4 py-2.5">{$_('system.backupFileSize')}</th>
-                      <th class="px-4 py-2.5">{$_('system.backupFileDate')}</th>
-                      <th class="px-4 py-2.5 text-right">{$_('common.action')}</th>
+                      <th class="px-3 py-2">{$_('system.backupFileName')}</th>
+                      <th class="px-3 py-2">{$_('system.backupFileType')}</th>
+                      <th class="px-3 py-2">{$_('system.backupFileSize')}</th>
+                      <th class="px-3 py-2">{$_('system.backupFileDate')}</th>
+                      <th class="px-3 py-2 text-right">{$_('common.action')}</th>
                     </tr>
                   </thead>
                   <tbody class="divide-y divide-slate-100 dark:divide-slate-800/60 font-mono">
                     {#each status.backups as file (file.name)}
                       <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
-                        <td class="px-4 py-2.5 text-slate-900 dark:text-slate-200 font-medium">
+                        <td class="px-3 py-1.5 text-slate-900 dark:text-slate-200 font-medium">
                           {file.name}
                         </td>
-                        <td class="px-4 py-2.5">
+                        <td class="px-3 py-1.5">
                           {#if file.config_only}
-                            <span class="inline-flex items-center rounded-md bg-cyan-500/10 border border-cyan-500/20 px-2 py-0.5 text-[10px] font-semibold text-cyan-600 dark:text-cyan-400">
+                            <span class="inline-flex items-center rounded-md bg-cyan-500/10 border border-cyan-500/20 px-2 py-0.5 text-[10px] font-semibold text-cyan-600 dark:text-cyan-400 whitespace-nowrap">
                               {$_('system.backupTypeConfig')}
                             </span>
                           {:else}
-                            <span class="inline-flex items-center rounded-md bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                            <span class="inline-flex items-center rounded-md bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
                               {$_('system.backupTypeFull')}
                             </span>
                           {/if}
                         </td>
-                        <td class="px-4 py-2.5 text-slate-600 dark:text-slate-400">
+                        <td class="px-3 py-1.5 text-slate-600 dark:text-slate-400 whitespace-nowrap">
                           {renderBytes(file.size)}
                         </td>
-                        <td class="px-4 py-2.5 text-slate-500 dark:text-slate-400">
+                        <td class="px-3 py-1.5 text-slate-500 dark:text-slate-400 whitespace-nowrap">
                           {formatTimeStr(file.mod_time)}
                         </td>
-                        <td class="px-4 py-2.5 text-right">
-                          <div class="flex items-center justify-end gap-1.5">
+                        <td class="px-3 py-1.5 text-right">
+                          <div class="flex items-center justify-end gap-1">
                             <a
                               href={getBackupDownloadUrl(file.name)}
                               download={file.name}
-                              class="p-1.5 text-cyan-600 dark:text-cyan-400 hover:bg-cyan-500/10 rounded-lg transition-colors cursor-pointer"
+                              class="p-1 text-cyan-600 dark:text-cyan-400 hover:bg-cyan-500/10 rounded-lg transition-colors cursor-pointer"
                               title={$_('system.backupDownload')}
                             >
                               <Download class="w-4 h-4" />
@@ -354,7 +354,7 @@
                               type="button"
                               onclick={() => handleDelete(file)}
                               disabled={actionLoading}
-                              class="p-1.5 text-rose-500 hover:bg-rose-500/10 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                              class="p-1 text-rose-500 hover:bg-rose-500/10 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
                               title={$_('system.backupDelete')}
                             >
                               <Trash2 class="w-4 h-4" />
