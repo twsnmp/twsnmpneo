@@ -14,7 +14,10 @@ export async function mockExternalMapTiles(page: Page): Promise<void> {
       const host = url.hostname;
       return (
         matchesDomain(host, "openstreetmap.org") ||
+        matchesDomain(host, "openstreetmap.jp") ||
         matchesDomain(host, "gsi.go.jp") ||
+        matchesDomain(host, "mierune.co.jp") ||
+        matchesDomain(host, "openfreemap.org") ||
         matchesDomain(host, "cartocdn.com")
       );
     },

@@ -631,7 +631,6 @@
           {:else if activeTab === "loc"}
             <ConfigTabLoc
               onSaved={() => {
-                saveMsg = $_('location.saved') || 'Saved map configuration.';
                 if (onSaved) onSaved();
               }}
             />

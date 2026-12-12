@@ -70,37 +70,10 @@ export const locStylePresets: LocStylePreset[] = [
     ),
   },
   {
-    key: "LocStyleCartoDark",
-    nameJa: "CARTO Dark Matter (ダーク推奨)",
-    nameEn: "CARTO Dark Matter (Dark)",
-    style: JSON.stringify(
-      {
-        version: 8,
-        sources: {
-          "carto-dark": {
-            type: "raster",
-            tiles: [
-              "https://a.basemaps.cartocdn.com/rastertiles/dark_all/{z}/{x}/{y}.png",
-              "https://b.basemaps.cartocdn.com/rastertiles/dark_all/{z}/{x}/{y}.png",
-              "https://c.basemaps.cartocdn.com/rastertiles/dark_all/{z}/{x}/{y}.png",
-            ],
-            tileSize: 256,
-            attribution: "© OpenStreetMap contributors, © CARTO",
-          },
-        },
-        layers: [
-          {
-            id: "carto-dark",
-            type: "raster",
-            source: "carto-dark",
-            minzoom: 0,
-            maxzoom: 19,
-          },
-        ],
-      },
-      null,
-      2
-    ),
+    key: "LocStyleOpenFreeMapDark",
+    nameJa: "OpenFreeMap Dark (ダーク推奨)",
+    nameEn: "OpenFreeMap Dark (Dark)",
+    style: "https://tiles.openfreemap.org/styles/dark",
   },
   {
     key: "LocStyleOSMBright",
@@ -203,37 +176,10 @@ export const locStylePresets: LocStylePreset[] = [
     ),
   },
   {
-    key: "LocStyleCartoLight",
-    nameJa: "CARTO Positron (ライト)",
-    nameEn: "CARTO Positron (Light)",
-    style: JSON.stringify(
-      {
-        version: 8,
-        sources: {
-          "carto-light": {
-            type: "raster",
-            tiles: [
-              "https://a.basemaps.cartocdn.com/rastertiles/light_all/{z}/{x}/{y}.png",
-              "https://b.basemaps.cartocdn.com/rastertiles/light_all/{z}/{x}/{y}.png",
-              "https://c.basemaps.cartocdn.com/rastertiles/light_all/{z}/{x}/{y}.png",
-            ],
-            tileSize: 256,
-            attribution: "© OpenStreetMap contributors, © CARTO",
-          },
-        },
-        layers: [
-          {
-            id: "carto-light",
-            type: "raster",
-            source: "carto-light",
-            minzoom: 0,
-            maxzoom: 19,
-          },
-        ],
-      },
-      null,
-      2
-    ),
+    key: "LocStyleOpenFreeMapPositron",
+    nameJa: "OpenFreeMap Positron (ライト)",
+    nameEn: "OpenFreeMap Positron (Light)",
+    style: "https://tiles.openfreemap.org/styles/positron",
   },
   {
     key: "LocStyleOSMStd",
