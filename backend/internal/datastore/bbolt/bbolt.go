@@ -1187,42 +1187,109 @@ func (s *Store) populateLineState(l *datastore.LineEnt) *datastore.LineEnt {
 		if v, ok := s.pollings.Load(cp.PollingID); ok {
 			p := v.(*datastore.PollingEnt)
 			cp.State = p.State
-			if p.Result != nil {
-				if val, ok := p.Result["bps"]; ok {
-					var bps float64
-					switch tv := val.(type) {
-					case float64:
-						bps = tv
-					case int64:
-						bps = float64(tv)
-					case int:
-						bps = float64(tv)
-					}
-					if bps > 0 {
-						w := int(uint64(bps) / (1000 * 1000 * 10))
-						if w > 5 {
-							w = 5
-						}
-						if w < 1 {
-							w = 1
-						}
-						cp.Width = w
-						bytesPerSec := bps / 8.0
-						if bytesPerSec >= 1e9 {
-							cp.Info = fmt.Sprintf("%.1f GBPS", bytesPerSec/1e9)
-						} else if bytesPerSec >= 1e6 {
-							cp.Info = fmt.Sprintf("%.1f MBPS", bytesPerSec/1e6)
-						} else if bytesPerSec >= 1e3 {
-							cp.Info = fmt.Sprintf("%.1f KBPS", bytesPerSec/1e3)
-						} else {
-							cp.Info = fmt.Sprintf("%.0f BPS", bytesPerSec)
-						}
-					}
-				}
+			info, width, bps := formatLinePollingInfo(p)
+			if info != "" {
+				cp.PollingInfo = info
+			}
+			if width > 0 {
+				cp.Width = width
+			}
+			if bps > 0 {
+				cp.Bps = bps
 			}
 		}
 	}
 	return &cp
+}
+
+func toFloat64Value(val any) (float64, bool) {
+	switch tv := val.(type) {
+	case float64:
+		return tv, true
+	case float32:
+		return float64(tv), true
+	case int64:
+		return float64(tv), true
+	case int:
+		return float64(tv), true
+	case uint64:
+		return float64(tv), true
+	default:
+		return 0, false
+	}
+}
+
+func formatLinePollingInfo(p *datastore.PollingEnt) (string, int, float64) {
+	if p == nil {
+		return "", 0, 0
+	}
+	if p.Result != nil {
+		if val, ok := p.Result["bps"]; ok {
+			if bps, ok := toFloat64Value(val); ok && bps > 0 {
+				w := int(uint64(bps) / (1000 * 1000 * 10))
+				if w > 5 {
+					w = 5
+				}
+				if w < 1 {
+					w = 1
+				}
+				bytesPerSec := bps / 8.0
+				var info string
+				if bytesPerSec >= 1e9 {
+					info = fmt.Sprintf("%.1f GBPS", bytesPerSec/1e9)
+				} else if bytesPerSec >= 1e6 {
+					info = fmt.Sprintf("%.1f MBPS", bytesPerSec/1e6)
+				} else if bytesPerSec >= 1e3 {
+					info = fmt.Sprintf("%.1f KBPS", bytesPerSec/1e3)
+				} else {
+					info = fmt.Sprintf("%.0f BPS", bytesPerSec)
+				}
+				return info, w, bps
+			}
+		}
+		if val, ok := p.Result["rtt"]; ok {
+			if rttNs, ok := toFloat64Value(val); ok && rttNs > 0 {
+				var info string
+				if rttNs >= 1e9 {
+					info = fmt.Sprintf("%.2f s", rttNs/1e9)
+				} else if rttNs >= 1e6 {
+					info = fmt.Sprintf("%.1f ms", rttNs/1e6)
+				} else if rttNs >= 1e3 {
+					info = fmt.Sprintf("%.0f µs", rttNs/1e3)
+				} else {
+					info = fmt.Sprintf("%.0f ns", rttNs)
+				}
+				if lossVal, ok := p.Result["loss"]; ok {
+					if loss, ok := toFloat64Value(lossVal); ok && (loss > 0 || p.Mode == "smoke") {
+						info = fmt.Sprintf("%s (%.0f%% loss)", info, loss)
+					}
+				}
+				return info, 0, 0
+			}
+		}
+		if val, ok := p.Result["rate"]; ok {
+			if rate, ok := toFloat64Value(val); ok {
+				return fmt.Sprintf("%.1f%%", rate), 0, 0
+			}
+		}
+		if val, ok := p.Result["val"]; ok {
+			if v, ok := toFloat64Value(val); ok {
+				if v == float64(int64(v)) {
+					return fmt.Sprintf("%.0f", v), 0, 0
+				}
+				return fmt.Sprintf("%.2f", v), 0, 0
+			}
+		}
+		if val, ok := p.Result["count"]; ok {
+			if c, ok := toFloat64Value(val); ok {
+				return fmt.Sprintf("%.0f", c), 0, 0
+			}
+		}
+	}
+	if p.State != "" {
+		return strings.ToUpper(p.State), 0, 0
+	}
+	return "", 0, 0
 }
 
 func (s *Store) GetLine(_ context.Context, id string) (*datastore.LineEnt, error) {
@@ -1248,6 +1315,8 @@ func (s *Store) SaveLine(_ context.Context, line *datastore.LineEnt) error {
 	if line.ID == "" {
 		line.ID = makeID()
 	}
+	line.PollingInfo = ""
+	line.Bps = 0
 	data, err := json.Marshal(line)
 	if err != nil {
 		return fmt.Errorf("marshal line: %w", err)

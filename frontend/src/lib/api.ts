@@ -63,6 +63,8 @@ export interface LineEnt {
   polling_id2?: string;
   polling_id?: string;
   info?: string;
+  polling_info?: string;
+  bps?: number;
   port?: string;
   state1?: string;
   state2?: string;
@@ -79,7 +81,17 @@ export interface LineEnt {
   State2?: string;
   Width?: number;
   Info?: string;
+  PollingInfo?: string;
+  Bps?: number;
   Port?: string;
+}
+
+export function formatLineDisplayInfo(l: LineEnt | null | undefined): string {
+  if (!l) return '';
+  const pInfo = l.polling_info || l.PollingInfo || '';
+  const memo = l.info || l.Info || '';
+  if (pInfo && memo) return `${pInfo} (${memo})`;
+  return pInfo || memo;
 }
 
 export interface NeighborLineEnt extends LineEnt {
@@ -847,6 +859,8 @@ export function normalizeLine(raw: any): LineEnt {
   const state2 = raw.state2 || raw.State2 || '';
   const width = typeof raw.width === 'number' ? raw.width : (typeof raw.Width === 'number' ? raw.Width : 2);
   const info = raw.info || raw.Info || '';
+  const polling_info = raw.polling_info || raw.PollingInfo || '';
+  const bps = typeof raw.bps === 'number' ? raw.bps : (typeof raw.Bps === 'number' ? raw.Bps : 0);
   const port = raw.port || raw.Port || '';
 
   return {
@@ -862,6 +876,8 @@ export function normalizeLine(raw: any): LineEnt {
     state2, State2: state2,
     width, Width: width,
     info, Info: info,
+    polling_info, PollingInfo: polling_info,
+    bps, Bps: bps,
     port, Port: port,
   };
 }

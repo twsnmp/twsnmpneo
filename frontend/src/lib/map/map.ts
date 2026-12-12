@@ -27,6 +27,7 @@ import {
   type NetworkEnt,
   type DrawItemEnt,
   normalizeDrawItem,
+  formatLineDisplayInfo,
 } from "../api";
 import { gauge, line, bar, kpi, classicGauge } from "./chart/drawitem";
 import portImgUrl from "../../assets/images/port.png";
@@ -77,6 +78,8 @@ const isValidImage = (img: any): boolean => {
 let mapState = 0;
 let editDrawItems = false;
 let showNodeInfo = false;
+let hoveredLineId = "";
+let hasAnimatedLines = false;
 
 let _mapP5: P5 | undefined = undefined;
 let scale = 1.0;
@@ -1254,6 +1257,8 @@ const mapMain = (p5: P5) => {
     const c = p5.createCanvas(mapSizeX, mapSizeY);
     c.mousePressed(canvasMousePressed);
     c.elt.addEventListener("contextmenu", handleCanvasContextMenu);
+    c.elt.addEventListener("mousemove", handleCanvasMouseMove);
+    c.elt.addEventListener("mouseleave", handleCanvasMouseLeave);
     const parentEl = (p5 as any)._userNode as HTMLElement | undefined;
     if (parentEl) {
       parentEl.addEventListener("contextmenu", handleCanvasContextMenu);
@@ -1416,6 +1421,30 @@ const mapMain = (p5: P5) => {
       return false;
     }
 
+    // 4.5 Hit test lines
+    const hitLine = hitTestLine(mx, my);
+    if (hitLine) {
+      const lid = hitLine.id || (hitLine as any).ID || "";
+      hoveredLineId = lid;
+      selectedNodes.length = 0;
+      selectedDrawItems.length = 0;
+      selectedNetwork = "";
+      mapRedraw = true;
+      if (mapCallBack) {
+        mapCallBack({
+          type: "contextmenu",
+          Cmd: "lineContextMenu",
+          lineId: lid,
+          line: hitLine,
+          x: e.clientX,
+          y: e.clientY,
+          mapX: mx,
+          mapY: my,
+        });
+      }
+      return false;
+    }
+
     // 5. Empty map canvas
     selectedNodes.length = 0;
     selectedDrawItems.length = 0;
@@ -1446,7 +1475,7 @@ const mapMain = (p5: P5) => {
       mapRedraw = true;
       oldDark = dark;
     }
-    if (!mapRedraw) return;
+    if (!mapRedraw && !hasAnimatedLines) return;
     mapRedraw = false;
 
     try {
@@ -1579,7 +1608,38 @@ const mapMain = (p5: P5) => {
     }
   };
 
-  const drawLines = (p5: P5, dark: boolean) => {
+  interface LineGeom {
+    line: LineEnt;
+    id: string;
+    p1: { X: number; Y: number };
+    p2: { X: number; Y: number };
+    cx: number;
+    cy: number;
+    c1x: number;
+    c1y: number;
+    c2x: number;
+    c2y: number;
+    xm: number;
+    ym: number;
+    isCurved: boolean;
+    lw: number;
+    bps: number;
+    stColor1: string;
+    stColor2: string;
+    infoText: string;
+  }
+
+  const computeLineGeometries = (): LineGeom[] => {
+    type RawItem = {
+      line: LineEnt;
+      id: string;
+      p1: { X: number; Y: number };
+      p2: { X: number; Y: number };
+      pairKey: string;
+    };
+    const itemsList: RawItem[] = [];
+    const pairCounts = new Map<string, number>();
+
     for (const l of lines) {
       const nid1 = l.node_id1 || (l as any).NodeID1 || "";
       const pid1 = l.polling_id1 || (l as any).PollingID1 || (l as any).port || "";
@@ -1589,27 +1649,281 @@ const mapMain = (p5: P5) => {
       const p2 = getLinePos(nid2, pid2);
       if (!p1 || !p2) continue;
 
+      const k1 = `${Math.round(p1.X)},${Math.round(p1.Y)}`;
+      const k2 = `${Math.round(p2.X)},${Math.round(p2.Y)}`;
+      const pairKey = k1 < k2 ? `${k1}|${k2}` : `${k2}|${k1}`;
+      pairCounts.set(pairKey, (pairCounts.get(pairKey) || 0) + 1);
+      itemsList.push({
+        line: l,
+        id: l.id || (l as any).ID || "",
+        p1,
+        p2,
+        pairKey,
+      });
+    }
+
+    const pairIndices = new Map<string, number>();
+    const result: LineGeom[] = [];
+
+    for (const item of itemsList) {
+      const total = pairCounts.get(item.pairKey) || 1;
+      const idx = pairIndices.get(item.pairKey) || 0;
+      pairIndices.set(item.pairKey, idx + 1);
+
+      const { line: l, p1, p2 } = item;
+      const midX = (p1.X + p2.X) / 2;
+      const midY = (p1.Y + p2.Y) / 2;
+      let cx = midX;
+      let cy = midY;
+      let isCurved = false;
+
+      if (total > 1) {
+        const dx = p2.X - p1.X;
+        const dy = p2.Y - p1.Y;
+        const len = Math.hypot(dx, dy) || 1;
+        // Canonical normal direction so parallel lines fan out symmetrically regardless of node order
+        const canonSign = (p1.X < p2.X || (p1.X === p2.X && p1.Y <= p2.Y)) ? 1 : -1;
+        const nx = (-dy / len) * canonSign;
+        const ny = (dx / len) * canonSign;
+        const offset = (idx - (total - 1) / 2) * 36;
+        if (Math.abs(offset) > 0.5) {
+          cx = midX + nx * offset;
+          cy = midY + ny * offset;
+          isCurved = true;
+        }
+      }
+
+      // De Casteljau split at t=0.5 for two-half state coloring
+      const c1x = (p1.X + cx) / 2;
+      const c1y = (p1.Y + cy) / 2;
+      const c2x = (cx + p2.X) / 2;
+      const c2y = (cy + p2.Y) / 2;
+      const xm = (c1x + c2x) / 2;
+      const ym = (c1y + c2y) / 2;
+
       const lw = l.width || (l as any).Width || 2;
-      const stColor = getStateColor(l.state || "normal");
+      const bps = l.bps || (l as any).Bps || 0;
       const stColor1 = getStateColor(l.state1 || l.state || "normal");
       const stColor2 = getStateColor(l.state2 || l.state || "normal");
-      const xm = (p1.X + p2.X) / 2;
-      const ym = (p1.Y + p2.Y) / 2;
+      const infoText = formatLineDisplayInfo(l);
+
+      result.push({
+        line: l,
+        id: item.id,
+        p1,
+        p2,
+        cx,
+        cy,
+        c1x,
+        c1y,
+        c2x,
+        c2y,
+        xm,
+        ym,
+        isCurved,
+        lw,
+        bps,
+        stColor1,
+        stColor2,
+        infoText,
+      });
+    }
+    return result;
+  };
+
+  const distToSegmentSq = (px: number, py: number, x1: number, y1: number, x2: number, y2: number): number => {
+    const l2 = (x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1);
+    if (l2 === 0) return (px - x1) * (px - x1) + (py - y1) * (py - y1);
+    let t = ((px - x1) * (x2 - x1) + (py - y1) * (y2 - y1)) / l2;
+    t = Math.max(0, Math.min(1, t));
+    const projX = x1 + t * (x2 - x1);
+    const projY = y1 + t * (y2 - y1);
+    return (px - projX) * (px - projX) + (py - projY) * (py - projY);
+  };
+
+  const hitTestLine = (mx: number, my: number): LineEnt | null => {
+    const geoms = computeLineGeometries();
+    let best: LineEnt | null = null;
+    let bestDistSq = Infinity;
+    for (const g of geoms) {
+      const thresh = Math.max(8, g.lw / 2 + 6);
+      const threshSq = thresh * thresh;
+      let minDSq = Infinity;
+      if (!g.isCurved) {
+        minDSq = distToSegmentSq(mx, my, g.p1.X, g.p1.Y, g.p2.X, g.p2.Y);
+      } else {
+        const steps = 12;
+        let prevX = g.p1.X;
+        let prevY = g.p1.Y;
+        for (let i = 1; i <= steps; i++) {
+          const t = i / steps;
+          const u = 1 - t;
+          const bx = u * u * g.p1.X + 2 * u * t * g.cx + t * t * g.p2.X;
+          const by = u * u * g.p1.Y + 2 * u * t * g.cy + t * t * g.p2.Y;
+          const dSq = distToSegmentSq(mx, my, prevX, prevY, bx, by);
+          if (dSq < minDSq) minDSq = dSq;
+          prevX = bx;
+          prevY = by;
+        }
+      }
+      if (minDSq <= threshSq && minDSq < bestDistSq) {
+        bestDistSq = minDSq;
+        best = g.line;
+      }
+    }
+    return best;
+  };
+
+  const isPointOnNodeOrNet = (mx: number, my: number): boolean => {
+    for (const k in nodes) {
+      const n = nodes[k];
+      const nx = n.x ?? (n as any).X ?? 0;
+      const ny = n.y ?? (n as any).Y ?? 0;
+      const r = Math.max(iconSize / 2 + 10, 24);
+      if (mx >= nx - r && mx <= nx + r && my >= ny - r && my <= ny + r) return true;
+    }
+    for (const k in networks) {
+      const net = networks[k];
+      const nx = net.x ?? (net as any).X ?? 0;
+      const ny = net.y ?? (net as any).Y ?? 0;
+      const nw = net.w || (net as any).W || 320;
+      const nh = net.h || (net as any).H || 140;
+      if (mx >= nx && mx <= nx + nw && my >= ny && my <= ny + nh) return true;
+    }
+    return false;
+  };
+
+  const handleCanvasMouseMove = (e: MouseEvent) => {
+    if (dragMode !== 0) {
+      if (hoveredLineId) {
+        hoveredLineId = "";
+        mapRedraw = true;
+        if (mapCallBack) mapCallBack({ type: "lineHover", Cmd: "lineHover", line: null });
+      }
+      return;
+    }
+    const canvasEl = ((p5 as any).canvas as HTMLCanvasElement) || ((p5 as any)._userNode?.querySelector("canvas") as HTMLCanvasElement);
+    const rect = canvasEl ? canvasEl.getBoundingClientRect() : { left: 0, top: 0 };
+    const mx = (e.clientX - rect.left) / scale;
+    const my = (e.clientY - rect.top) / scale;
+    const hit = isPointOnNodeOrNet(mx, my) ? null : hitTestLine(mx, my);
+    const hitId = hit ? (hit.id || (hit as any).ID || "") : "";
+    if (hitId !== hoveredLineId) {
+      hoveredLineId = hitId;
+      mapRedraw = true;
+    }
+    if (canvasEl) {
+      canvasEl.style.cursor = hit ? "pointer" : "";
+    }
+    if (mapCallBack) {
+      mapCallBack({
+        type: "lineHover",
+        Cmd: "lineHover",
+        line: hit,
+        x: e.clientX,
+        y: e.clientY,
+      });
+    }
+  };
+
+  const handleCanvasMouseLeave = () => {
+    if (hoveredLineId) {
+      hoveredLineId = "";
+      mapRedraw = true;
+    }
+    if (mapCallBack) {
+      mapCallBack({ type: "lineHover", Cmd: "lineHover", line: null });
+    }
+  };
+
+  const drawLines = (p5: P5, dark: boolean) => {
+    const geoms = computeLineGeometries();
+    hasAnimatedLines = geoms.some((g) => g.bps > 0);
+    const ctx = p5.drawingContext as CanvasRenderingContext2D;
+    const nowMs = p5.millis();
+
+    for (const g of geoms) {
+      const { p1, p2, c1x, c1y, c2x, c2y, xm, ym, isCurved, lw, bps, stColor1, stColor2, infoText, id } = g;
+      const isHovered = Boolean(hoveredLineId && id === hoveredLineId);
 
       p5.push();
-      // Draw two line segments (half-and-half state color matching twsnmpfk)
-      p5.strokeWeight(lw);
-      p5.stroke(stColor1);
-      p5.line(p1.X, p1.Y, xm, ym);
-      p5.stroke(stColor2);
-      p5.line(xm, ym, p2.X, p2.Y);
+      ctx.save();
+      ctx.lineCap = "round";
 
-      // Line Info label if present
-      const infoText = l.info || (l as any).Info;
+      // Hover highlight halo
+      if (isHovered) {
+        ctx.beginPath();
+        ctx.moveTo(p1.X, p1.Y);
+        if (isCurved) {
+          ctx.quadraticCurveTo(g.cx, g.cy, p2.X, p2.Y);
+        } else {
+          ctx.lineTo(p2.X, p2.Y);
+        }
+        ctx.strokeStyle = dark ? "rgba(34, 211, 238, 0.45)" : "rgba(6, 182, 212, 0.4)";
+        ctx.lineWidth = lw + 6;
+        ctx.stroke();
+      }
+
+      // Draw two line segments (half-and-half state color matching twsnmpfk)
+      ctx.lineWidth = lw;
+      ctx.beginPath();
+      ctx.moveTo(p1.X, p1.Y);
+      if (isCurved) {
+        ctx.quadraticCurveTo(c1x, c1y, xm, ym);
+      } else {
+        ctx.lineTo(xm, ym);
+      }
+      ctx.strokeStyle = stColor1;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(xm, ym);
+      if (isCurved) {
+        ctx.quadraticCurveTo(c2x, c2y, p2.X, p2.Y);
+      } else {
+        ctx.lineTo(p2.X, p2.Y);
+      }
+      ctx.strokeStyle = stColor2;
+      ctx.stroke();
+
+      // Animated traffic dash flow when bps > 0
+      if (bps > 0) {
+        const speed = Math.min(0.12, Math.max(0.02, Math.log10(bps + 1) * 0.01));
+        ctx.beginPath();
+        ctx.moveTo(p1.X, p1.Y);
+        if (isCurved) {
+          ctx.quadraticCurveTo(g.cx, g.cy, p2.X, p2.Y);
+        } else {
+          ctx.lineTo(p2.X, p2.Y);
+        }
+        ctx.setLineDash([6, 12]);
+        ctx.lineDashOffset = -(nowMs * speed);
+        ctx.strokeStyle = dark ? "rgba(255, 255, 255, 0.55)" : "rgba(255, 255, 255, 0.75)";
+        ctx.lineWidth = Math.max(1, lw * 0.55);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      ctx.restore();
+
+      // Line Info label pill badge if present
       if (infoText) {
-        p5.textSize(fontSize - 2);
-        p5.fill(dark ? "#94a3b8" : "#475569");
-        p5.text(infoText, xm + 6, ym - 6);
+        const tSize = Math.max(10, fontSize - 2);
+        p5.textSize(tSize);
+        const tw = p5.textWidth(infoText);
+        const padX = 6;
+        const padY = 3;
+        const boxW = tw + padX * 2;
+        const boxH = tSize + padY * 2;
+        p5.fill(dark ? "rgba(15, 23, 42, 0.85)" : "rgba(255, 255, 255, 0.92)");
+        p5.stroke(isHovered ? "#06b6d4" : (dark ? "rgba(71, 85, 105, 0.75)" : "rgba(203, 213, 225, 0.95)"));
+        p5.strokeWeight(1);
+        p5.rectMode(p5.CENTER);
+        p5.rect(xm, ym, boxW, boxH, 6);
+        p5.rectMode(p5.CORNER);
+        p5.noStroke();
+        p5.fill(dark ? "#e2e8f0" : "#1e293b");
+        p5.textAlign(p5.CENTER, p5.CENTER);
+        p5.text(infoText, xm, ym);
       }
 
       p5.pop();
@@ -2292,6 +2606,19 @@ const mapMain = (p5: P5) => {
         itemId: selectedDrawItems[0],
         Param: selectedDrawItems[0],
       });
+    } else if (mapCallBack) {
+      const mx = p5.mouseX / scale;
+      const my = p5.mouseY / scale;
+      if (!isPointOnNodeOrNet(mx, my)) {
+        const hitLine = hitTestLine(mx, my);
+        if (hitLine) {
+          mapCallBack({
+            type: "dblclick",
+            Cmd: "lineDoubleClicked",
+            line: hitLine,
+          });
+        }
+      }
     }
     return true;
   };

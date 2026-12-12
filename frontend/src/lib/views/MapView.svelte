@@ -32,6 +32,9 @@
   import PollingDialog from "../components/PollingDialog.svelte";
   import PollingTemplateDialog from "../components/PollingTemplateDialog.svelte";
   import GridDialog from "../components/GridDialog.svelte";
+  import PollingDetailModal from "../components/PollingDetailModal.svelte";
+  import CorrelationModal from "../components/CorrelationModal.svelte";
+  import { showConfirm } from "../stores/modalStore";
   import {
     fetchNodes,
     fetchLines,
@@ -42,6 +45,7 @@
     fetchCustomIcons,
     deleteNode,
     deletePolling,
+    formatLineDisplayInfo,
     saveNode,
     deleteNetwork,
     checkNetwork,
@@ -95,6 +99,8 @@
     Radio,
     Power,
     ExternalLink,
+    Unlink,
+    GitCompareArrows,
   } from "@lucide/svelte";
 
   let nodes = $state<NodeEnt[]>([]);
@@ -145,6 +151,20 @@
   let contextTargetNode = $state("");
   let contextTargetNet = $state("");
   let contextTargetItem = $state("");
+  let contextTargetLine = $state<LineEnt | null>(null);
+
+  // Line hover tooltip state
+  let hoveredLine = $state<LineEnt | null>(null);
+  let hoverX = $state(0);
+  let hoverY = $state(0);
+
+  // Polling detail & correlation modals from line context menu
+  let showPollingDetailModal = $state(false);
+  let detailPolling = $state<PollingEnt | null>(null);
+  let detailPollingNode = $state<NodeEnt | null>(null);
+  let showCorrelationModal = $state(false);
+  let corrPollingID1 = $state("");
+  let corrPollingID2 = $state("");
 
   // Grid dialog
   let showGridDialog = $state(false);
@@ -214,7 +234,16 @@
     const canvasDiv = document.getElementById("p5-map-canvas");
     if (canvasDiv) {
       await initMAP(canvasDiv, (ev: any) => {
+        if (ev?.type === "lineHover" || ev?.Cmd === "lineHover") {
+          hoveredLine = ev.line || null;
+          if (ev.line) {
+            hoverX = Math.min((ev.x ?? 0) + 14, window.innerWidth - 280);
+            hoverY = Math.min((ev.y ?? 0) + 14, window.innerHeight - 160);
+          }
+          return;
+        }
         if (ev?.type === "contextmenu" || ev?.Cmd === "contextMenu") {
+          hoveredLine = null;
           contextX = Math.max(8, Math.min(ev.x, window.innerWidth - 200));
           contextY = Math.max(8, Math.min(ev.y, window.innerHeight - 480));
           contextMapX = ev.mapX ?? 300;
@@ -222,6 +251,7 @@
           contextTargetNode = ev.nodeId || ev.Node || "";
           contextTargetNet = ev.networkId || ev.Network || "";
           contextTargetItem = ev.itemId || ev.DrawItem || "";
+          contextTargetLine = ev.Cmd === "lineContextMenu" ? (ev.line || null) : null;
           if (authStore.isReadonly && contextTargetItem) {
             return;
           }
@@ -264,6 +294,9 @@
               selectedDrawItem = { ...it };
               showDrawItemDialog = true;
             }
+          } else if (ev.Cmd === "lineDoubleClicked" && ev.line && !authStore.isReadonly) {
+            selectedLine = { ...ev.line };
+            showLineDialog = true;
           }
         } else if (ev?.Cmd === "deleteNodes" && ev.Param) {
           (async () => {
@@ -726,6 +759,75 @@
     showLineDialog = true;
   };
 
+  const getLineEndpointName = (id?: string): string => {
+    if (!id) return "-";
+    if (id.startsWith("NET:")) {
+      const nid = id.replace("NET:", "");
+      const net = networks.find((n) => (n.id || n.ID) === nid);
+      return net?.name || (net as any)?.Name || nid;
+    }
+    const node = nodes.find((n) => (n.id || n.ID) === id);
+    return node?.name || (node as any)?.Name || id;
+  };
+
+  const getLinePollingLabel = (endpointId?: string, pollingId?: string): string => {
+    if (!pollingId) return "-";
+    if (endpointId?.startsWith("NET:")) {
+      const net = networks.find((n) => (n.id || n.ID) === endpointId.replace("NET:", ""));
+      const pt = net?.ports?.find((p) => (p.id || (p as any).ID) === pollingId);
+      return pt ? `${pt.name || (pt as any).Name}` : pollingId;
+    }
+    const p = pollings.find((item) => (item.id || (item as any).ID) === pollingId);
+    return p ? `${p.name || (p as any).Name} (${p.type || (p as any).Type})` : pollingId;
+  };
+
+  const handleEditTargetLine = () => {
+    if (contextTargetLine) {
+      selectedLine = { ...contextTargetLine };
+      showLineDialog = true;
+    }
+    showContextMenu = false;
+  };
+
+  const handleOpenLinePollingDetail = (pid?: string) => {
+    if (!pid) return;
+    const p = pollings.find((item) => (item.id || (item as any).ID) === pid);
+    if (p) {
+      detailPolling = p;
+      const nid = p.node_id || (p as any).NodeID;
+      detailPollingNode = nodes.find((n) => (n.id || n.ID) === nid) || null;
+      showPollingDetailModal = true;
+    }
+    showContextMenu = false;
+  };
+
+  const handleOpenLineCorrelation = () => {
+    if (!contextTargetLine) return;
+    const pid1 = contextTargetLine.polling_id1 || (contextTargetLine as any).PollingID1 || "";
+    const pid2 = contextTargetLine.polling_id2 || (contextTargetLine as any).PollingID2 || "";
+    corrPollingID1 = pid1;
+    corrPollingID2 = pid2;
+    showCorrelationModal = true;
+    showContextMenu = false;
+  };
+
+  const handleDisconnectTargetLine = async () => {
+    const target = contextTargetLine;
+    showContextMenu = false;
+    const lid = target?.id || (target as any)?.ID;
+    if (!lid) return;
+    const ok = await showConfirm({
+      title: $_('common.confirmDelete') || 'ライン切断の確認',
+      message: $_('line.disconnectConfirm'),
+      type: 'danger',
+      confirmText: $_('line.disconnect') || '切断',
+    });
+    if (ok) {
+      await deleteLine(lid).catch(console.error);
+      await reloadAllData();
+    }
+  };
+
   const handleEditTargetDrawItem = () => {
     const it = drawItems.find((item) => (item.id || item.ID) === contextTargetItem);
     if (it) {
@@ -1038,6 +1140,49 @@
           <Trash2 class="h-3.5 w-3.5 text-rose-500" />
           {$_('map.context.delete')}
         </button>
+      {:else if contextTargetLine}
+        {@const linePid1 = contextTargetLine.polling_id1 || (contextTargetLine as any).PollingID1 || ""}
+        {@const linePid2 = contextTargetLine.polling_id2 || (contextTargetLine as any).PollingID2 || ""}
+        {@const lineInfoPid = contextTargetLine.polling_id || (contextTargetLine as any).PollingID || ""}
+        {@const lineNid1 = contextTargetLine.node_id1 || (contextTargetLine as any).NodeID1 || ""}
+        {@const lineNid2 = contextTargetLine.node_id2 || (contextTargetLine as any).NodeID2 || ""}
+        {#if !authStore.isReadonly}
+          <button onclick={handleEditTargetLine} class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium">
+            <Edit3 class="h-3.5 w-3.5 text-cyan-500" />
+            {$_('line.context.edit')}
+          </button>
+        {/if}
+        {#if linePid1 && !lineNid1.startsWith("NET:")}
+          <button onclick={() => handleOpenLinePollingDetail(linePid1)} class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
+            <Activity class="h-3.5 w-3.5 text-emerald-500" />
+            {$_('line.context.pollingDetail1')}
+          </button>
+        {/if}
+        {#if linePid2 && !lineNid2.startsWith("NET:")}
+          <button onclick={() => handleOpenLinePollingDetail(linePid2)} class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
+            <Activity class="h-3.5 w-3.5 text-emerald-500" />
+            {$_('line.context.pollingDetail2')}
+          </button>
+        {/if}
+        {#if lineInfoPid}
+          <button onclick={() => handleOpenLinePollingDetail(lineInfoPid)} class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
+            <Info class="h-3.5 w-3.5 text-sky-500" />
+            {$_('line.context.infoPollingDetail')}
+          </button>
+        {/if}
+        {#if linePid1 && linePid2 && !lineNid1.startsWith("NET:") && !lineNid2.startsWith("NET:")}
+          <button onclick={handleOpenLineCorrelation} class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
+            <GitCompareArrows class="h-3.5 w-3.5 text-indigo-500" />
+            {$_('line.context.correlation')}
+          </button>
+        {/if}
+        {#if !authStore.isReadonly}
+          <div class="my-1 border-t border-slate-200 dark:border-slate-800"></div>
+          <button onclick={handleDisconnectTargetLine} class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10">
+            <Unlink class="h-3.5 w-3.5 text-rose-500" />
+            {$_('line.context.disconnect')}
+          </button>
+        {/if}
       {:else}
         {#if !authStore.isReadonly}
           <!-- Add node (ノード追加) -->
@@ -1279,7 +1424,43 @@
     onCreated={reloadAllData}
   />
   <PollingDialog bind:show={showPollingDialog} bind:polling={selectedPolling} {nodes} onSave={reloadAllData} />
+  <PollingDetailModal bind:show={showPollingDetailModal} polling={detailPolling} node={detailPollingNode} />
+  <CorrelationModal bind:show={showCorrelationModal} initialTab="pair" initialPollingID1={corrPollingID1} initialPollingID2={corrPollingID2} />
   <GridDialog bind:show={showGridDialog} onTest={handleGridTest} onExec={handleGridExec} />
+
+  <!-- Floating Line Hover Tooltip -->
+  {#if hoveredLine && !showContextMenu}
+    {@const hlNid1 = hoveredLine.node_id1 || (hoveredLine as any).NodeID1 || ""}
+    {@const hlNid2 = hoveredLine.node_id2 || (hoveredLine as any).NodeID2 || ""}
+    {@const hlPid1 = hoveredLine.polling_id1 || (hoveredLine as any).PollingID1 || ""}
+    {@const hlPid2 = hoveredLine.polling_id2 || (hoveredLine as any).PollingID2 || ""}
+    {@const hlInfo = formatLineDisplayInfo(hoveredLine)}
+    <div
+      class="pointer-events-none fixed z-40 min-w-[210px] max-w-[300px] rounded-xl border border-slate-200 dark:border-slate-700/80 bg-white/95 dark:bg-slate-900/95 px-3 py-2.5 text-[11px] shadow-xl backdrop-blur-md space-y-1.5"
+      style="left: {hoverX}px; top: {hoverY}px;"
+    >
+      <div class="font-bold text-slate-800 dark:text-slate-100 truncate">
+        {getLineEndpointName(hlNid1)} ↔ {getLineEndpointName(hlNid2)}
+      </div>
+      {#if hlPid1}
+        <div class="flex items-center gap-1.5 text-slate-600 dark:text-slate-300 truncate">
+          <span class="h-2 w-2 rounded-full shrink-0" style="background-color: {getStateColor(hoveredLine.state1 || hoveredLine.state || 'normal')}"></span>
+          <span class="truncate">{getLineEndpointName(hlNid1)}: {getLinePollingLabel(hlNid1, hlPid1)}</span>
+        </div>
+      {/if}
+      {#if hlPid2}
+        <div class="flex items-center gap-1.5 text-slate-600 dark:text-slate-300 truncate">
+          <span class="h-2 w-2 rounded-full shrink-0" style="background-color: {getStateColor(hoveredLine.state2 || hoveredLine.state || 'normal')}"></span>
+          <span class="truncate">{getLineEndpointName(hlNid2)}: {getLinePollingLabel(hlNid2, hlPid2)}</span>
+        </div>
+      {/if}
+      {#if hlInfo}
+        <div class="pt-1 border-t border-slate-200 dark:border-slate-800 font-mono text-[10px] text-cyan-700 dark:text-cyan-300 truncate">
+          {hlInfo}
+        </div>
+      {/if}
+    </div>
+  {/if}
 
   <!-- Floating Toast Notification for Auto Layout / Check All -->
   {#if showToast}

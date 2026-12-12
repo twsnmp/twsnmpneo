@@ -38,6 +38,7 @@
   // Target object helpers
   let isNet1 = $derived(nodeId1.startsWith("NET:"));
   let isNet2 = $derived(nodeId2.startsWith("NET:"));
+  let isEditing = $derived(Boolean(line?.id || (line as any)?.ID));
 
   let target1 = $derived(
     isNet1
@@ -49,6 +50,23 @@
     isNet2
       ? networks.find((n: NetworkEnt) => (n.id || (n as any).ID) === nodeId2.replace("NET:", ""))
       : nodes.find((n: NodeEnt) => (n.id || (n as any).ID) === nodeId2)
+  );
+
+  let target1Name = $derived(target1?.name || (target1 as any)?.Name || nodeId1 || "-");
+  let target2Name = $derived(target2?.name || (target2 as any)?.Name || nodeId2 || "-");
+
+  // Endpoint selector options for new lines
+  let nodeEndpointOptions = $derived(
+    nodes.map((n: NodeEnt) => ({
+      id: n.id || (n as any).ID,
+      label: n.ip || (n as any).IP ? `${n.name || (n as any).Name} (${n.ip || (n as any).IP})` : (n.name || (n as any).Name),
+    }))
+  );
+  let networkEndpointOptions = $derived(
+    networks.map((n: NetworkEnt) => ({
+      id: `NET:${n.id || (n as any).ID}`,
+      label: n.name || (n as any).Name,
+    }))
   );
 
   // Available ports or pollings for target 1
@@ -85,18 +103,52 @@
       }));
   });
 
-  // Pollings available for general Info Polling
-  let infoPollingOptions = $derived.by(() => {
-    return pollings
-      .filter((p: PollingEnt) => {
-        const nid = p.node_id || (p as any).NodeID;
-        return nid === nodeId1 || nid === nodeId2;
-      })
-      .map((p: PollingEnt) => ({
-        id: p.id || (p as any).ID,
-        label: `${p.name || (p as any).Name} (${p.type || (p as any).Type})`,
-      }));
+  // Pollings available for general Info Polling, grouped by endpoint
+  let infoPollingGroups = $derived.by(() => {
+    const groups: { groupLabel: string; shortName: string; options: { id: string; label: string }[] }[] = [];
+    if (nodeId1 && !isNet1) {
+      const opts = pollings
+        .filter((p: PollingEnt) => (p.node_id || (p as any).NodeID) === nodeId1)
+        .map((p: PollingEnt) => ({
+          id: p.id || (p as any).ID,
+          label: `[${target1Name}] ${p.name || (p as any).Name} (${p.type || (p as any).Type})`,
+        }));
+      if (opts.length > 0) {
+        groups.push({ groupLabel: `${$_('line.node1')}: ${target1Name}`, shortName: target1Name, options: opts });
+      }
+    }
+    if (nodeId2 && !isNet2 && nodeId2 !== nodeId1) {
+      const opts = pollings
+        .filter((p: PollingEnt) => (p.node_id || (p as any).NodeID) === nodeId2)
+        .map((p: PollingEnt) => ({
+          id: p.id || (p as any).ID,
+          label: `[${target2Name}] ${p.name || (p as any).Name} (${p.type || (p as any).Type})`,
+        }));
+      if (opts.length > 0) {
+        groups.push({ groupLabel: `${$_('line.node2')}: ${target2Name}`, shortName: target2Name, options: opts });
+      }
+    }
+    return groups;
   });
+
+  let previewText = $derived.by(() => {
+    const savedPollingId = line?.polling_id || (line as any)?.PollingID || "";
+    const pInfo = pollingId && pollingId === savedPollingId ? (line?.polling_info || (line as any)?.PollingInfo || "") : "";
+    if (pInfo && info) return `${pInfo} (${info})`;
+    return pInfo || info;
+  });
+
+  const handleEndpoint1Change = () => {
+    pollingId1 = "";
+    const validInfo = infoPollingGroups.some((g) => g.options.some((o) => o.id === pollingId));
+    if (!validInfo) pollingId = "";
+  };
+
+  const handleEndpoint2Change = () => {
+    pollingId2 = "";
+    const validInfo = infoPollingGroups.some((g) => g.options.some((o) => o.id === pollingId));
+    if (!validInfo) pollingId = "";
+  };
 
   $effect(() => {
     if (show) {
@@ -240,9 +292,33 @@
             </div>
             <div>
               <label for="endpoint-1-name" class="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">{$_('line.deviceName')}</label>
-              <div id="endpoint-1-name" class="w-full rounded-xl border border-slate-200 dark:border-slate-800/80 bg-slate-50 dark:bg-slate-950/80 px-3 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">
-                {target1?.name || (target1 as any)?.Name || nodeId1 || "-"}
-              </div>
+              {#if isEditing}
+                <div id="endpoint-1-name" class="w-full rounded-xl border border-slate-200 dark:border-slate-800/80 bg-slate-50 dark:bg-slate-950/80 px-3 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">
+                  {target1Name}
+                </div>
+              {:else}
+                <select
+                  id="endpoint-1-name"
+                  bind:value={nodeId1}
+                  onchange={handleEndpoint1Change}
+                  class="w-full rounded-xl border border-slate-300 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 focus:border-cyan-500 focus:outline-none transition-colors"
+                >
+                  {#if nodeEndpointOptions.length > 0}
+                    <optgroup label={$_('line.nodesGroup')}>
+                      {#each nodeEndpointOptions as opt}
+                        <option value={opt.id}>{opt.label}</option>
+                      {/each}
+                    </optgroup>
+                  {/if}
+                  {#if networkEndpointOptions.length > 0}
+                    <optgroup label={$_('line.networksGroup')}>
+                      {#each networkEndpointOptions as opt}
+                        <option value={opt.id}>{opt.label}</option>
+                      {/each}
+                    </optgroup>
+                  {/if}
+                </select>
+              {/if}
             </div>
             <div>
               <label for="endpoint-1-polling" class="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
@@ -274,9 +350,33 @@
             </div>
             <div>
               <label for="endpoint-2-name" class="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">{$_('line.deviceName')}</label>
-              <div id="endpoint-2-name" class="w-full rounded-xl border border-slate-200 dark:border-slate-800/80 bg-slate-50 dark:bg-slate-950/80 px-3 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">
-                {target2?.name || (target2 as any)?.Name || nodeId2 || "-"}
-              </div>
+              {#if isEditing}
+                <div id="endpoint-2-name" class="w-full rounded-xl border border-slate-200 dark:border-slate-800/80 bg-slate-50 dark:bg-slate-950/80 px-3 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">
+                  {target2Name}
+                </div>
+              {:else}
+                <select
+                  id="endpoint-2-name"
+                  bind:value={nodeId2}
+                  onchange={handleEndpoint2Change}
+                  class="w-full rounded-xl border border-slate-300 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 focus:border-cyan-500 focus:outline-none transition-colors"
+                >
+                  {#if nodeEndpointOptions.length > 0}
+                    <optgroup label={$_('line.nodesGroup')}>
+                      {#each nodeEndpointOptions as opt}
+                        <option value={opt.id}>{opt.label}</option>
+                      {/each}
+                    </optgroup>
+                  {/if}
+                  {#if networkEndpointOptions.length > 0}
+                    <optgroup label={$_('line.networksGroup')}>
+                      {#each networkEndpointOptions as opt}
+                        <option value={opt.id}>{opt.label}</option>
+                      {/each}
+                    </optgroup>
+                  {/if}
+                </select>
+              {/if}
             </div>
             <div>
               <label for="endpoint-2-polling" class="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
@@ -312,8 +412,12 @@
                 class="w-full rounded-xl border border-slate-300 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 py-2 text-xs font-medium text-slate-800 dark:text-slate-200 focus:border-cyan-500 focus:outline-none transition-colors"
               >
                 <option value="">{$_('line.unspecified')}</option>
-                {#each infoPollingOptions as opt}
-                  <option value={opt.id}>{opt.label}</option>
+                {#each infoPollingGroups as grp}
+                  <optgroup label={grp.groupLabel}>
+                    {#each grp.options as opt}
+                      <option value={opt.id}>{opt.label}</option>
+                    {/each}
+                  </optgroup>
                 {/each}
               </select>
             </div>
@@ -330,7 +434,7 @@
             </div>
           </div>
 
-          <div class="grid grid-cols-2 gap-3.5 pt-1">
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5 pt-1 items-end">
             <div>
               <label for="line-width" class="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">{$_('line.width')}</label>
               <input
@@ -343,19 +447,12 @@
               />
             </div>
 
-            <div>
-              <label for="line-state" class="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">{$_('common.status')}</label>
-              <select
-                id="line-state"
-                bind:value={lineState}
-                class="w-full rounded-xl border border-slate-300 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 py-2 text-xs font-medium text-slate-800 dark:text-slate-200 focus:border-cyan-500 focus:outline-none transition-colors"
-              >
-                <option value="normal">{$_('status.normal')}</option>
-                <option value="warn">{$_('status.warn')}</option>
-                <option value="low">{$_('status.low')}</option>
-                <option value="high">{$_('status.high')}</option>
-              </select>
-            </div>
+            {#if previewText}
+              <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 px-3 py-2 text-[11px]">
+                <span class="font-semibold text-slate-500 dark:text-slate-400">{$_('line.previewLabel')}: </span>
+                <span class="font-mono font-semibold text-cyan-700 dark:text-cyan-300">{previewText}</span>
+              </div>
+            {/if}
           </div>
         </div>
       </div>

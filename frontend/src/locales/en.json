@@ -1076,7 +1076,18 @@
     "saveError": "Failed to save line",
     "errEndpointsRequired": "Source and destination endpoints must be specified.",
     "errDifferentEndpoints": "Source and destination must be different devices.",
-    "disconnectError": "Disconnect error"
+    "disconnectError": "Disconnect error",
+    "previewLabel": "Map Display Preview",
+    "nodesGroup": "Nodes",
+    "networksGroup": "Networks",
+    "context": {
+      "edit": "Edit Line",
+      "pollingDetail1": "Node 1 Polling Detail",
+      "pollingDetail2": "Node 2 Polling Detail",
+      "infoPollingDetail": "Info Polling Detail",
+      "correlation": "Correlation Analysis",
+      "disconnect": "Disconnect Line"
+    }
   },
   "drawItem": {
     "defaultText": "New Item",

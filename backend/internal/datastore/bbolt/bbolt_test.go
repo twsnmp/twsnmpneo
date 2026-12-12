@@ -867,6 +867,7 @@ func TestStore_DeferredPersistenceAndLineState(t *testing.T) {
 		PollingID2: p1.ID,
 		PollingID:  p2.ID,
 		Width:      1,
+		Info:       "Uplink",
 	}
 	if err := s1.SaveLine(ctx, line); err != nil {
 		t.Fatalf("SaveLine: %v", err)
@@ -895,6 +896,37 @@ func TestStore_DeferredPersistenceAndLineState(t *testing.T) {
 	}
 	if gotLine.State1 != "high" || gotLine.State2 != "high" || gotLine.Width != 5 {
 		t.Fatalf("expected dynamically populated line State1=high, State2=high, Width=5, got %+v", gotLine)
+	}
+	if gotLine.Info != "Uplink" || gotLine.PollingInfo != "312.5 MBPS" || gotLine.Bps != 2500000000 {
+		t.Fatalf("expected preserved Info=Uplink and PollingInfo=312.5 MBPS, got Info=%q PollingInfo=%q Bps=%v", gotLine.Info, gotLine.PollingInfo, gotLine.Bps)
+	}
+
+	// Verify PING RTT polling info population
+	p3 := &datastore.PollingEnt{
+		Name:   "PingRTT",
+		NodeID: n1.ID,
+		Type:   "ping",
+		State:  "normal",
+		Result: map[string]interface{}{"rtt": float64(1500000)}, // 1.5 ms
+	}
+	if err := s1.SavePolling(ctx, p3); err != nil {
+		t.Fatalf("SavePolling p3: %v", err)
+	}
+	linePing := &datastore.LineEnt{
+		NodeID1:   n1.ID,
+		NodeID2:   n2.ID,
+		PollingID: p3.ID,
+		Width:     2,
+	}
+	if err := s1.SaveLine(ctx, linePing); err != nil {
+		t.Fatalf("SaveLine linePing: %v", err)
+	}
+	gotPingLine, err := s1.GetLine(ctx, linePing.ID)
+	if err != nil {
+		t.Fatalf("GetLine linePing: %v", err)
+	}
+	if gotPingLine.PollingInfo != "1.5 ms" || gotPingLine.State != "normal" {
+		t.Fatalf("expected PollingInfo='1.5 ms' and State='normal', got %+v", gotPingLine)
 	}
 
 	// Deferred ARP, LogReport, and EventLog writes

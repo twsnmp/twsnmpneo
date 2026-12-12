@@ -169,8 +169,16 @@ func BuildNetJSON(
 			"state": l.State,
 			"width": l.Width,
 		}
-		if l.Info != "" {
-			props["info"] = l.Info
+		infoStr := l.Info
+		if l.PollingInfo != "" {
+			if infoStr != "" {
+				infoStr = fmt.Sprintf("%s (%s)", l.PollingInfo, infoStr)
+			} else {
+				infoStr = l.PollingInfo
+			}
+		}
+		if infoStr != "" {
+			props["info"] = infoStr
 		}
 		if l.Port != "" {
 			props["port"] = l.Port

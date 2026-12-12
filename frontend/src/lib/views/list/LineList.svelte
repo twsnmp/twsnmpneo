@@ -15,7 +15,7 @@
     ArrowDown,
     ArrowUpDown,
   } from "@lucide/svelte";
-  import { deleteLine, type LineEnt, type NodeEnt, type NetworkEnt, type PollingEnt } from "../../api";
+  import { deleteLine, formatLineDisplayInfo, type LineEnt, type NodeEnt, type NetworkEnt, type PollingEnt } from "../../api";
   import { showConfirm } from "../../stores/modalStore";
   import { getStateColor, getStateLabel } from "../../common";
   import LineDialog from "../../components/LineDialog.svelte";
@@ -135,7 +135,7 @@
       const q = searchQuery.toLowerCase();
       const t1 = getTargetLabel(l.node_id1 || (l as any).NodeID1, nodes, networks).toLowerCase();
       const t2 = getTargetLabel(l.node_id2 || (l as any).NodeID2, nodes, networks).toLowerCase();
-      const info = (l.info || (l as any).Info || "").toLowerCase();
+      const info = formatLineDisplayInfo(l).toLowerCase();
       const matchSearch = !q || t1.includes(q) || t2.includes(q) || info.includes(q);
       if (!matchSearch) return false;
 
@@ -154,7 +154,7 @@
       case "source1": return getTargetLabel(item.node_id1 || (item as any).NodeID1, nodes, networks);
       case "target2": return getTargetLabel(item.node_id2 || (item as any).NodeID2, nodes, networks);
       case "width": return item.width ?? (item as any).Width ?? 0;
-      case "infoPort": return item.info || (item as any).Info || (item as any).port || "";
+      case "infoPort": return formatLineDisplayInfo(item) || (item as any).port || "";
     }
     return "";
   };
@@ -354,7 +354,7 @@
               </td>
               <td class="py-1 px-2 text-slate-700 dark:text-slate-300">{l.width} px</td>
               <td class="py-1 px-2 text-slate-700 dark:text-slate-300 font-sans">
-                {l.info || (l as any).port || "-"}
+                {formatLineDisplayInfo(l) || (l as any).port || "-"}
               </td>
               {#if !authStore.isReadonly}
                 <td class="py-0 px-1 text-right font-sans">

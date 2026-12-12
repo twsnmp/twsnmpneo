@@ -1076,7 +1076,18 @@
     "saveError": "ラインの保存に失敗しました",
     "errEndpointsRequired": "接続元と接続先が指定されていません。",
     "errDifferentEndpoints": "接続元と接続先は異なる機器を指定してください。",
-    "disconnectError": "切断エラー"
+    "disconnectError": "切断エラー",
+    "previewLabel": "マップ表示プレビュー",
+    "nodesGroup": "ノード",
+    "networksGroup": "ネットワーク",
+    "context": {
+      "edit": "ライン編集",
+      "pollingDetail1": "ノード1 ポーリング詳細",
+      "pollingDetail2": "ノード2 ポーリング詳細",
+      "infoPollingDetail": "情報表示ポーリング詳細",
+      "correlation": "2ノード間の相関分析",
+      "disconnect": "ラインを切断"
+    }
   },
   "drawItem": {
     "defaultText": "新規アイテム",

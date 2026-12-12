@@ -136,10 +136,12 @@ type LineEnt struct {
 	PollingID2 string `json:"PollingID2"`
 	State2     string `json:"State2"`
 	PollingID  string `json:"PollingID"`
-	Width      int    `json:"Width"`
-	State      string `json:"State"`
-	Info       string `json:"Info"`
-	Port       string `json:"Port"`
+	Width       int     `json:"Width"`
+	State       string  `json:"State"`
+	Info        string  `json:"Info"`
+	PollingInfo string  `json:"PollingInfo,omitempty"`
+	Bps         float64 `json:"Bps,omitempty"`
+	Port        string  `json:"Port"`
 }
 
 // PortEnt represents a port within a NetworkEnt.
