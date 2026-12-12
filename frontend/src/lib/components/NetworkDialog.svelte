@@ -55,7 +55,7 @@
           ports = Array.isArray(rawPorts) ? JSON.parse(JSON.stringify(rawPorts)) : [];
           if (ports.length === 0 && unmanaged) generateDefaultPorts();
         } else {
-          name = network?.name || $_('network.defaultName');
+          name = network?.name || "";
           ip = network?.ip || "";
           descr = network?.descr || "";
           url = network?.url || "";
@@ -99,7 +99,7 @@
 
   const handleSave = async () => {
     if (isSubmitting) return;
-    if (!name) {
+    if (!name && (unmanaged || !ip)) {
       saveError = $_('network.requiredName');
       return;
     }
@@ -169,6 +169,8 @@
       await saveNetwork(netToSave);
 
       const updated = await refreshNetworkPorts(netId);
+      if (!name && updated.name) name = updated.name;
+      if (!descr && updated.descr) descr = updated.descr;
       if (updated.ports && updated.ports.length > 0) {
         ports = JSON.parse(JSON.stringify(updated.ports));
         totalPorts = ports.length;
@@ -240,13 +242,13 @@
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label for="hub-name" class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">
-                {$_('network.name')} <span class="text-rose-400">*</span>
+                {$_('network.name')} {#if unmanaged || !ip}<span class="text-rose-400">*</span>{/if}
               </label>
               <input
                 id="hub-name"
                 type="text"
                 bind:value={name}
-                placeholder="Network-01"
+                placeholder={$_('network.defaultName')}
                 class="w-full rounded-xl border border-slate-300 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-xs font-medium text-slate-900 dark:text-slate-100 focus:border-cyan-500 focus:outline-none transition-colors"
               />
             </div>
@@ -294,6 +296,13 @@
                 <input
                   type="checkbox"
                   bind:checked={unmanaged}
+                  onchange={() => {
+                    if (unmanaged && ports.length === 0) {
+                      generateDefaultPorts();
+                    } else if (!unmanaged && !(network?.id || network?.ID)) {
+                      ports = [];
+                    }
+                  }}
                   class="h-4 w-4 rounded border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-cyan-600 focus:ring-cyan-500/20"
                 />
                 <span class="text-xs text-slate-700 dark:text-slate-300 font-medium">{$_('network.unmanaged')}</span>
@@ -475,7 +484,11 @@
           <div class="max-h-48 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-800/80 bg-slate-50 dark:bg-slate-950/60 p-3">
             {#if ports.length === 0}
               <div class="py-6 text-center text-xs text-slate-400">
-                ポートが未登録です。「{$_('network.refreshPorts')}」を実行してください。
+                {#if (network?.id || network?.ID)}
+                  ポートが未登録です。「{$_('network.refreshPorts')}」を実行してください。
+                {:else}
+                  {$_('network.autoFetchHint')}
+                {/if}
               </div>
             {:else}
               <div class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-2">

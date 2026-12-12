@@ -1044,6 +1044,7 @@
     "refreshing": "検索中...",
     "refreshSuccess": "ポート情報を再取得しました",
     "refreshError": "SNMPポート取得失敗",
+    "autoFetchHint": "保存時にSNMP設定を使用して構成（名前・説明・ポート）を自動取得します。",
     "requiredName": "ネットワーク名は必須入力です。",
     "saveSuccess": "ネットワークを保存しました",
     "saveError": "ネットワークの保存に失敗しました"

@@ -288,6 +288,26 @@ func TestAPIServer_Endpoints(t *testing.T) {
 		t.Errorf("get networks failed: code %d", rec.Code)
 	}
 
+	// 5.1 Networks: POST managed network with empty name and valid IP triggers SNMP fetch & name fallback
+	autoNetPayload := `{"name":"","ip":"192.0.2.10","snmp_mode":"v2c","community":"public","unmanaged":false,"ports":[]}`
+	req = httptest.NewRequest(http.MethodPost, "/api/networks", strings.NewReader(autoNetPayload))
+	req.Header.Set("Content-Type", "application/json")
+	rec = httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("post auto-fetch network returned %d: %s", rec.Code, rec.Body.String())
+	}
+	var autoNet datastore.NetworkEnt
+	if err := json.Unmarshal(rec.Body.Bytes(), &autoNet); err != nil {
+		t.Fatalf("unmarshal auto-fetch network failed: %v", err)
+	}
+	if autoNet.Name != "192.0.2.10" {
+		t.Errorf("expected fallback name '192.0.2.10', got %q", autoNet.Name)
+	}
+	if autoNet.Error == "" {
+		t.Errorf("expected SNMP error to be recorded for unreachable managed network")
+	}
+
 	// 5.5 DrawItems: POST, GET, COPY, DELETE
 	itemPayload := `{"id":"di-test-1","type":11,"text":"KPI Metric","x":150,"y":220,"w":220,"h":84,"color":"#00d2ffff"}`
 	req = httptest.NewRequest(http.MethodPost, "/api/drawitems", strings.NewReader(itemPayload))

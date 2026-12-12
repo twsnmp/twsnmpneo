@@ -481,19 +481,13 @@
     selectedNetwork = {
       id: "",
       name: "",
-      ip: "192.168.1.254",
+      ip: "",
       x: clampedX,
       y: clampedY,
       w: 420,
       h: 90,
       h_ports: 8,
-      ports: Array.from({ length: 8 }).map((_, i) => ({
-        id: `p${i + 1}`,
-        name: `Port ${i + 1}`,
-        x: i % 8,
-        y: Math.floor(i / 8),
-        state: "none",
-      })),
+      ports: [],
     };
     showNetworkDialog = true;
     showContextMenu = false;

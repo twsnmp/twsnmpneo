@@ -1044,6 +1044,7 @@
     "refreshing": "Searching...",
     "refreshSuccess": "Port information re-detected successfully",
     "refreshError": "Failed to detect SNMP ports",
+    "autoFetchHint": "Configuration (name, description, ports) will be automatically fetched via SNMP when saved.",
     "requiredName": "Network name is required.",
     "saveSuccess": "Network saved successfully",
     "saveError": "Failed to save network"

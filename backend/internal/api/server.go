@@ -2228,6 +2228,17 @@ func NewServer(cfg Config) (*Server, error) {
 					}
 				}
 			}
+			// Auto-fetch configuration and ports via SNMP for managed networks without ports
+			if !n.Unmanaged && n.IP != "" && len(n.Ports) == 0 && net.ParseIP(n.IP) != nil {
+				ports, err := topology.FetchNetworkPorts(c.Request().Context(), &n, 2, 0)
+				if err == nil && len(ports) > 0 {
+					n.Ports = ports
+					n.Error = ""
+				}
+			}
+			if n.Name == "" && n.IP != "" {
+				n.Name = n.IP
+			}
 			if err := cfg.Store.SaveNetwork(c.Request().Context(), &n); err != nil {
 				return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			}

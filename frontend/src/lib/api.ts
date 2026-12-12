@@ -772,12 +772,16 @@ export function normalizeNetwork(raw: any): NetworkEnt {
     const px = typeof p.x === 'number' ? p.x : (typeof p.X === 'number' ? p.X : idx % hPorts);
     const py = typeof p.y === 'number' ? p.y : (typeof p.Y === 'number' ? p.Y : Math.floor(idx / hPorts));
     const pstate = p.state || p.State || 'none';
+    const pindex = p.index || p.Index || '';
+    const ppolling = p.polling || p.Polling || '';
     return {
       id: pid, ID: pid,
       name: pname, Name: pname,
       x: px, X: px,
       y: py, Y: py,
       state: pstate, State: pstate,
+      index: pindex, Index: pindex,
+      polling: ppolling, Polling: ppolling,
     };
   });
 
