@@ -2,6 +2,7 @@
   import { onMount, onDestroy, tick } from "svelte";
   import {
     fetchPublicDashboard,
+    PublicDashboardError,
     type PublicDashboardData,
     type PublicDashboardItemEnt,
     type PublicAlertState,
@@ -45,7 +46,11 @@
 
   let data = $state<PublicDashboardData | null>(null);
   let loading = $state(true);
-  let errorMsg = $state("");
+  let errorState = $state<{
+    key?: string;
+    values?: Record<string, string | number>;
+    message?: string;
+  } | null>(null);
   let selectedItemId = $state<string>("");
   let autoRefreshInterval = $state<number>(30); // seconds, 0 = off
   let refreshTimer: any = null;
@@ -261,7 +266,7 @@
 
   const loadData = async () => {
     if (!key) {
-      errorMsg = $_("publicDashboard.noKeyError");
+      errorState = { key: "publicDashboard.noKeyError" };
       loading = false;
       return;
     }
@@ -274,7 +279,7 @@
     try {
       const res = await fetchPublicDashboard(key);
       data = res;
-      errorMsg = "";
+      errorState = null;
 
       // Default item selection
       if (!selectedItemId && res.items && res.items.length > 0) {
@@ -283,7 +288,13 @@
       console.log(`[PublicDashboard View] View updated in ${Math.round(performance.now() - t0)}ms`);
     } catch (e: any) {
       console.error(`[PublicDashboard View] Load error after ${Math.round(performance.now() - t0)}ms:`, e);
-      errorMsg = e.message || $_("publicDashboard.loadError");
+      if (e instanceof PublicDashboardError) {
+        errorState = { key: e.i18nKey, values: e.i18nValues };
+      } else if (e?.message) {
+        errorState = { message: e.message };
+      } else {
+        errorState = { key: "publicDashboard.loadError" };
+      }
     } finally {
       isFetching = false;
       loading = false;
@@ -763,10 +774,14 @@
 
   <!-- Main Content Area -->
   <main class="flex-1 min-h-0 relative flex flex-col overflow-hidden">
-    {#if errorMsg}
+    {#if errorState}
       <div class="m-6 p-4 rounded-xl border border-rose-500/40 bg-rose-950/30 text-rose-300 text-xs flex items-center gap-2">
         <AlertTriangle class="w-5 h-5 text-rose-400 shrink-0" />
-        <span>{errorMsg}</span>
+        <span>
+          {errorState.key
+            ? $_(errorState.key, errorState.values ? { values: errorState.values } : undefined)
+            : errorState.message || $_("publicDashboard.loadError")}
+        </span>
       </div>
     {:else if loading && !data}
       <div class="flex-1 flex items-center justify-center text-slate-400 text-xs gap-2">

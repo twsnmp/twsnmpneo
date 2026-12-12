@@ -1,5 +1,5 @@
 import { get } from 'svelte/store';
-import { locale } from 'svelte-i18n';
+import { _, locale } from 'svelte-i18n';
 
 export interface NodeEnt {
   id: string;
@@ -1566,6 +1566,19 @@ export interface PublicDashboardData {
   itemAlerts?: Record<string, PublicAlertState>;
 }
 
+export class PublicDashboardError extends Error {
+  i18nKey: string;
+  i18nValues?: Record<string, string | number>;
+
+  constructor(i18nKey: string, i18nValues?: Record<string, string | number>) {
+    const t = get(_);
+    super(t(i18nKey, i18nValues ? { values: i18nValues } : undefined));
+    this.name = "PublicDashboardError";
+    this.i18nKey = i18nKey;
+    this.i18nValues = i18nValues;
+  }
+}
+
 export async function fetchPublicDashboard(key: string): Promise<PublicDashboardData> {
   const encKey = encodeURIComponent(key);
   const controller = new AbortController();
@@ -1590,14 +1603,17 @@ export async function fetchPublicDashboard(key: string): Promise<PublicDashboard
     if (!res.ok) {
       const errText = await res.text().catch(() => "");
       console.warn(`[PublicDashboard API] HTTP error ${res.status} after ${durationMs}ms:`, errText);
-      throw new Error(`公開ダッシュボードの取得に失敗しました (${res.status}): ${errText || res.statusText}`);
+      throw new PublicDashboardError("publicDashboard.fetchError", {
+        status: res.status,
+        detail: errText || res.statusText,
+      });
     }
 
     const contentType = res.headers.get("content-type") || "";
     const rawText = await res.text();
     if (!contentType.includes("application/json") || rawText.trim().startsWith("<")) {
       console.warn(`[PublicDashboard API] Non-JSON response after ${durationMs}ms:`, rawText.slice(0, 100));
-      throw new Error(`公開ダッシュボードのAPIからJSON以外の応答が返されました。`);
+      throw new PublicDashboardError("publicDashboard.nonJsonError");
     }
 
     try {
@@ -1606,13 +1622,15 @@ export async function fetchPublicDashboard(key: string): Promise<PublicDashboard
       return parsed;
     } catch (err: any) {
       console.error(`[PublicDashboard API] JSON parse error after ${durationMs}ms:`, err);
-      throw new Error(`公開ダッシュボードのJSON解析に失敗しました: ${err.message}`);
+      throw new PublicDashboardError("publicDashboard.jsonParseError", {
+        message: err?.message || "",
+      });
     }
   } catch (err: any) {
     const durationMs = Math.round(performance.now() - startTime);
     if (err.name === "AbortError") {
       console.error(`[PublicDashboard API] Request aborted after ${durationMs}ms (timeout)`);
-      throw new Error("公開ダッシュボードのAPI通信がタイムアウトしました (15s)。バックエンドの応答を確認してください。");
+      throw new PublicDashboardError("publicDashboard.timeoutError");
     }
     console.error(`[PublicDashboard API] Request failed after ${durationMs}ms:`, err);
     throw err;
