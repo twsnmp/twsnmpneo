@@ -601,36 +601,60 @@
         </div>
       </header>
 
-      <!-- Tabs -->
-      <nav class="flex shrink-0 items-center gap-1 border-b border-slate-200 bg-slate-50 px-5 pt-2 dark:border-slate-800 dark:bg-slate-950/60">
-        <button
-          type="button"
-          onclick={() => selectTab("overview")}
-          class="inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-semibold transition-colors cursor-pointer {activeTab === 'overview' ? 'border-cyan-500 text-cyan-600 dark:text-cyan-400' : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'}"
-        >
-          <Router class="h-3.5 w-3.5" />
-          <span>{$_("map.tools.tabOverview")}</span>
-        </button>
-        <button
-          type="button"
-          onclick={() => selectTab("panel")}
-          class="inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-semibold transition-colors cursor-pointer {activeTab === 'panel' ? 'border-cyan-500 text-cyan-600 dark:text-cyan-400' : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'}"
-        >
-          <Box class="h-3.5 w-3.5" />
-          <span>{$_("map.tools.tabPanel")}</span>
-        </button>
-        <button
-          type="button"
-          onclick={() => selectTab("fdb")}
-          class="inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-semibold transition-colors cursor-pointer {activeTab === 'fdb' ? 'border-cyan-500 text-cyan-600 dark:text-cyan-400' : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'}"
-        >
-          <Table2 class="h-3.5 w-3.5" />
-          <span>{$_("map.tools.tabFdb")}</span>
-        </button>
-      </nav>
+      <!-- Main Body (Left Sidebar + Tab Content) -->
+      <div class="flex flex-1 overflow-hidden min-h-0">
+        <aside class="w-56 border-r border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-950/70 p-3 space-y-1 shrink-0 overflow-y-auto transition-colors">
+          <div class="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            {$_("nodeDetail.navTitle")}
+          </div>
+          {#each [
+            {
+              id: "overview" as TabType,
+              name: $_("map.tools.tabOverview"),
+              icon: Router,
+              count: connectedLines.length > 0 ? connectedLines.length : undefined,
+            },
+            {
+              id: "panel" as TabType,
+              name: $_("map.tools.tabPanel"),
+              icon: Box,
+              count: (portsLoaded && livePorts.length > 0 ? livePorts.length : savedPorts.length) || undefined,
+            },
+            {
+              id: "fdb" as TabType,
+              name: $_("map.tools.tabFdb"),
+              icon: Table2,
+              count: fdbEntries.length > 0 ? fdbEntries.length : undefined,
+            },
+          ] as tab}
+            <button
+              type="button"
+              onclick={() => selectTab(tab.id)}
+              class="flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-xs font-semibold transition-all cursor-pointer {activeTab === tab.id
+                ? 'bg-gradient-to-r from-blue-600 to-blue-500 text-white shadow-md shadow-blue-600/30'
+                : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-slate-200'}"
+            >
+              <div class="flex items-center gap-2.5 truncate">
+                <tab.icon
+                  class="h-4 w-4 shrink-0 {activeTab === tab.id ? 'text-white' : 'text-blue-600 dark:text-cyan-400'}"
+                />
+                <span class="truncate">{tab.name}</span>
+              </div>
+              {#if tab.count !== undefined}
+                <span
+                  class="rounded-full px-2 py-0.5 text-[10px] font-mono {activeTab === tab.id
+                    ? 'bg-white/20 text-white'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-transparent'}"
+                >
+                  {tab.count}
+                </span>
+              {/if}
+            </button>
+          {/each}
+        </aside>
 
-      <!-- Tab Content -->
-      <div class="min-h-0 flex-1 flex flex-col overflow-hidden p-5">
+        <!-- Tab Content -->
+        <div class="min-h-0 min-w-0 flex-1 flex flex-col overflow-hidden p-5">
         {#if activeTab === "overview"}
           <div class="flex min-h-0 flex-1 flex-col gap-4">
             <section class="shrink-0 rounded-xl border border-slate-200 dark:border-slate-800">
@@ -958,6 +982,7 @@
           {/if}
           </div>
         {/if}
+        </div>
       </div>
     </div>
   </div>

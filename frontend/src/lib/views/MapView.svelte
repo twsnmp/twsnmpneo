@@ -282,11 +282,11 @@
               detailNode = n;
               showNodeDetailModal = true;
             }
-          } else if (ev.networkId && !authStore.isReadonly) {
+          } else if (ev.networkId) {
             const net = networks.find((item) => (item.id || item.ID) === ev.networkId);
             if (net) {
-              selectedNetwork = { ...net };
-              showNetworkDialog = true;
+              contextTargetNet = ev.networkId;
+              showNetworkReport = true;
             }
           } else if (ev.itemId && !authStore.isReadonly) {
             const it = drawItems.find((item) => (item.id || item.ID) === ev.itemId);
