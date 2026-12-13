@@ -1892,6 +1892,83 @@ func TestAPIServer_SecurityDefaultsAndAuth(t *testing.T) {
 	}
 }
 
+func TestNetworkPortsAndFDBEndpoints(t *testing.T) {
+	ctx := context.Background()
+	bStore, pqStore, mcpSvr, cleanup := setupTestAPIEnv(t)
+	defer cleanup()
+
+	if err := bStore.SaveNetwork(ctx, &datastore.NetworkEnt{
+		ID:        "unmanaged-net",
+		Name:      "Unmanaged Switch",
+		Unmanaged: true,
+	}); err != nil {
+		t.Fatalf("save unmanaged network: %v", err)
+	}
+
+	if err := bStore.SaveNetwork(ctx, &datastore.NetworkEnt{
+		ID:        "noip-net",
+		Name:      "No IP Switch",
+		Unmanaged: false,
+		IP:        "",
+	}); err != nil {
+		t.Fatalf("save no-ip network: %v", err)
+	}
+
+	srv, err := api.NewServer(api.Config{
+		Port:      9099,
+		Debug:     true,
+		Version:   "v0.1.0-test",
+		Store:     bStore,
+		LogStore:  pqStore,
+		MCPServer: mcpSvr,
+	})
+	if err != nil {
+		t.Fatalf("create api server failed: %v", err)
+	}
+	e := newAuthedEcho(t, srv)
+
+	for _, path := range []string{"/api/networks/missing/ports", "/api/networks/missing/fdb"} {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, req)
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("GET %s returned %d, want 404", path, rec.Code)
+		}
+	}
+
+	for _, id := range []string{"unmanaged-net", "noip-net"} {
+		req := httptest.NewRequest(http.MethodGet, "/api/networks/"+id+"/ports", nil)
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET /api/networks/%s/ports returned %d", id, rec.Code)
+		}
+		var resp struct {
+			Supported bool   `json:"supported"`
+			Reason    string `json:"reason"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+			t.Fatalf("decode ports response: %v", err)
+		}
+		if resp.Supported || resp.Reason != "snmp_not_configured" {
+			t.Errorf("GET /api/networks/%s/ports = %+v, want supported=false, reason=snmp_not_configured", id, resp)
+		}
+
+		req = httptest.NewRequest(http.MethodGet, "/api/networks/"+id+"/fdb", nil)
+		rec = httptest.NewRecorder()
+		e.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET /api/networks/%s/fdb returned %d", id, rec.Code)
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+			t.Fatalf("decode fdb response: %v", err)
+		}
+		if resp.Supported || resp.Reason != "snmp_not_configured" {
+			t.Errorf("GET /api/networks/%s/fdb = %+v, want supported=false, reason=snmp_not_configured", id, resp)
+		}
+	}
+}
+
 
 
 

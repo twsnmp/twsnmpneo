@@ -29,12 +29,13 @@ type FindNeighborNetworksAndLinesResp struct {
 
 // FDBTableEnt represents a Forwarding Database entry
 type FDBTableEnt struct {
-	MAC     string
-	VLanID  int
-	Port    int
-	IfIndex int
-	Node    string
-	Vendor  string
+	MAC      string `json:"MAC"`
+	VLanID   int    `json:"VLanID"`
+	Port     int    `json:"Port"`
+	IfIndex  int    `json:"IfIndex"`
+	PortName string `json:"PortName,omitempty"`
+	Node     string `json:"Node"`
+	Vendor   string `json:"Vendor"`
 }
 
 // FindTopologyForNetwork searches for candidate connections and adjacent networks for a switch.
@@ -869,6 +870,78 @@ func findARPTopology(
 			ret.Lines = append(ret.Lines, l)
 		}
 	}
+}
+
+// GetFDBTable retrieves the live FDB (MAC-to-port) table for a managed network switch.
+func GetFDBTable(ctx context.Context, store datastore.DataStore, nw *datastore.NetworkEnt) ([]*FDBTableEnt, error) {
+	if nw == nil {
+		return []*FDBTableEnt{}, fmt.Errorf("network is nil")
+	}
+	if nw.Unmanaged || nw.IP == "" {
+		return []*FDBTableEnt{}, fmt.Errorf("SNMP is not configured for this network")
+	}
+	agent := GetSNMPAgentForNetwork(nw, 3, 1)
+	if agent == nil {
+		return []*FDBTableEnt{}, fmt.Errorf("invalid SNMP configuration for this network")
+	}
+	if err := agent.Connect(); err != nil {
+		return []*FDBTableEnt{}, fmt.Errorf("failed to connect to SNMP agent: %w", err)
+	}
+	defer func() {
+		if agent.Conn != nil {
+			_ = agent.Conn.Close()
+		}
+	}()
+
+	portToIFIndexMap := make(map[int]int)
+	if basePortOID := mib.NameToOID("dot1dBasePortIfIndex"); basePortOID != "" {
+		_ = agent.Walk(basePortOID, func(variable gosnmp.SnmpPDU) error {
+			a := strings.SplitN(mib.OIDToName(variable.Name), ".", 2)
+			if len(a) != 2 {
+				return nil
+			}
+			if idx, err := strconv.Atoi(a[1]); err == nil {
+				portToIFIndexMap[idx] = int(gosnmp.ToBigInt(variable.Value).Int64())
+			}
+			return nil
+		})
+	}
+
+	fdbList := getEnhancedFDB(agent, portToIFIndexMap)
+	if fdbList == nil {
+		fdbList = []*FDBTableEnt{}
+	}
+
+	macToNode := make(map[string]string)
+	if store != nil {
+		if nodes, err := store.ListNodes(ctx); err == nil {
+			for _, nd := range nodes {
+				if nd.MAC != "" {
+					macToNode[normalizeMAC(nd.MAC)] = nd.Name
+				}
+			}
+		}
+	}
+
+	ifIndexToPortName := make(map[int]string)
+	for _, p := range nw.Ports {
+		if idx, err := strconv.Atoi(p.Index); err == nil && p.Name != "" {
+			ifIndexToPortName[idx] = p.Name
+		}
+	}
+
+	for _, e := range fdbList {
+		norm := normalizeMAC(e.MAC)
+		if name, ok := macToNode[norm]; ok {
+			e.Node = name
+		}
+		e.Vendor = datastore.FindVendor(e.MAC)
+		if pn, ok := ifIndexToPortName[e.IfIndex]; ok {
+			e.PortName = pn
+		}
+	}
+
+	return fdbList, nil
 }
 
 // getEnhancedFDB reads dot1qTpFdbPort with fallback to dot1dTpFdbPort

@@ -2686,8 +2686,15 @@ export interface VPanelPortEnt {
   Speed: number;
   InBytes?: number;
   OutBytes?: number;
+  InPackets?: number;
+  OutPackets?: number;
   InError?: number;
   OutError?: number;
+  Type?: number;
+  Admin?: number;
+  Oper?: number;
+  MAC?: string;
+  LastChanged?: number;
 }
 
 export interface NodePortsResp {
@@ -2696,6 +2703,28 @@ export interface NodePortsResp {
   message?: string;
   error?: string;
   ports?: VPanelPortEnt[];
+}
+
+export interface NetworkPortsResp extends NodePortsResp {
+  power?: boolean;
+}
+
+export interface FDBTableEnt {
+  MAC: string;
+  VLanID: number;
+  Port: number;
+  IfIndex: number;
+  PortName?: string;
+  Node: string;
+  Vendor: string;
+}
+
+export interface NetworkFDBResp {
+  supported: boolean;
+  reason?: string;
+  message?: string;
+  error?: string;
+  fdb?: FDBTableEnt[];
 }
 
 export interface HrSystem {
@@ -2761,6 +2790,30 @@ export interface NodeHostResourceResp {
 export async function fetchNodePorts(nodeId: string): Promise<NodePortsResp> {
   try {
     const res = await apiFetch(`${API_BASE}/nodes/${encodeURIComponent(nodeId)}/ports`);
+    if (!res.ok) {
+      return { supported: false, error: `HTTP ${res.status}` };
+    }
+    return await res.json();
+  } catch (err: any) {
+    return { supported: false, error: String(err?.message || err) };
+  }
+}
+
+export async function fetchNetworkPorts(networkId: string): Promise<NetworkPortsResp> {
+  try {
+    const res = await apiFetch(`${API_BASE}/networks/${encodeURIComponent(networkId)}/ports`);
+    if (!res.ok) {
+      return { supported: false, error: `HTTP ${res.status}` };
+    }
+    return await res.json();
+  } catch (err: any) {
+    return { supported: false, error: String(err?.message || err) };
+  }
+}
+
+export async function fetchNetworkFDB(networkId: string): Promise<NetworkFDBResp> {
+  try {
+    const res = await apiFetch(`${API_BASE}/networks/${encodeURIComponent(networkId)}/fdb`);
     if (!res.ok) {
       return { supported: false, error: `HTTP ${res.status}` };
     }

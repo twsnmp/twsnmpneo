@@ -118,3 +118,19 @@ func TestCheckNetworkPortState(t *testing.T) {
 		t.Errorf("expected managedNet.Error to be populated")
 	}
 }
+
+func TestGetFDBTable(t *testing.T) {
+	ctx := context.Background()
+
+	if _, err := GetFDBTable(ctx, nil, nil); err == nil {
+		t.Errorf("expected error for nil network")
+	}
+
+	if _, err := GetFDBTable(ctx, nil, &datastore.NetworkEnt{Unmanaged: true}); err == nil {
+		t.Errorf("expected error for unmanaged network")
+	}
+
+	if _, err := GetFDBTable(ctx, nil, &datastore.NetworkEnt{IP: ""}); err == nil {
+		t.Errorf("expected error for network without IP")
+	}
+}

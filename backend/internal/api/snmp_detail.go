@@ -12,6 +12,7 @@ import (
 	"github.com/labstack/echo/v4"
 	"github.com/twsnmp/twsnmpneo/backend/internal/datastore"
 	"github.com/twsnmp/twsnmpneo/backend/internal/mib"
+	"github.com/twsnmp/twsnmpneo/backend/internal/topology"
 )
 
 type HrSystem struct {
@@ -67,14 +68,21 @@ type HostResourceEnt struct {
 }
 
 type VPanelPortEnt struct {
-	Index    int64  `json:"Index"`
-	Name     string `json:"Name"`
-	State    string `json:"State"` // up, down, off
-	Speed    int64  `json:"Speed"`
-	InBytes  int64  `json:"InBytes"`
-	OutBytes int64  `json:"OutBytes"`
-	InError  int64  `json:"InError"`
-	OutError int64  `json:"OutError"`
+	Index       int64  `json:"Index"`
+	Name        string `json:"Name"`
+	State       string `json:"State"` // up, down, off
+	Speed       int64  `json:"Speed"`
+	InBytes     int64  `json:"InBytes"`
+	OutBytes    int64  `json:"OutBytes"`
+	InPackets   int64  `json:"InPackets"`
+	OutPackets  int64  `json:"OutPackets"`
+	InError     int64  `json:"InError"`
+	OutError    int64  `json:"OutError"`
+	Type        int64  `json:"Type"`
+	Admin       int64  `json:"Admin"`
+	Oper        int64  `json:"Oper"`
+	MAC         string `json:"MAC"`
+	LastChanged int64  `json:"LastChanged"`
 }
 
 func getSNMPAgent(n *datastore.NodeEnt) *gosnmp.GoSNMP {
@@ -478,17 +486,39 @@ func queryNodeHostResource(n *datastore.NodeEnt) (*HostResourceEnt, error) {
 	return hr, nil
 }
 
-func queryNodePorts(n *datastore.NodeEnt) ([]*VPanelPortEnt, error) {
-	agent := getSNMPAgent(n)
-	if agent == nil {
-		return nil, fmt.Errorf("SNMP is not configured or disabled for this node")
+func formatPhysAddress(v any) string {
+	switch val := v.(type) {
+	case []byte:
+		if len(val) >= 6 {
+			return fmt.Sprintf("%02X:%02X:%02X:%02X:%02X:%02X", val[0], val[1], val[2], val[3], val[4], val[5])
+		}
+	case string:
+		b := []byte(val)
+		if len(b) >= 6 {
+			return fmt.Sprintf("%02X:%02X:%02X:%02X:%02X:%02X", b[0], b[1], b[2], b[3], b[4], b[5])
+		}
 	}
+	return ""
+}
 
+func queryPortsByAgent(agent *gosnmp.GoSNMP) ([]*VPanelPortEnt, error) {
 	err := agent.Connect()
 	if err != nil {
 		return nil, fmt.Errorf("failed to connect to SNMP agent: %w", err)
 	}
-	defer agent.Conn.Close()
+	defer func() {
+		if agent.Conn != nil {
+			_ = agent.Conn.Close()
+		}
+	}()
+
+	var sysUpTime uint64
+	hasSysUpTime := false
+	if pkt, getErr := agent.Get([]string{".1.3.6.1.2.1.1.3.0"}); getErr == nil && pkt != nil && len(pkt.Variables) > 0 {
+		sysUpTime = gosnmp.ToBigInt(pkt.Variables[0].Value).Uint64()
+		hasSysUpTime = true
+	}
+	now := time.Now().UnixNano()
 
 	ifMap := make(map[int64]*VPanelPortEnt)
 
@@ -515,20 +545,37 @@ func queryNodePorts(n *datastore.NodeEnt) ([]*VPanelPortEnt, error) {
 
 		switch a[0] {
 		case "ifDescr":
-			e.Name = getMIBStringVal(variable.Value)
-		case "ifOperStatus":
-			st := gosnmp.ToBigInt(variable.Value).Int64()
-			if st == 1 {
-				e.State = "up"
-			} else {
-				e.State = "down"
+			if val := getMIBStringVal(variable.Value); val != "" {
+				e.Name = val
 			}
+		case "ifType":
+			e.Type = gosnmp.ToBigInt(variable.Value).Int64()
 		case "ifSpeed":
 			e.Speed = gosnmp.ToBigInt(variable.Value).Int64()
+		case "ifPhysAddress":
+			if mac := formatPhysAddress(variable.Value); mac != "" {
+				e.MAC = mac
+			}
+		case "ifLastChange":
+			if hasSysUpTime {
+				lt := gosnmp.ToBigInt(variable.Value).Uint64()
+				if sysUpTime >= lt {
+					e.LastChanged = now - int64((sysUpTime-lt)*10*1000*1000)
+				}
+			}
+		case "ifAdminStatus":
+			e.Admin = gosnmp.ToBigInt(variable.Value).Int64()
+		case "ifOperStatus":
+			st := gosnmp.ToBigInt(variable.Value).Int64()
+			e.Oper = st
 		case "ifInOctets":
 			e.InBytes = gosnmp.ToBigInt(variable.Value).Int64()
+		case "ifInUcastPkts", "ifInNUcastPkts", "ifInUnknownProtos":
+			e.InPackets += gosnmp.ToBigInt(variable.Value).Int64()
 		case "ifOutOctets":
 			e.OutBytes = gosnmp.ToBigInt(variable.Value).Int64()
+		case "ifOutUcastPkts", "ifOutNUcastPkts":
+			e.OutPackets += gosnmp.ToBigInt(variable.Value).Int64()
 		case "ifInErrors":
 			e.InError = gosnmp.ToBigInt(variable.Value).Int64()
 		case "ifOutErrors":
@@ -541,14 +588,86 @@ func queryNodePorts(n *datastore.NodeEnt) ([]*VPanelPortEnt, error) {
 		return nil, walkErr
 	}
 
+	ifXOID := mib.NameToOID("ifXTable")
+	if ifXOID == "" {
+		ifXOID = ".1.3.6.1.2.1.31.1.1"
+	}
+	hcInPktsReset := make(map[int64]bool)
+	hcOutPktsReset := make(map[int64]bool)
+	_ = agent.Walk(ifXOID, func(variable gosnmp.SnmpPDU) error {
+		rawName := mib.OIDToName(variable.Name)
+		a := strings.SplitN(rawName, ".", 2)
+		if len(a) != 2 {
+			return nil
+		}
+		idx, err := strconv.ParseInt(a[1], 10, 64)
+		if err != nil {
+			return nil
+		}
+		e, ok := ifMap[idx]
+		if !ok {
+			return nil
+		}
+		switch a[0] {
+		case "ifName":
+			if val := getMIBStringVal(variable.Value); val != "" {
+				e.Name = val
+			}
+		case "ifHighSpeed":
+			if hs := gosnmp.ToBigInt(variable.Value).Int64(); hs > 0 {
+				e.Speed = hs * 1000 * 1000
+			}
+		case "ifHCInOctets":
+			e.InBytes = gosnmp.ToBigInt(variable.Value).Int64()
+		case "ifHCInUcastPkts", "ifHCInMulticastPkts", "ifHCInBroadcastPkts":
+			if !hcInPktsReset[idx] {
+				e.InPackets = 0
+				hcInPktsReset[idx] = true
+			}
+			e.InPackets += gosnmp.ToBigInt(variable.Value).Int64()
+		case "ifHCOutOctets":
+			e.OutBytes = gosnmp.ToBigInt(variable.Value).Int64()
+		case "ifHCOutUcastPkts", "ifHCOutMulticastPkts", "ifHCOutBroadcastPkts":
+			if !hcOutPktsReset[idx] {
+				e.OutPackets = 0
+				hcOutPktsReset[idx] = true
+			}
+			e.OutPackets += gosnmp.ToBigInt(variable.Value).Int64()
+		}
+		return nil
+	})
+
 	ports := make([]*VPanelPortEnt, 0, len(ifMap))
 	for _, p := range ifMap {
+		if p.Oper == 1 {
+			p.State = "up"
+		} else if p.Admin == 0 || p.Admin == 1 {
+			p.State = "down"
+		} else {
+			p.State = "off"
+		}
 		ports = append(ports, p)
 	}
 	sort.Slice(ports, func(i, j int) bool {
 		return ports[i].Index < ports[j].Index
 	})
 	return ports, nil
+}
+
+func queryNodePorts(n *datastore.NodeEnt) ([]*VPanelPortEnt, error) {
+	agent := getSNMPAgent(n)
+	if agent == nil {
+		return nil, fmt.Errorf("SNMP is not configured or disabled for this node")
+	}
+	return queryPortsByAgent(agent)
+}
+
+func queryNetworkPorts(nw *datastore.NetworkEnt) ([]*VPanelPortEnt, error) {
+	agent := topology.GetSNMPAgentForNetwork(nw, 3, 1)
+	if agent == nil {
+		return nil, fmt.Errorf("SNMP is not configured or disabled for this network")
+	}
+	return queryPortsByAgent(agent)
 }
 
 func registerSNMPDetailEndpoints(apiGroup *echo.Group, store datastore.DataStore) {
@@ -618,6 +737,77 @@ func registerSNMPDetailEndpoints(apiGroup *echo.Group, store datastore.DataStore
 		return c.JSON(http.StatusOK, map[string]any{
 			"supported": true,
 			"ports":     ports,
+		})
+	})
+
+	apiGroup.GET("/networks/:id/ports", func(c echo.Context) error {
+		id := c.Param("id")
+		nw, err := store.GetNetwork(c.Request().Context(), id)
+		if err != nil || nw == nil {
+			return c.JSON(http.StatusNotFound, map[string]any{
+				"supported": false,
+				"error":     "network not found",
+			})
+		}
+
+		if nw.Unmanaged || nw.IP == "" {
+			return c.JSON(http.StatusOK, map[string]any{
+				"supported": false,
+				"reason":    "snmp_not_configured",
+				"message":   "SNMP is not configured for this network",
+				"power":     nw.Error == "",
+				"ports":     []*VPanelPortEnt{},
+			})
+		}
+
+		ports, qErr := queryNetworkPorts(nw)
+		if qErr != nil {
+			return c.JSON(http.StatusOK, map[string]any{
+				"supported": true,
+				"error":     qErr.Error(),
+				"power":     nw.Error == "",
+				"ports":     []*VPanelPortEnt{},
+			})
+		}
+
+		return c.JSON(http.StatusOK, map[string]any{
+			"supported": true,
+			"power":     nw.Error == "",
+			"ports":     ports,
+		})
+	})
+
+	apiGroup.GET("/networks/:id/fdb", func(c echo.Context) error {
+		id := c.Param("id")
+		nw, err := store.GetNetwork(c.Request().Context(), id)
+		if err != nil || nw == nil {
+			return c.JSON(http.StatusNotFound, map[string]any{
+				"supported": false,
+				"error":     "network not found",
+			})
+		}
+
+		if nw.Unmanaged || nw.IP == "" {
+			return c.JSON(http.StatusOK, map[string]any{
+				"supported": false,
+				"reason":    "snmp_not_configured",
+				"message":   "SNMP is not configured for this network",
+				"fdb":       []*topology.FDBTableEnt{},
+			})
+		}
+
+		fdb, qErr := topology.GetFDBTable(c.Request().Context(), store, nw)
+		if qErr != nil {
+			return c.JSON(http.StatusOK, map[string]any{
+				"supported": true,
+				"error":     qErr.Error(),
+				"fdb":       []*topology.FDBTableEnt{},
+			})
+		}
+
+		return c.JSON(http.StatusOK, map[string]any{
+			"supported": true,
+			"fdb":       fdb,
 		})
 	})
 

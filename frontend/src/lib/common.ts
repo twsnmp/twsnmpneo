@@ -36,6 +36,7 @@ export const getStateLabel = (state: string): string => {
 export const getStatusBadgeClass = (state: string): string => {
   switch (state?.toLowerCase()) {
     case 'normal':
+    case 'up':
       return 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/30';
     case 'repair':
       return 'bg-cyan-100 text-cyan-800 border-cyan-300 dark:bg-cyan-500/10 dark:text-cyan-300 dark:border-cyan-500/30';
