@@ -1116,7 +1116,7 @@
             <Network class="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
             {$_('map.context.editNetwork')}
           </button>
-          <button onclick={handleOpenNetworkLines} class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
+          <button data-testid="map-ctx-edit-lines" onclick={handleOpenNetworkLines} class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
             <Activity class="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
             {$_('map.context.editLines')}
           </button>
