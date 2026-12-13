@@ -8,7 +8,37 @@
     type NodeEnt,
   } from "../api";
   import { _ } from "svelte-i18n";
-  import { X, Search, Link, Check, AlertCircle, Server, Laptop, Compass, Sparkles } from "@lucide/svelte";
+  import {
+    X,
+    Search,
+    Link,
+    Check,
+    AlertCircle,
+    Server,
+    Laptop,
+    Compass,
+    ArrowUpDown,
+    ArrowUp,
+    ArrowDown,
+    Filter,
+  } from "@lucide/svelte";
+
+  type SortColumn = "src" | "dst" | "reason" | "confidence";
+  type SortDirection = "asc" | "desc";
+
+  interface EnrichedCandidate {
+    index: number;
+    line: NeighborLineEnt;
+    e1: { name: string; port: string; isNet?: boolean };
+    e2: { name: string; port: string; isNet?: boolean };
+    srcText: string;
+    dstText: string;
+    reasonText: string;
+    confidence: string;
+    confidenceLabel: string;
+    confidenceRank: number;
+    searchText: string;
+  }
 
   let {
     show = $bindable(false),
@@ -30,6 +60,16 @@
   let candidateLines = $state<NeighborLineEnt[]>([]);
   let candidateNetworks = $state<NetworkEnt[]>([]);
   let selectedIndices = $state<number[]>([]);
+  let searchQuery = $state("");
+  let onlyStrict = $state(false);
+  let sortColumn = $state<SortColumn | null>(null);
+  let sortDirection = $state<SortDirection>("asc");
+  let liveStatus = $state("");
+  let filterAnnounceTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+  const searchInputId = "find-neighbor-search";
+  const tableCaptionId = "find-neighbor-table-caption";
 
   let isAll = $derived(targetId === "ALL" || targetId === "all");
   let isNode = $derived(!isAll && !targetId.startsWith("NET:"));
@@ -82,6 +122,86 @@
     return reason;
   };
 
+  let enrichedCandidates = $derived.by((): EnrichedCandidate[] => {
+    const strictLabel = $_('neighbor.strict');
+    const speculativeLabel = $_('neighbor.speculative');
+    return candidateLines.map((line, index) => {
+      const e1 = getEntityLabel(line.node_id1 || (line as any).NodeID1, line.polling_id1 || (line as any).PollingID1);
+      const e2 = getEntityLabel(line.node_id2 || (line as any).NodeID2, line.polling_id2 || (line as any).PollingID2);
+      const srcText = e1.port ? `${e1.name} ${e1.port}` : e1.name;
+      const dstText = e2.port ? `${e2.name} ${e2.port}` : e2.name;
+      const rawReason = line.Reason || line.Info || "";
+      const reasonText = formatReason(rawReason);
+      const confidence = line.Confidence || "speculative";
+      const isStrict = confidence === "strict";
+      const confidenceLabel = isStrict ? strictLabel : speculativeLabel;
+      const searchText = [srcText, dstText, reasonText, rawReason, confidence, confidenceLabel]
+        .join(" ")
+        .toLowerCase();
+
+      return {
+        index,
+        line,
+        e1,
+        e2,
+        srcText,
+        dstText,
+        reasonText,
+        confidence,
+        confidenceLabel,
+        confidenceRank: isStrict ? 0 : 1,
+        searchText,
+      };
+    });
+  });
+
+  let filteredCandidates = $derived.by((): EnrichedCandidate[] => {
+    const q = searchQuery.trim().toLowerCase();
+    return enrichedCandidates.filter((item) => {
+      if (onlyStrict && item.confidence !== "strict") {
+        return false;
+      }
+      if (q && !item.searchText.includes(q)) {
+        return false;
+      }
+      return true;
+    });
+  });
+
+  let sortedCandidates = $derived.by((): EnrichedCandidate[] => {
+    if (!sortColumn) return filteredCandidates;
+    const dir = sortDirection === "asc" ? 1 : -1;
+    return [...filteredCandidates].sort((a, b) => {
+      let cmp = 0;
+      switch (sortColumn) {
+        case "src":
+          cmp = collator.compare(a.e1.name, b.e1.name);
+          if (cmp === 0) cmp = collator.compare(a.e1.port, b.e1.port);
+          break;
+        case "dst":
+          cmp = collator.compare(a.e2.name, b.e2.name);
+          if (cmp === 0) cmp = collator.compare(a.e2.port, b.e2.port);
+          break;
+        case "reason":
+          cmp = collator.compare(a.reasonText, b.reasonText);
+          break;
+        case "confidence":
+          cmp = a.confidenceRank - b.confidenceRank;
+          if (cmp === 0) cmp = collator.compare(a.confidenceLabel, b.confidenceLabel);
+          break;
+      }
+      if (cmp !== 0) return dir * cmp;
+      return a.index - b.index;
+    });
+  });
+
+  let visibleIndices = $derived(sortedCandidates.map((item) => item.index));
+  let allVisibleSelected = $derived(
+    visibleIndices.length > 0 && visibleIndices.every((idx) => selectedIndices.includes(idx))
+  );
+  let hasActiveFilters = $derived(onlyStrict || searchQuery.trim().length > 0);
+  let strictCount = $derived(enrichedCandidates.filter((item) => item.confidence === "strict").length);
+
   const loadNeighbors = async () => {
     if (!targetId) return;
     loading = true;
@@ -90,13 +210,18 @@
     candidateLines = [];
     candidateNetworks = [];
     selectedIndices = [];
+    searchQuery = "";
+    onlyStrict = false;
+    sortColumn = null;
+    sortDirection = "asc";
+    liveStatus = "";
 
     try {
       const resp = await fetchNeighbors(targetId);
       candidateLines = resp.Lines || [];
       candidateNetworks = resp.Networks || [];
-      // Select all candidate lines by default
-      selectedIndices = candidateLines.map((_, i) => i);
+      // Default to no lines selected
+      selectedIndices = [];
     } catch (e: any) {
       errorMsg = "Error: " + (e.message || e);
     } finally {
@@ -122,15 +247,92 @@
     } else if (!isShowing) {
       lastOpened = false;
       lastTargetId = "";
+      if (filterAnnounceTimer) {
+        clearTimeout(filterAnnounceTimer);
+        filterAnnounceTimer = null;
+      }
     }
   });
 
   const toggleSelectAll = () => {
-    if (selectedIndices.length === candidateLines.length) {
-      selectedIndices = [];
+    if (visibleIndices.length === 0) return;
+    if (allVisibleSelected) {
+      const visibleSet = new Set(visibleIndices);
+      selectedIndices = selectedIndices.filter((idx) => !visibleSet.has(idx));
     } else {
-      selectedIndices = candidateLines.map((_, i) => i);
+      const next = new Set(selectedIndices);
+      for (const idx of visibleIndices) {
+        next.add(idx);
+      }
+      selectedIndices = Array.from(next);
     }
+  };
+
+  const getColumnLabel = (column: SortColumn): string => {
+    switch (column) {
+      case "src":
+        return $_('neighbor.colSrc');
+      case "dst":
+        return $_('neighbor.colDst');
+      case "reason":
+        return $_('neighbor.colReason');
+      case "confidence":
+        return $_('neighbor.colConfidence');
+    }
+  };
+
+  const handleSort = (column: SortColumn) => {
+    if (sortColumn === column) {
+      sortDirection = sortDirection === "asc" ? "desc" : "asc";
+    } else {
+      sortColumn = column;
+      sortDirection = "asc";
+    }
+    const directionLabel =
+      sortDirection === "asc"
+        ? $_('neighbor.sortAscending')
+        : $_('neighbor.sortDescending');
+    liveStatus = $_('neighbor.sortStatus', {
+      values: {
+        column: getColumnLabel(column),
+        direction: directionLabel,
+        count: sortedCandidates.length,
+      },
+    });
+  };
+
+  const scheduleFilterAnnouncement = () => {
+    if (filterAnnounceTimer) {
+      clearTimeout(filterAnnounceTimer);
+    }
+    filterAnnounceTimer = setTimeout(() => {
+      liveStatus = $_('neighbor.filterStatus', {
+        values: { shown: filteredCandidates.length },
+      });
+      filterAnnounceTimer = null;
+    }, 300);
+  };
+
+  const toggleOnlyStrict = () => {
+    onlyStrict = !onlyStrict;
+    liveStatus = $_('neighbor.filterStatus', {
+      values: { shown: filteredCandidates.length },
+    });
+  };
+
+  const handleClearSearch = () => {
+    searchQuery = "";
+    liveStatus = $_('neighbor.filterStatus', {
+      values: { shown: filteredCandidates.length },
+    });
+  };
+
+  const handleResetFilters = () => {
+    searchQuery = "";
+    onlyStrict = false;
+    liveStatus = $_('neighbor.filterStatus', {
+      values: { shown: candidateLines.length },
+    });
   };
 
   const toggleSelectIndex = (idx: number) => {
@@ -162,6 +364,36 @@
     }
   };
 </script>
+
+{#snippet sortableHeader(column: SortColumn, label: string, thClass = "", align: "left" | "center" = "left")}
+  <th
+    scope="col"
+    class="p-0 whitespace-nowrap {thClass}"
+    aria-sort={sortColumn === column
+      ? sortDirection === "asc"
+        ? "ascending"
+        : "descending"
+      : undefined}
+  >
+    <button
+      type="button"
+      {...({ "aria-description": $_('neighbor.sortable') } as Record<string, string>)}
+      onclick={() => handleSort(column)}
+      class="flex w-full min-h-8 items-center gap-1.5 px-3 py-2 cursor-pointer select-none hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-200/50 dark:hover:bg-slate-800/60 transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-cyan-500 {align === 'center' ? 'justify-center' : 'text-left'}"
+    >
+      <span>{label}</span>
+      <span class="sort-icon-none text-slate-400 dark:text-slate-600" aria-hidden="true">
+        <ArrowUpDown class="h-3 w-3" />
+      </span>
+      <span class="sort-icon-asc text-cyan-600 dark:text-cyan-400" aria-hidden="true">
+        <ArrowUp class="h-3 w-3" />
+      </span>
+      <span class="sort-icon-desc text-cyan-600 dark:text-cyan-400" aria-hidden="true">
+        <ArrowDown class="h-3 w-3" />
+      </span>
+    </button>
+  </th>
+{/snippet}
 
 {#if show}
   <div
@@ -201,7 +433,7 @@
       </div>
 
       <!-- Content -->
-      <div class="flex-1 overflow-y-auto p-6 space-y-4 bg-slate-50/60 dark:bg-slate-900/30 text-xs">
+      <div class="flex-1 min-h-0 flex flex-col gap-3.5 p-6 bg-slate-50/60 dark:bg-slate-900/30 text-xs overflow-hidden">
         {#if errorMsg}
           <div class="flex items-center gap-2 rounded-xl border border-rose-200 dark:border-rose-800/40 bg-rose-50 dark:bg-rose-950/40 p-3.5 text-xs font-medium text-rose-700 dark:text-rose-300 shadow-sm">
             <AlertCircle class="h-4 w-4 text-rose-500 shrink-0" />
@@ -228,82 +460,168 @@
             <p class="text-xs text-slate-500 mt-1">{$_('neighbor.notFoundDesc')}</p>
           </div>
         {:else}
-          <div class="flex items-center justify-between px-1">
-            <span class="text-xs font-bold text-slate-800 dark:text-slate-200">
-              {$_('neighbor.candidatesTitle')} ({candidateLines.length})
-            </span>
+          <!-- Header & Select All -->
+          <div class="flex flex-wrap items-center justify-between gap-2 px-1 shrink-0">
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-bold text-slate-800 dark:text-slate-200">
+                {$_('neighbor.candidatesTitle')}
+              </span>
+              <span class="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                {#if hasActiveFilters}
+                  ({$_('neighbor.countSummary', { values: { shown: sortedCandidates.length, total: candidateLines.length } })})
+                {:else}
+                  ({$_('neighbor.countTotal', { values: { total: candidateLines.length } })})
+                {/if}
+              </span>
+            </div>
             <button
               type="button"
               onclick={toggleSelectAll}
-              class="text-[11px] font-semibold text-cyan-600 dark:text-cyan-400 hover:text-cyan-700 dark:hover:text-cyan-300 transition-colors cursor-pointer"
+              disabled={visibleIndices.length === 0}
+              class="text-[11px] font-semibold text-cyan-600 dark:text-cyan-400 hover:text-cyan-700 dark:hover:text-cyan-300 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
             >
-              {selectedIndices.length === candidateLines.length ? $_('neighbor.deselectAll') : $_('neighbor.selectAll')}
+              {allVisibleSelected ? $_('neighbor.deselectAll') : $_('neighbor.selectAll')}
             </button>
           </div>
 
-          <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 shadow-xs">
-            <table class="w-full text-left text-xs text-slate-700 dark:text-slate-300">
-              <thead class="bg-slate-100/80 dark:bg-slate-950/80 uppercase font-mono text-[11px] text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
+          <!-- Search & Filter Toolbar -->
+          <div class="flex flex-wrap items-center justify-between gap-3 shrink-0">
+            <div class="relative flex-1 min-w-[220px] max-w-md">
+              <label for={searchInputId} class="sr-only">{$_('neighbor.searchLabel')}</label>
+              <Search
+                class="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
+                aria-hidden="true"
+              />
+              <input
+                id={searchInputId}
+                data-testid="neighbor-search"
+                type="text"
+                bind:value={searchQuery}
+                oninput={scheduleFilterAnnouncement}
+                placeholder={$_('neighbor.searchPlaceholder')}
+                class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 py-1.5 pl-9 pr-8 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+              />
+              {#if searchQuery}
+                <button
+                  type="button"
+                  data-testid="neighbor-clear-search"
+                  onclick={handleClearSearch}
+                  aria-label={$_('neighbor.clearSearch')}
+                  title={$_('neighbor.clearSearch')}
+                  class="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-0.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-cyan-500"
+                >
+                  <X class="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              {/if}
+            </div>
+
+            <button
+              type="button"
+              data-testid="neighbor-filter-strict"
+              aria-pressed={onlyStrict}
+              onclick={toggleOnlyStrict}
+              class="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-cyan-500 {onlyStrict
+                ? 'border-emerald-500/60 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 shadow-xs'
+                : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}"
+            >
+              <Filter class="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{$_('neighbor.filterStrictOnly')}</span>
+              <span class="rounded-md px-1.5 py-0.2 font-mono text-[10px] {onlyStrict
+                ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'}">
+                {strictCount}
+              </span>
+            </button>
+          </div>
+
+          <p role="status" class="sr-only">{liveStatus}</p>
+
+          <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+          <div
+            tabindex="0"
+            role="region"
+            aria-labelledby={tableCaptionId}
+            class="flex-1 min-h-[200px] overflow-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 shadow-xs focus-visible:outline-2 focus-visible:outline-cyan-500"
+          >
+            <table data-testid="neighbor-table" class="w-full text-left text-xs text-slate-700 dark:text-slate-300 border-collapse">
+              <caption id={tableCaptionId} class="sr-only">
+                {$_('neighbor.candidatesTitle')}
+              </caption>
+              <thead class="sticky top-0 z-10 bg-slate-100/95 dark:bg-slate-950/95 backdrop-blur-xs uppercase font-mono text-[11px] text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
                 <tr>
-                  <th class="py-2 px-3 w-10 text-center whitespace-nowrap">{$_('neighbor.colSelect')}</th>
-                  <th class="py-2 px-3 whitespace-nowrap">{$_('neighbor.colSrc')}</th>
-                  <th class="py-2 px-3 whitespace-nowrap">{$_('neighbor.colDst')}</th>
-                  <th class="py-2 px-3 whitespace-nowrap">{$_('neighbor.colReason')}</th>
-                  <th class="py-2 px-3 text-center whitespace-nowrap w-24">{$_('neighbor.colConfidence')}</th>
+                  <th scope="col" class="py-2 px-3 w-10 text-center whitespace-nowrap">{$_('neighbor.colSelect')}</th>
+                  {@render sortableHeader("src", $_('neighbor.colSrc'))}
+                  {@render sortableHeader("dst", $_('neighbor.colDst'))}
+                  {@render sortableHeader("reason", $_('neighbor.colReason'))}
+                  {@render sortableHeader("confidence", $_('neighbor.colConfidence'), "w-28", "center")}
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-200/80 dark:divide-slate-800/60">
-                {#each candidateLines as l, idx}
-                  {@const e1 = getEntityLabel(l.node_id1 || (l as any).NodeID1, l.polling_id1 || (l as any).PollingID1)}
-                  {@const e2 = getEntityLabel(l.node_id2 || (l as any).NodeID2, l.polling_id2 || (l as any).PollingID2)}
-                  {@const isSelected = selectedIndices.includes(idx)}
+                {#each sortedCandidates as item (item.index)}
+                  {@const isSelected = selectedIndices.includes(item.index)}
                   <tr
-                    onclick={() => toggleSelectIndex(idx)}
+                    onclick={() => toggleSelectIndex(item.index)}
                     class="cursor-pointer transition-colors {isSelected ? 'bg-cyan-50 dark:bg-cyan-950/20 text-cyan-900 dark:text-cyan-100' : 'hover:bg-slate-50 dark:hover:bg-slate-800/30'}"
                   >
                     <td class="py-1 px-2 text-center whitespace-nowrap" onclick={(e) => e.stopPropagation()}>
                       <input
                         type="checkbox"
                         checked={isSelected}
-                        onchange={() => toggleSelectIndex(idx)}
+                        onchange={() => toggleSelectIndex(item.index)}
                         class="rounded border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-cyan-600 focus:ring-cyan-500/30 cursor-pointer"
                       />
                     </td>
                     <td class="py-1 px-2 font-medium text-slate-800 dark:text-slate-100 whitespace-nowrap">
                       <div class="flex items-center gap-1.5 whitespace-nowrap">
-                        {#if e1.isNet}
+                        {#if item.e1.isNet}
                           <Server class="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400 shrink-0" />
                         {:else}
                           <Laptop class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                         {/if}
-                        <span class="whitespace-nowrap">{e1.name}</span>
-                        {#if e1.port}
-                          <span class="text-[10px] text-cyan-700 dark:text-cyan-300 font-mono whitespace-nowrap shrink-0">[{e1.port}]</span>
+                        <span class="whitespace-nowrap">{item.e1.name}</span>
+                        {#if item.e1.port}
+                          <span class="text-[10px] text-cyan-700 dark:text-cyan-300 font-mono whitespace-nowrap shrink-0">[{item.e1.port}]</span>
                         {/if}
                       </div>
                     </td>
                     <td class="py-1 px-2 font-medium text-slate-800 dark:text-slate-100 whitespace-nowrap">
                       <div class="flex items-center gap-1.5 whitespace-nowrap">
-                        {#if e2.isNet}
+                        {#if item.e2.isNet}
                           <Server class="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400 shrink-0" />
                         {:else}
                           <Laptop class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                         {/if}
-                        <span class="whitespace-nowrap">{e2.name}</span>
-                        {#if e2.port}
-                          <span class="text-[10px] text-cyan-700 dark:text-cyan-300 font-mono whitespace-nowrap shrink-0">[{e2.port}]</span>
+                        <span class="whitespace-nowrap">{item.e2.name}</span>
+                        {#if item.e2.port}
+                          <span class="text-[10px] text-cyan-700 dark:text-cyan-300 font-mono whitespace-nowrap shrink-0">[{item.e2.port}]</span>
                         {/if}
                       </div>
                     </td>
                     <td class="py-1 px-2 font-mono text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                      {formatReason(l.Reason || l.Info)}
+                      {item.reasonText}
                     </td>
                     <td class="py-1 px-2 text-center whitespace-nowrap">
                       <span
-                        class="inline-flex items-center rounded-md px-2.5 py-0.5 text-[10px] font-bold border whitespace-nowrap {l.Confidence === 'strict' ? 'border-emerald-200 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300' : 'border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300'}"
+                        class="inline-flex items-center rounded-md px-2.5 py-0.5 text-[10px] font-bold border whitespace-nowrap {item.confidence === 'strict' ? 'border-emerald-200 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300' : 'border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300'}"
                       >
-                        {l.Confidence === "strict" ? $_('neighbor.strict') : $_('neighbor.speculative')}
+                        {item.confidenceLabel}
                       </span>
+                    </td>
+                  </tr>
+                {:else}
+                  <tr>
+                    <td colspan="5" class="py-8 px-4 text-center text-slate-400 dark:text-slate-500">
+                      <p class="text-sm font-semibold">{$_('neighbor.noMatch')}</p>
+                      <p class="text-xs text-slate-500 mt-1">{$_('neighbor.noMatchDesc')}</p>
+                      {#if hasActiveFilters}
+                        <button
+                          type="button"
+                          onclick={handleResetFilters}
+                          class="mt-3 inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                        >
+                          {$_('neighbor.resetFilters')}
+                        </button>
+                      {/if}
                     </td>
                   </tr>
                 {/each}
@@ -347,3 +665,20 @@
     </div>
   </div>
 {/if}
+
+<style>
+  th button .sort-icon-asc,
+  th button .sort-icon-desc {
+    display: none;
+  }
+
+  th[aria-sort="ascending"] button .sort-icon-none,
+  th[aria-sort="descending"] button .sort-icon-none {
+    display: none;
+  }
+
+  th[aria-sort="ascending"] button .sort-icon-asc,
+  th[aria-sort="descending"] button .sort-icon-desc {
+    display: inline-flex;
+  }
+</style>

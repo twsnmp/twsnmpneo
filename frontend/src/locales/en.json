@@ -1251,7 +1251,21 @@
     "speculative": "Speculative",
     "research": "Re-scan",
     "connectBtn": "Connect Selected Lines",
-    "connectSuccess": "line(s) connected successfully."
+    "connectSuccess": "line(s) connected successfully.",
+    "searchLabel": "Search connection candidates",
+    "searchPlaceholder": "Search by source, destination, reason, or confidence...",
+    "clearSearch": "Clear search",
+    "filterStrictOnly": "Strict only",
+    "countSummary": "{shown} / {total} candidates",
+    "countTotal": "{total} candidates",
+    "noMatch": "No matching connection candidates found",
+    "noMatchDesc": "Try changing your search keyword or filter settings",
+    "resetFilters": "Reset filters",
+    "sortable": "Sortable",
+    "sortAscending": "ascending",
+    "sortDescending": "descending",
+    "sortStatus": "Sorted by {column}, {direction}, {count} rows",
+    "filterStatus": "Showing {shown} candidates"
   },
   "list": {
     "itemsTitle": "Inventory & Management List",

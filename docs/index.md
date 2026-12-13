@@ -253,7 +253,14 @@ During execution, real-time discovery progress and categorized service detection
 
 ### Neighbor Topology Finder (Find Neighbor)
 
-Inspects switch ARP caches, Bridge MIB FDB tables, and LLDP/CDP neighbor tables to automatically identify and connect nodes to their exact switch ports. The widened dialog eliminates text truncation and displays detection reasons (LLDP, FDB-Edge, ARP) alongside confidence percentages (%):
+Inspects switch ARP caches, Bridge MIB FDB tables, LLDP/CDP/STP neighbor tables, and subnet heuristics to automatically identify and suggest connections between nodes and switch ports.
+The widened dialog supports searching, sorting, and filtering ("Strict only"), allowing you to review detection reasons and confidence levels (`Strict` / `Speculative`) before selecting lines to connect (unselected by default to prevent unintended connections):
+
+- **Detection Reasons & Confidence**:
+  - **`LLDP` / `CDP` / `STP` (Strict)**: Direct neighbor or spanning-tree port connections identified via LLDP, Cisco CDP, or STP.
+  - **`FDB` (Strict) / `FDB (N)` (Speculative)**: Connections detected from the switch FDB (MAC address table). Ports with 2 or fewer learned MAC addresses are shown as `FDB` (Strict), while ports with 3 or more MAC addresses are shown as `FDB (N)` (Speculative, indicating multiple devices behind an uplink or hub).
+  - **`ARP` (Strict) / `ARP (N)` (Speculative)**: Connections detected from the ARP table. Interfaces with 2 or fewer ARP entries are shown as `ARP` (Strict), while interfaces with 3 or more entries are shown as `ARP (N)` (Speculative).
+  - **`Subnet` (Speculative)**: Connections inferred from nodes belonging to the same subnet when direct SNMP neighbor data is unavailable.
 
 ![](./images/en/find_neighbor_dialog.png)
 

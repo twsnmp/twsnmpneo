@@ -1251,7 +1251,21 @@
     "speculative": "推測",
     "research": "再探索",
     "connectBtn": "選択したラインを接続",
-    "connectSuccess": "本のラインを正常に接続しました。"
+    "connectSuccess": "本のラインを正常に接続しました。",
+    "searchLabel": "接続候補を検索",
+    "searchPlaceholder": "接続元・接続先・判定理由・確信度で検索...",
+    "clearSearch": "検索をクリア",
+    "filterStrictOnly": "確実のみ表示",
+    "countSummary": "{shown} / {total} 件",
+    "countTotal": "{total} 件",
+    "noMatch": "一致する接続候補が見つかりません",
+    "noMatchDesc": "検索キーワードやフィルター条件を変更してください",
+    "resetFilters": "条件をリセット",
+    "sortable": "クリックしてソート",
+    "sortAscending": "昇順",
+    "sortDescending": "降順",
+    "sortStatus": "{column}で{direction}にソート（{count}件）",
+    "filterStatus": "{shown}件の接続候補を表示中"
   },
   "list": {
     "itemsTitle": "構成・管理リスト",
