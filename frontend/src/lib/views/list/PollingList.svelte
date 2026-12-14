@@ -18,6 +18,7 @@
     ArrowUpDown,
     Sparkles,
     GitCompareArrows,
+    SlidersHorizontal,
   } from "@lucide/svelte";
   import { deletePolling, type PollingEnt, type NodeEnt } from "../../api";
   import { showConfirm } from "../../stores/modalStore";
@@ -29,6 +30,7 @@
     getLogModeBadgeClass,
   } from "../../common";
   import PollingDialog from "../../components/PollingDialog.svelte";
+  import PollingBulkEditDialog from "../../components/PollingBulkEditDialog.svelte";
   import PollingDetailModal from "../../components/PollingDetailModal.svelte";
   import CorrelationModal from "../../components/CorrelationModal.svelte";
   import PollingTemplateDialog from "../../components/PollingTemplateDialog.svelte";
@@ -59,6 +61,7 @@
 
   // Dialog states
   let showPollingDialog = $state(false);
+  let showBulkEditDialog = $state(false);
   let showTemplateDialog = $state(false);
   let showAIAssistDialog = $state(false);
   let showPollingDetailModal = $state(false);
@@ -67,6 +70,27 @@
   let correlationBasePollingID = $state("");
   let detailPolling = $state<PollingEnt | null>(null);
   let detailPollingNode = $state<NodeEnt | null>(null);
+
+  // Bulk selection state
+  let selectedIds = $state<Set<string>>(new Set());
+
+  $effect(() => {
+    const validIds = new Set(pollings.map((p) => p.id));
+    if (selectedIds.size > 0) {
+      let changed = false;
+      const next = new Set<string>();
+      for (const id of selectedIds) {
+        if (validIds.has(id)) {
+          next.add(id);
+        } else {
+          changed = true;
+        }
+      }
+      if (changed) {
+        selectedIds = next;
+      }
+    }
+  });
 
   const isPollingMatchStatus = (p: PollingEnt, filter: string) => {
     const st = (p.state || (p as any).State || "normal").toLowerCase();
@@ -132,6 +156,7 @@
       case "name": return item.name || (item as any).Name || "";
       case "type": return item.type || (item as any).Type || "";
       case "mode": return item.mode || (item as any).Mode || "";
+      case "level": return item.level || (item as any).Level || "";
       case "logMode": return item.log_mode ?? (item as any).LogMode ?? 0;
       case "targetNode": return getNodeName(item.node_id || (item as any).NodeID, nodes);
       case "lastVal": return item.last_val ?? "";
@@ -200,6 +225,43 @@
       await deletePolling(id);
       onRefresh();
     }
+  };
+
+  const allPageSelected = $derived(
+    paginatedPollings.length > 0 && paginatedPollings.every((p) => selectedIds.has(p.id))
+  );
+
+  const toggleSelectAllPage = () => {
+    const next = new Set(selectedIds);
+    if (allPageSelected) {
+      for (const p of paginatedPollings) {
+        next.delete(p.id);
+      }
+    } else {
+      for (const p of paginatedPollings) {
+        next.add(p.id);
+      }
+    }
+    selectedIds = next;
+  };
+
+  const toggleSelectRow = (id: string) => {
+    const next = new Set(selectedIds);
+    if (next.has(id)) {
+      next.delete(id);
+    } else {
+      next.add(id);
+    }
+    selectedIds = next;
+  };
+
+  const clearSelection = () => {
+    selectedIds = new Set();
+  };
+
+  const handleBulkSaved = async () => {
+    selectedIds = new Set();
+    await onRefresh();
   };
 </script>
 
@@ -303,6 +365,26 @@
 
     <div class="flex items-center gap-2">
       {#if !authStore.isReadonly}
+        {#if selectedIds.size > 0}
+          <button
+            type="button"
+            data-testid="btn-polling-clear-selection"
+            onclick={clearSelection}
+            class="rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 transition-all cursor-pointer"
+          >
+            {$_('polling.bulkEdit.clearSelection')}
+          </button>
+          <button
+            type="button"
+            data-testid="btn-polling-bulk-edit"
+            onclick={() => (showBulkEditDialog = true)}
+            class="flex items-center gap-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 px-3.5 py-1.5 text-xs font-bold text-white shadow-md shadow-amber-500/25 transition-all cursor-pointer"
+          >
+            <SlidersHorizontal class="h-3.5 w-3.5" />
+            <span>{$_('polling.bulkEdit.btn', { values: { count: selectedIds.size } })}</span>
+          </button>
+        {/if}
+
         <button
           onclick={() => (showAIAssistDialog = true)}
           class="flex items-center gap-1.5 rounded-xl border border-cyan-500/30 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-600 dark:text-cyan-400 px-3.5 py-1.5 text-xs font-bold transition-all cursor-pointer shadow-xs"
@@ -338,10 +420,24 @@
       <table class="w-full text-left text-xs">
         <thead class="sticky top-0 z-10 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-[10px] font-semibold uppercase text-slate-500 dark:text-slate-400">
           <tr>
+            {#if !authStore.isReadonly}
+              <th class="py-2.5 px-3 w-10 text-center">
+                <input
+                  type="checkbox"
+                  data-testid="checkbox-polling-select-all"
+                  checked={allPageSelected}
+                  onchange={toggleSelectAllPage}
+                  title={$_('polling.bulkEdit.selectAll')}
+                  aria-label={$_('polling.bulkEdit.selectAll')}
+                  class="h-3.5 w-3.5 rounded border-slate-300 dark:border-slate-700 text-cyan-600 focus:ring-cyan-500 cursor-pointer"
+                />
+              </th>
+            {/if}
             {@render sortableHeader("status", $_('list.table.status'), "w-32")}
             {@render sortableHeader("name", $_('list.table.pollingName'))}
             {@render sortableHeader("type", $_('list.table.type'), "w-24")}
             {@render sortableHeader("mode", $_('list.table.mode') || 'モード', "w-28")}
+            {@render sortableHeader("level", $_('list.table.level') || 'レベル', "w-24")}
             {@render sortableHeader("logMode", $_('list.table.logMode'), "w-28")}
             {@render sortableHeader("targetNode", $_('list.table.targetNode'))}
             {@render sortableHeader("lastVal", $_('list.table.lastVal'), "w-32")}
@@ -351,7 +447,20 @@
         </thead>
         <tbody class="divide-y divide-slate-100 dark:divide-slate-800/60 font-mono text-slate-700 dark:text-slate-300">
           {#each paginatedPollings as p}
-            <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
+            {@const pLevel = (p.level || (p as any).Level || "off").toLowerCase()}
+            <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors {selectedIds.has(p.id) ? 'bg-cyan-50/80 dark:bg-cyan-950/30' : ''}">
+              {#if !authStore.isReadonly}
+                <td class="py-1 px-3 text-center">
+                  <input
+                    type="checkbox"
+                    data-testid="checkbox-polling-row"
+                    checked={selectedIds.has(p.id)}
+                    onchange={() => toggleSelectRow(p.id)}
+                    aria-label={$_('polling.bulkEdit.selectRow')}
+                    class="h-3.5 w-3.5 rounded border-slate-300 dark:border-slate-700 text-cyan-600 focus:ring-cyan-500 cursor-pointer"
+                  />
+                </td>
+              {/if}
               <td class="py-1 px-2 whitespace-nowrap">
                 <span class="inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[10px] font-bold uppercase border {getStatusBadge(p.state)}">
                   <span class="h-1.5 w-1.5 rounded-full shrink-0" style="background-color: {getStateColor(p.state)}"></span>
@@ -366,6 +475,11 @@
               </td>
               <td class="py-1 px-2 text-slate-700 dark:text-slate-300 font-mono text-[11px] truncate max-w-[120px]">
                 {p.mode || (p as any).Mode || "-"}
+              </td>
+              <td class="py-1 px-2 whitespace-nowrap">
+                <span class="inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-bold uppercase border {getStatusBadge(pLevel)}">
+                  {pLevel.toUpperCase()}
+                </span>
               </td>
               <td class="py-1 px-2 whitespace-nowrap">
                 <span class="inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-semibold border {getLogModeBadgeClass(p.log_mode ?? (p as any).LogMode)}">
@@ -431,7 +545,7 @@
           {/each}
           {#if filteredPollings.length === 0}
             <tr>
-              <td colspan="9" class="py-12 text-center text-slate-400 dark:text-slate-500 font-sans">
+              <td colspan={authStore.isReadonly ? 10 : 11} class="py-12 text-center text-slate-400 dark:text-slate-500 font-sans">
                 {$_('list.empty.pollings')}
               </td>
             </tr>
@@ -473,6 +587,12 @@
   bind:polling={selectedPolling}
   {nodes}
   onSave={onRefresh}
+/>
+
+<PollingBulkEditDialog
+  bind:show={showBulkEditDialog}
+  selectedIds={Array.from(selectedIds)}
+  onSave={handleBulkSaved}
 />
 
 <PollingDetailModal

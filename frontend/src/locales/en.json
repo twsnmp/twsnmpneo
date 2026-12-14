@@ -1360,6 +1360,7 @@
       "pollingName": "Polling Name",
       "type": "Type",
       "mode": "Mode",
+      "level": "Level",
       "logMode": "Log Mode",
       "target": "Target",
       "targetNode": "Target Node",
@@ -1400,6 +1401,19 @@
     }
   },
   "polling": {
+    "bulkEdit": {
+      "btn": "Bulk Edit ({count})",
+      "clearSelection": "Clear Selection",
+      "selectAll": "Select all visible",
+      "selectRow": "Select polling",
+      "title": "Bulk Edit Pollings",
+      "subtitle": "Update {count} selected polling configurations at once",
+      "hint": "Check the fields you want to update and enter the new values. Unchecked fields will remain unchanged.",
+      "changeLevel": "Change Level",
+      "changeLogMode": "Change Log Mode",
+      "changeParams": "Change Parameters",
+      "apply": "Apply Bulk Update"
+    },
     "editTitle": "Edit Polling",
     "createTitle": "Add Polling",
     "subtitle": "Configure monitoring tasks for nodes",

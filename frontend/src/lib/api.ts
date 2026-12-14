@@ -1905,6 +1905,44 @@ export async function deletePolling(id: string): Promise<void> {
   if (!res.ok) throw new Error(`Delete polling failed: ${res.statusText}`);
 }
 
+export interface BulkUpdatePollingsReq {
+  ids: string[];
+  level?: string;
+  log_mode?: number;
+  params?: string;
+  poll_int?: number;
+  timeout?: number;
+  retry?: number;
+  fail_tolerance?: number;
+  repair_tolerance?: number;
+  fail_action?: string;
+  repair_action?: string;
+}
+
+export interface BulkUpdatePollingsResp {
+  updated: number;
+  not_found: string[];
+}
+
+export async function bulkUpdatePollings(req: BulkUpdatePollingsReq): Promise<BulkUpdatePollingsResp> {
+  const res = await apiFetch(`${API_BASE}/pollings/bulk`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(req),
+  });
+  if (!res.ok) {
+    let msg = `Bulk update pollings failed: ${res.statusText}`;
+    try {
+      const errData = await res.json();
+      if (errData?.error) msg = errData.error;
+    } catch {
+      // ignore json parse error
+    }
+    throw new Error(msg);
+  }
+  return res.json();
+}
+
 export interface PollingLogEnt {
   Time: number;
   PollingID: string;

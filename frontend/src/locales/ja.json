@@ -1360,6 +1360,7 @@
       "pollingName": "ポーリング名",
       "type": "種別",
       "mode": "モード",
+      "level": "レベル",
       "logMode": "ログモード",
       "target": "ターゲット",
       "targetNode": "対象ノード",
@@ -1400,6 +1401,19 @@
     }
   },
   "polling": {
+    "bulkEdit": {
+      "btn": "一括修正 ({count})",
+      "clearSelection": "選択解除",
+      "selectAll": "表示中をすべて選択",
+      "selectRow": "ポーリングを選択",
+      "title": "ポーリングの一括修正",
+      "subtitle": "選択中の {count} 件のポーリング設定を一括更新します",
+      "hint": "変更したい項目のチェックボックスをオンにして値を設定してください。チェックされていない項目は変更されません。",
+      "changeLevel": "レベル変更",
+      "changeLogMode": "ログモード変更",
+      "changeParams": "パラメータ変更",
+      "apply": "一括更新を実行"
+    },
     "editTitle": "ポーリング設定の編集",
     "createTitle": "新規ポーリング追加",
     "subtitle": "ノードに対する監視タスクを設定します",

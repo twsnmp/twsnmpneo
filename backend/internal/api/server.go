@@ -1859,6 +1859,128 @@ func NewServer(cfg Config) (*Server, error) {
 			})
 			return c.JSON(http.StatusOK, &p)
 		})
+		apiGroup.POST("/pollings/bulk", func(c echo.Context) error {
+			var req struct {
+				IDs             []string `json:"ids"`
+				Level           *string  `json:"level"`
+				LogMode         *int     `json:"log_mode"`
+				Params          *string  `json:"params"`
+				PollInt         *int     `json:"poll_int"`
+				Timeout         *int     `json:"timeout"`
+				Retry           *int     `json:"retry"`
+				FailTolerance   *int     `json:"fail_tolerance"`
+				RepairTolerance *int     `json:"repair_tolerance"`
+				FailAction      *string  `json:"fail_action"`
+				RepairAction    *string  `json:"repair_action"`
+			}
+			if err := c.Bind(&req); err != nil {
+				return c.JSON(http.StatusBadRequest, map[string]string{"error": err.Error()})
+			}
+			if len(req.IDs) == 0 {
+				return c.JSON(http.StatusBadRequest, map[string]string{"error": "ids must not be empty"})
+			}
+			if req.Level == nil && req.LogMode == nil && req.Params == nil &&
+				req.PollInt == nil && req.Timeout == nil && req.Retry == nil &&
+				req.FailTolerance == nil && req.RepairTolerance == nil &&
+				req.FailAction == nil && req.RepairAction == nil {
+				return c.JSON(http.StatusBadRequest, map[string]string{"error": "at least one field to update must be specified"})
+			}
+			var normalizedLevel string
+			if req.Level != nil {
+				normalizedLevel = strings.ToLower(strings.TrimSpace(*req.Level))
+				switch normalizedLevel {
+				case "high", "low", "warn", "info", "off":
+				default:
+					return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid level: must be high, low, warn, info, or off"})
+				}
+			}
+			if req.LogMode != nil && (*req.LogMode < 0 || *req.LogMode > 3) {
+				return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid log_mode: must be between 0 and 3"})
+			}
+			if req.PollInt != nil && (*req.PollInt < 1 || *req.PollInt > 86400) {
+				return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid poll_int: must be between 1 and 86400"})
+			}
+			if req.Timeout != nil && (*req.Timeout < 0 || *req.Timeout > 3600) {
+				return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid timeout: must be between 0 and 3600"})
+			}
+			if req.Retry != nil && (*req.Retry < 0 || *req.Retry > 50) {
+				return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid retry: must be between 0 and 50"})
+			}
+			if req.FailTolerance != nil && (*req.FailTolerance < 0 || *req.FailTolerance > 86400) {
+				return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid fail_tolerance: must be between 0 and 86400"})
+			}
+			if req.RepairTolerance != nil && (*req.RepairTolerance < 0 || *req.RepairTolerance > 86400) {
+				return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid repair_tolerance: must be between 0 and 86400"})
+			}
+
+			ctx := c.Request().Context()
+			now := time.Now().UnixNano()
+			seen := make(map[string]bool, len(req.IDs))
+			updated := 0
+			notFound := make([]string, 0)
+
+			for _, id := range req.IDs {
+				id = strings.TrimSpace(id)
+				if id == "" || seen[id] {
+					continue
+				}
+				seen[id] = true
+				p, err := cfg.Store.GetPolling(ctx, id)
+				if err != nil || p == nil {
+					notFound = append(notFound, id)
+					continue
+				}
+				if req.Level != nil {
+					p.Level = normalizedLevel
+				}
+				if req.LogMode != nil {
+					p.LogMode = *req.LogMode
+				}
+				if req.Params != nil {
+					p.Params = *req.Params
+				}
+				if req.PollInt != nil {
+					p.PollInt = *req.PollInt
+				}
+				if req.Timeout != nil {
+					p.Timeout = *req.Timeout
+				}
+				if req.Retry != nil {
+					p.Retry = *req.Retry
+				}
+				if req.FailTolerance != nil {
+					p.FailTolerance = *req.FailTolerance
+				}
+				if req.RepairTolerance != nil {
+					p.RepairTolerance = *req.RepairTolerance
+				}
+				if req.FailAction != nil {
+					p.FailAction = *req.FailAction
+				}
+				if req.RepairAction != nil {
+					p.RepairAction = *req.RepairAction
+				}
+				p.NextTime = now
+				if err := cfg.Store.SavePolling(ctx, p); err != nil {
+					return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
+				}
+				updated++
+			}
+
+			if updated > 0 {
+				_ = cfg.Store.AddEventLog(ctx, &datastore.EventLogEnt{
+					Time:  now,
+					Type:  "user",
+					Level: "info",
+					Event: fmt.Sprintf(i18n.Trans("Bulk updated %d pollings"), updated),
+				})
+			}
+
+			return c.JSON(http.StatusOK, map[string]any{
+				"updated":   updated,
+				"not_found": notFound,
+			})
+		})
 		apiGroup.DELETE("/pollings/:id", func(c echo.Context) error {
 			id := c.Param("id")
 			p, _ := cfg.Store.GetPolling(c.Request().Context(), id)

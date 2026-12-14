@@ -1969,6 +1969,155 @@ func TestNetworkPortsAndFDBEndpoints(t *testing.T) {
 	}
 }
 
+func TestAPIServer_BulkUpdatePollings(t *testing.T) {
+	bStore, pqStore, mcpSvr, cleanup := setupTestAPIEnv(t)
+	defer cleanup()
+
+	srv, err := api.NewServer(api.Config{
+		Port:      9099,
+		Debug:     true,
+		Store:     bStore,
+		LogStore:  pqStore,
+		MCPServer: mcpSvr,
+	})
+	if err != nil {
+		t.Fatalf("NewServer failed: %v", err)
+	}
+	adminEcho := newAuthedEcho(t, srv)
+	ctx := context.Background()
+
+	// Create test pollings
+	p1 := &datastore.PollingEnt{
+		ID:      "bulk-p1",
+		NodeID:  "bulk-node-1",
+		Name:    "PING 1",
+		Type:    "ping",
+		Level:   "high",
+		LogMode: 1,
+		Params:  "old-1",
+		PollInt: 60,
+		Timeout: 1,
+		Retry:   1,
+		State:   "normal",
+	}
+	p2 := &datastore.PollingEnt{
+		ID:      "bulk-p2",
+		NodeID:  "bulk-node-1",
+		Name:    "PING 2",
+		Type:    "ping",
+		Level:   "warn",
+		LogMode: 2,
+		Params:  "old-2",
+		PollInt: 120,
+		Timeout: 2,
+		Retry:   2,
+		State:   "normal",
+	}
+	if err := bStore.SavePolling(ctx, p1); err != nil {
+		t.Fatalf("SavePolling p1 failed: %v", err)
+	}
+	if err := bStore.SavePolling(ctx, p2); err != nil {
+		t.Fatalf("SavePolling p2 failed: %v", err)
+	}
+
+	// 1. Bulk update level to "off" and log_mode to 0 (explicit zero reset)
+	body1 := `{"ids":["bulk-p1","bulk-p2","missing-id"],"level":"OFF","log_mode":0}`
+	req := httptest.NewRequest(http.MethodPost, "/api/pollings/bulk", strings.NewReader(body1))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	adminEcho.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST /api/pollings/bulk failed: %d %s", rec.Code, rec.Body.String())
+	}
+	var resp1 struct {
+		Updated  int      `json:"updated"`
+		NotFound []string `json:"not_found"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp1); err != nil {
+		t.Fatalf("decode response failed: %v", err)
+	}
+	if resp1.Updated != 2 || len(resp1.NotFound) != 1 || resp1.NotFound[0] != "missing-id" {
+		t.Fatalf("unexpected response: %+v", resp1)
+	}
+	got1, _ := bStore.GetPolling(ctx, "bulk-p1")
+	got2, _ := bStore.GetPolling(ctx, "bulk-p2")
+	if got1.Level != "off" || got1.LogMode != 0 || got1.PollInt != 60 || got1.Params != "old-1" {
+		t.Errorf("p1 mismatch after bulk update 1: %+v", got1)
+	}
+	if got2.Level != "off" || got2.LogMode != 0 || got2.PollInt != 120 || got2.Params != "old-2" {
+		t.Errorf("p2 mismatch after bulk update 1: %+v", got2)
+	}
+
+	// 2. Bulk update parameters only (level and log_mode must remain unchanged)
+	body2 := `{"ids":["bulk-p1","bulk-p2"],"params":"new-param","poll_int":30,"timeout":5,"retry":3,"fail_tolerance":2,"repair_tolerance":1,"fail_action":"mail","repair_action":"webhook"}`
+	req = httptest.NewRequest(http.MethodPost, "/api/pollings/bulk", strings.NewReader(body2))
+	req.Header.Set("Content-Type", "application/json")
+	rec = httptest.NewRecorder()
+	adminEcho.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST /api/pollings/bulk params failed: %d %s", rec.Code, rec.Body.String())
+	}
+	got1, _ = bStore.GetPolling(ctx, "bulk-p1")
+	got2, _ = bStore.GetPolling(ctx, "bulk-p2")
+	for _, g := range []*datastore.PollingEnt{got1, got2} {
+		if g.Level != "off" || g.LogMode != 0 {
+			t.Errorf("expected level=off log_mode=0 preserved for %s, got level=%s log_mode=%d", g.ID, g.Level, g.LogMode)
+		}
+		if g.Params != "new-param" || g.PollInt != 30 || g.Timeout != 5 || g.Retry != 3 ||
+			g.FailTolerance != 2 || g.RepairTolerance != 1 || g.FailAction != "mail" || g.RepairAction != "webhook" {
+			t.Errorf("parameter fields mismatch for %s: %+v", g.ID, g)
+		}
+	}
+
+	// 3. Validation errors
+	badPayloads := []string{
+		`{"ids":[],"level":"high"}`,
+		`{"ids":["bulk-p1"]}`,
+		`{"ids":["bulk-p1"],"level":"critical"}`,
+		`{"ids":["bulk-p1"],"log_mode":9}`,
+		`{"ids":["bulk-p1"],"poll_int":0}`,
+	}
+	for _, payload := range badPayloads {
+		req = httptest.NewRequest(http.MethodPost, "/api/pollings/bulk", strings.NewReader(payload))
+		req.Header.Set("Content-Type", "application/json")
+		rec = httptest.NewRecorder()
+		adminEcho.ServeHTTP(rec, req)
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("payload %s: expected 400, got %d (%s)", payload, rec.Code, rec.Body.String())
+		}
+	}
+
+	// 4. Readonly RBAC check
+	createUserReq := httptest.NewRequest(http.MethodPost, "/api/users", strings.NewReader(`{"user":"bulk-viewer","name":"Viewer","password":"password123","role":"readonly"}`))
+	createUserReq.Header.Set("Content-Type", "application/json")
+	createUserRec := httptest.NewRecorder()
+	adminEcho.ServeHTTP(createUserRec, createUserReq)
+	if createUserRec.Code != http.StatusOK {
+		t.Fatalf("create readonly user: %d %s", createUserRec.Code, createUserRec.Body.String())
+	}
+	loginReq := httptest.NewRequest(http.MethodPost, "/api/login", strings.NewReader(`{"user":"bulk-viewer","password":"password123"}`))
+	loginReq.Header.Set("Content-Type", "application/json")
+	loginRec := httptest.NewRecorder()
+	srv.GetEcho().ServeHTTP(loginRec, loginReq)
+	if loginRec.Code != http.StatusOK {
+		t.Fatalf("viewer login failed: %d %s", loginRec.Code, loginRec.Body.String())
+	}
+	var loginResp struct {
+		Token string `json:"token"`
+	}
+	_ = json.Unmarshal(loginRec.Body.Bytes(), &loginResp)
+
+	req = httptest.NewRequest(http.MethodPost, "/api/pollings/bulk", strings.NewReader(`{"ids":["bulk-p1"],"level":"high"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+loginResp.Token)
+	rec = httptest.NewRecorder()
+	srv.GetEcho().ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Errorf("expected 403 Forbidden for readonly user, got %d", rec.Code)
+	}
+}
+
+
 
 
 
