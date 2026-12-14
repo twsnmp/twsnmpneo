@@ -251,7 +251,7 @@
     tabindex="-1"
     onkeydown={(e) => e.key === "Escape" && (show = false)}
   >
-    <div class="flex max-h-[92vh] w-full max-w-5xl 2xl:max-w-6xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-white text-slate-800 shadow-2xl dark:bg-[#0b1329] dark:text-slate-100">
+    <div class="flex h-[88vh] max-h-[92vh] w-full max-w-5xl 2xl:max-w-6xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-white text-slate-800 shadow-2xl dark:bg-[#0b1329] dark:text-slate-100">
       <header class="flex shrink-0 items-center justify-between border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
         <div class="flex items-center gap-3">
           <Radio class="h-5 w-5 text-cyan-500" />
@@ -274,7 +274,7 @@
       </header>
 
       <!-- Main Controls Toolbar matching PingDialog style -->
-      <div class="flex flex-col gap-2.5 border-b border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900/40">
+      <div class="flex shrink-0 flex-col gap-2.5 border-b border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900/40">
         <div class="flex flex-wrap items-center gap-2">
           <!-- Target IP:Port Input -->
           <input
