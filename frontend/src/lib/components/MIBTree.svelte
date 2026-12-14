@@ -120,7 +120,7 @@
   };
 </script>
 
-<div class="flex flex-col gap-3 w-full h-full">
+<div class="flex flex-col gap-3 w-full h-full min-h-0">
   <div class="relative shrink-0">
     <Search class="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
     <input

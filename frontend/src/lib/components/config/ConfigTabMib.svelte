@@ -476,7 +476,7 @@
     tabindex="-1"
     onkeydown={(e) => e.key === "Escape" && (showMIBTreeModal = false)}
   >
-    <div class="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-white text-slate-800 shadow-2xl dark:bg-[#0b1329] dark:text-slate-100">
+    <div class="flex h-[80vh] max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-white text-slate-800 shadow-2xl dark:bg-[#0b1329] dark:text-slate-100">
       <header class="flex shrink-0 items-center justify-between border-b border-slate-200 px-5 py-3 dark:border-slate-800">
         <div class="flex items-center gap-2">
           <FolderTree class="h-4 w-4 text-teal-500" />
@@ -490,10 +490,10 @@
           <X class="h-4 w-4" />
         </button>
       </header>
-      <div class="min-h-0 flex-1 overflow-hidden p-4">
+      <div class="flex min-h-0 flex-1 flex-col overflow-hidden p-4">
         <MIBTree
           treeData={mibTreeData}
-          heightClass="h-[60vh]"
+          heightClass="h-full"
         />
       </div>
     </div>
