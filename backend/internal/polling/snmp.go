@@ -770,25 +770,119 @@ func (p *SNMPPoller) pollGet(pe *datastore.PollingEnt, agent *gosnmp.GoSNMP, sta
 		}, nil
 	}
 
+	return EvaluateSNMPGetVariables(pe, result.Variables, rtt, float64(time.Now().UnixNano())), nil
+}
+
+// EvaluateSNMPGetVariables processes SNMP GET variables, computes deltas and per-second (_PS) rates,
+// applies Filter matching, and evaluates pe.Script via Otto VM.
+func EvaluateSNMPGetVariables(pe *datastore.PollingEnt, vars []gosnmp.SnmpPDU, rtt time.Duration, now float64) *Result {
 	lr := make(map[string]interface{})
-	for _, variable := range result.Variables {
+	var firstName string
+
+	for i, variable := range vars {
 		name := mib.OIDToName(variable.Name)
+		if i == 0 {
+			firstName = name
+		}
+		baseName := stripSNMPIndex(name)
+
 		valStr := mib.GetMIBValueString(name, &variable, false)
 		if valStr == "" {
 			valStr = formatSNMPValue(variable)
 		}
-		lr[name] = valStr
-		// Also provide numeric representation if convertible
-		if n, err := strconv.ParseFloat(valStr, 64); err == nil {
-			lr[name+"_num"] = n
+
+		numVal, hasNum := snmpNumericValue(variable)
+		if !hasNum {
+			if n, err := strconv.ParseFloat(valStr, 64); err == nil {
+				numVal = n
+				hasNum = true
+			}
+		}
+
+		if hasNum {
+			lr[name] = numVal
+			lr[name+"_num"] = numVal
+			lr[name+"_str"] = valStr
+			if baseName != name {
+				if _, exists := lr[baseName]; !exists {
+					lr[baseName] = numVal
+					lr[baseName+"_num"] = numVal
+				}
+			}
+		} else {
+			lr[name] = valStr
+			if baseName != name {
+				if _, exists := lr[baseName]; !exists {
+					lr[baseName] = valStr
+				}
+			}
 		}
 	}
 	lr["rtt"] = float64(rtt.Nanoseconds())
 
 	// Backward compatibility: set "val" if single variable
-	if len(result.Variables) == 1 {
-		name := mib.OIDToName(result.Variables[0].Name)
-		lr["val"] = lr[name]
+	if len(vars) == 1 && firstName != "" {
+		lr["val"] = lr[firstName]
+	}
+
+	if pe.Mode == "ps" {
+		if pe.Result == nil || pe.Result["lastTime"] == nil {
+			lr["lastTime"] = now
+			return &Result{
+				State:   StateUnknown,
+				RTT:     rtt,
+				Message: "initial ps baseline sampled",
+				Fields:  lr,
+			}
+		}
+		lr["lastTime"] = now
+	}
+
+	// Compute _Delta for numeric values when previous Result exists
+	if pe.Result != nil {
+		for k, v := range lr {
+			if k == "rtt" || k == "lastTime" || strings.HasSuffix(k, "_num") || strings.HasSuffix(k, "_Delta") || strings.HasSuffix(k, "_PS") {
+				continue
+			}
+			if vf, ok := v.(float64); ok {
+				if vo, ok := toFloat64(pe.Result[k]); ok {
+					lr[k+"_Delta"] = vf - vo
+				}
+			}
+		}
+	}
+
+	// Compute _PS (per-second rate) in ps mode
+	if pe.Mode == "ps" {
+		diffSec := 0.0
+		if d, ok := lr["sysUpTime_Delta"].(float64); ok && d > 0 {
+			diffSec = d / 100.0
+		} else if pe.Result != nil {
+			if lastT, ok := toFloat64(pe.Result["lastTime"]); ok && now > lastT {
+				diffSec = (now - lastT) / 1e9
+			}
+		}
+		if diffSec <= 0 {
+			if pe.PollInt > 0 {
+				diffSec = float64(pe.PollInt)
+			} else {
+				diffSec = 1.0
+			}
+		}
+
+		for k, v := range lr {
+			if k == "rtt" || k == "lastTime" || k == "sysUpTime" || strings.HasSuffix(k, "_num") || strings.HasSuffix(k, "_Delta") || strings.HasSuffix(k, "_PS") {
+				continue
+			}
+			if _, ok := v.(float64); !ok {
+				continue
+			}
+			if d, ok := lr[k+"_Delta"].(float64); ok && d >= 0 {
+				lr[k+"_PS"] = d / diffSec
+			} else {
+				lr[k+"_PS"] = 0.0
+			}
+		}
 	}
 
 	// Filter string match check
@@ -806,7 +900,7 @@ func (p *SNMPPoller) pollGet(pe *datastore.PollingEnt, agent *gosnmp.GoSNMP, sta
 				RTT:     rtt,
 				Message: fmt.Sprintf("snmp value does not match filter '%s'", pe.Filter),
 				Fields:  lr,
-			}, nil
+			}
 		}
 	}
 
@@ -820,11 +914,11 @@ func (p *SNMPPoller) pollGet(pe *datastore.PollingEnt, agent *gosnmp.GoSNMP, sta
 		val, err := vm.Run(pe.Script)
 		if err != nil {
 			lr["error"] = err.Error()
-			return &Result{State: StateUnknown, RTT: rtt, Message: fmt.Sprintf("snmp script error: %v", err), Fields: lr}, nil
+			return &Result{State: StateUnknown, RTT: rtt, Message: fmt.Sprintf("snmp script error: %v", err), Fields: lr}
 		}
 		pass, _ := val.ToBoolean()
 		if !pass {
-			return &Result{State: failureState(pe.Level), RTT: rtt, Message: "snmp script returned false", Fields: lr}, nil
+			return &Result{State: failureState(pe.Level), RTT: rtt, Message: "snmp script returned false", Fields: lr}
 		}
 	}
 
@@ -833,7 +927,28 @@ func (p *SNMPPoller) pollGet(pe *datastore.PollingEnt, agent *gosnmp.GoSNMP, sta
 		RTT:     rtt,
 		Message: fmt.Sprintf("snmp get ok, rtt=%v", rtt),
 		Fields:  lr,
-	}, nil
+	}
+}
+
+func stripSNMPIndex(name string) string {
+	if name == "" || (name[0] >= '0' && name[0] <= '9') {
+		return name
+	}
+	if dotIdx := strings.IndexByte(name, '.'); dotIdx > 0 {
+		return name[:dotIdx]
+	}
+	return name
+}
+
+func snmpNumericValue(v gosnmp.SnmpPDU) (float64, bool) {
+	switch v.Type {
+	case gosnmp.Integer:
+		return float64(gosnmp.ToBigInt(v.Value).Int64()), true
+	case gosnmp.Counter32, gosnmp.Gauge32, gosnmp.TimeTicks, gosnmp.Counter64, gosnmp.Uinteger32:
+		return float64(gosnmp.ToBigInt(v.Value).Uint64()), true
+	default:
+		return 0, false
+	}
 }
 
 func formatSNMPValue(v gosnmp.SnmpPDU) string {
