@@ -92,7 +92,7 @@ func (c *LLMClient) GenerateAnswer(ctx context.Context, systemPrompt, userPrompt
 	switch strings.ToLower(c.provider) {
 	case "ollama":
 		return c.generateOllama(ctx, systemPrompt, userPrompt)
-	case "openai":
+	case "openai", "custom":
 		return c.generateOpenAI(ctx, systemPrompt, userPrompt)
 	case "gemini", "googleai":
 		return c.generateGemini(ctx, systemPrompt, userPrompt)
@@ -127,7 +127,7 @@ func (c *LLMClient) GenerateAnswer(ctx context.Context, systemPrompt, userPrompt
 }
 
 func (c *LLMClient) generateOllama(ctx context.Context, system, prompt string) (string, error) {
-	url := c.baseURL
+	url := strings.TrimRight(strings.TrimSpace(c.baseURL), "/")
 	if url == "" {
 		url = "http://localhost:11434"
 	}
@@ -178,11 +178,11 @@ func (c *LLMClient) generateOllama(ctx context.Context, system, prompt string) (
 }
 
 func (c *LLMClient) generateOpenAI(ctx context.Context, system, prompt string) (string, error) {
-	url := c.baseURL
+	url := strings.TrimRight(strings.TrimSpace(c.baseURL), "/")
 	if url == "" {
 		url = "https://api.openai.com/v1"
 	}
-	model := c.model
+	model := strings.TrimSpace(c.model)
 	if model == "" {
 		model = "gpt-4o-mini"
 	}
@@ -200,8 +200,8 @@ func (c *LLMClient) generateOpenAI(ctx context.Context, system, prompt string) (
 		return "", err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	if c.apiKey != "" {
-		req.Header.Set("Authorization", "Bearer "+c.apiKey)
+	if apiKey := strings.TrimSpace(c.apiKey); apiKey != "" {
+		req.Header.Set("Authorization", "Bearer "+apiKey)
 	}
 
 	resp, err := c.httpClient.Do(req)
@@ -209,6 +209,11 @@ func (c *LLMClient) generateOpenAI(ctx context.Context, system, prompt string) (
 		return "", fmt.Errorf("openai request failed: %w", err)
 	}
 	defer resp.Body.Close()
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return "", fmt.Errorf("failed to read openai response: %w", err)
+	}
 
 	var res struct {
 		Choices []struct {
@@ -220,11 +225,17 @@ func (c *LLMClient) generateOpenAI(ctx context.Context, system, prompt string) (
 			Message string `json:"message"`
 		} `json:"error"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&res); err != nil {
+	if err := json.Unmarshal(body, &res); err != nil {
+		if resp.StatusCode >= 400 {
+			return "", fmt.Errorf("openai api error (status %d): %s", resp.StatusCode, strings.TrimSpace(string(body)))
+		}
 		return "", err
 	}
 	if res.Error.Message != "" {
 		return "", fmt.Errorf("openai error: %s", res.Error.Message)
+	}
+	if resp.StatusCode >= 400 {
+		return "", fmt.Errorf("openai api error (status %d): %s", resp.StatusCode, strings.TrimSpace(string(body)))
 	}
 	if len(res.Choices) == 0 {
 		return "", fmt.Errorf("empty response from openai")
@@ -239,8 +250,8 @@ func (c *LLMClient) generateClaude(ctx context.Context, system, prompt string) (
 		model = "claude-3-5-sonnet-20241022"
 	}
 	url := "https://api.anthropic.com/v1/messages"
-	if c.baseURL != "" {
-		url = c.baseURL + "/messages"
+	if base := strings.TrimRight(strings.TrimSpace(c.baseURL), "/"); base != "" {
+		url = base + "/messages"
 	}
 
 	payload := map[string]interface{}{

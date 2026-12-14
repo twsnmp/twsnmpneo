@@ -45,6 +45,31 @@
       llmModel = "claude-3-5-sonnet-20241022";
     } else if (llmProvider === "ollama" && (!llmModel || llmModel === "qwen2.5-0.5b")) {
       llmModel = "llama3";
+    } else if (llmProvider === "custom" && llmModel === "qwen2.5-0.5b") {
+      llmModel = "";
+    }
+
+    if (llmProvider === "ollama") {
+      if (!llmBaseUrl) {
+        llmBaseUrl = "http://localhost:11434";
+      }
+    } else if (llmBaseUrl === "http://localhost:11434") {
+      llmBaseUrl = "";
+    }
+  }
+
+  function getBaseUrlPlaceholder(provider: string): string {
+    switch (provider) {
+      case "openai":
+        return "https://api.openai.com/v1";
+      case "gemini":
+        return "https://generativelanguage.googleapis.com";
+      case "claude":
+        return "https://api.anthropic.com/v1";
+      case "custom":
+        return "http://localhost:4000/v1";
+      default:
+        return "http://localhost:11434";
     }
   }
 </script>
@@ -71,6 +96,7 @@
           <option value="openai">{$_('config.aiOpenAI')}</option>
           <option value="claude">{$_('config.aiClaude')}</option>
           <option value="ollama">{$_('config.aiOllama')}</option>
+          <option value="custom">{$_('config.aiCustom')}</option>
         </select>
       </div>
 
@@ -159,22 +185,42 @@
           id="llm-url"
           type="text"
           bind:value={llmBaseUrl}
+          placeholder="http://localhost:11434"
           class="w-full rounded-xl border border-slate-300 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-xs font-mono text-cyan-600 dark:text-cyan-400 focus:border-cyan-500 focus:outline-none"
         />
       </div>
     {:else if llmProvider && llmProvider !== "none"}
-      <div>
-        <label for="llm-key" class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">{$_('config.aiApiKey')}</label>
-        <input
-          id="llm-key"
-          name="ai-api-key"
-          type="password"
-          autocomplete="new-password"
-          bind:value={llmApiKey}
-          placeholder="{llmProvider.toUpperCase()} {$_('config.aiApiKeyPlaceholder')}"
-          class="w-full rounded-xl border border-slate-300 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-xs font-mono text-slate-800 dark:text-slate-200 focus:border-cyan-500 focus:outline-none"
-        />
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div>
+          <label for="llm-url" class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">
+            {llmProvider === "custom" ? $_('config.aiBaseUrl') : $_('config.aiBaseUrlOptional')}
+          </label>
+          <input
+            id="llm-url"
+            type="text"
+            bind:value={llmBaseUrl}
+            placeholder={getBaseUrlPlaceholder(llmProvider)}
+            class="w-full rounded-xl border border-slate-300 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-xs font-mono text-cyan-600 dark:text-cyan-400 focus:border-cyan-500 focus:outline-none"
+          />
+        </div>
+        <div>
+          <label for="llm-key" class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">{$_('config.aiApiKey')}</label>
+          <input
+            id="llm-key"
+            name="ai-api-key"
+            type="password"
+            autocomplete="new-password"
+            bind:value={llmApiKey}
+            placeholder="{llmProvider.toUpperCase()} {$_('config.aiApiKeyPlaceholder')}"
+            class="w-full rounded-xl border border-slate-300 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-xs font-mono text-slate-800 dark:text-slate-200 focus:border-cyan-500 focus:outline-none"
+          />
+        </div>
       </div>
+      {#if llmProvider === "custom"}
+        <p class="text-[11px] text-slate-500 dark:text-slate-400">
+          {$_('config.aiCustomHelp')}
+        </p>
+      {/if}
     {/if}
   </div>
 

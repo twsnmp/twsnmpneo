@@ -602,3 +602,84 @@ func TestAI_AssistAndDiagnose(t *testing.T) {
 	}
 }
 
+func TestLLMClientCustomProvider(t *testing.T) {
+	t.Run("custom provider with trailing slash and API key", func(t *testing.T) {
+		var gotPath string
+		var gotAuth string
+		var gotModel string
+		mockServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			gotPath = r.URL.Path
+			gotAuth = r.Header.Get("Authorization")
+			var payload struct {
+				Model    string              `json:"model"`
+				Messages []map[string]string `json:"messages"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+				t.Fatalf("failed to decode request body: %v", err)
+			}
+			gotModel = payload.Model
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{
+				"choices": []map[string]interface{}{
+					{
+						"message": map[string]string{
+							"content": "Custom proxy response",
+						},
+					},
+				},
+			})
+		}))
+		defer mockServer.Close()
+
+		client := ai.NewLLMClient(&datastore.MapConfEnt{
+			LLMProvider: "custom",
+			LLMBaseURL:  mockServer.URL + "/v1/",
+			LLMAPIKey:   "sk-litellm-test",
+			LLMModel:    "litellm/gpt-4o-mini",
+		})
+		ans, err := client.GenerateAnswer(context.Background(), "system", "user")
+		if err != nil {
+			t.Fatalf("GenerateAnswer failed: %v", err)
+		}
+		if ans != "Custom proxy response" {
+			t.Errorf("unexpected answer: %q", ans)
+		}
+		if gotPath != "/v1/chat/completions" {
+			t.Errorf("expected path /v1/chat/completions, got %q", gotPath)
+		}
+		if gotAuth != "Bearer sk-litellm-test" {
+			t.Errorf("expected Authorization header 'Bearer sk-litellm-test', got %q", gotAuth)
+		}
+		if gotModel != "litellm/gpt-4o-mini" {
+			t.Errorf("expected model 'litellm/gpt-4o-mini', got %q", gotModel)
+		}
+	})
+
+	t.Run("custom provider without API key and non-JSON error status", func(t *testing.T) {
+		var gotAuth string
+		mockServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			gotAuth = r.Header.Get("Authorization")
+			w.WriteHeader(http.StatusBadGateway)
+			_, _ = w.Write([]byte("Bad Gateway"))
+		}))
+		defer mockServer.Close()
+
+		client := ai.NewLLMClient(&datastore.MapConfEnt{
+			LLMProvider: "custom",
+			LLMBaseURL:  mockServer.URL,
+			LLMModel:    "local-model",
+		})
+		_, err := client.GenerateAnswer(context.Background(), "system", "user")
+		if err == nil {
+			t.Fatal("expected error for 502 response, got nil")
+		}
+		if !strings.Contains(err.Error(), "status 502") || !strings.Contains(err.Error(), "Bad Gateway") {
+			t.Errorf("expected status 502 and body in error, got: %v", err)
+		}
+		if gotAuth != "" {
+			t.Errorf("expected empty Authorization header, got %q", gotAuth)
+		}
+	})
+}
+
+

@@ -47,7 +47,7 @@ Google Antigravity 2.0 must treat this document as the Single Source of Truth (S
      - Full dedicated viewers for EventLog, Syslog, SNMP TRAP, NetFlow/IPFIX, sFlow, ARP Watch, and OpenTelemetry.
      - Powered by Apache Parquet columnar storage for lightning-fast queries, filtering, and automated disk rotation.
   8. **Native AI & MCP (Model Context Protocol) Integration**:
-     - Multi-LLM orchestration via `tensai` (Gemini, OpenAI, Claude, Ollama).
+     - Multi-LLM orchestration via `tensai` (Gemini, OpenAI, Claude, Ollama, Custom OpenAI-compatible endpoints such as LiteLLM).
      - Native built-in MCP server over Streamable HTTP (`/api/mcp`) exposing 42 diagnostic/management tools and 31 prompt templates to external autonomous agents.
      - Inline AI assistance dialogs (Log diagnosis, polling assistance, node health diagnosis).
   9. **Full Single-Binary Packaging**:
@@ -63,7 +63,7 @@ Google Antigravity 2.0 must treat this document as the Single Source of Truth (S
   * **bbolt**: System configuration, network maps, node/network/line/draw-item topologies, polling configurations, credentials, PKI, and event logs.
   * **Apache Parquet**: Syslog, SNMP TRAP, NetFlow/IPFIX, sFlow, and polling metric time-series logs (columnar compression, fast filtering, safe disk rotation).
 * **AI & Agent Integrations**:
-  * `tensai`: Multi-LLM client (Gemini, OpenAI, Claude, Ollama).
+  * `tensai`: Multi-LLM client (Gemini, OpenAI, Claude, Ollama, Custom OpenAI-compatible).
   * Built-in **MCP Server** (`github.com/modelcontextprotocol/go-sdk`): 44 tools and 32 prompt templates for system health, topology CRUD, pollings, alerts, logs, NetFlow, correlation analytics, and diagnostics over Streamable HTTP (`/api/mcp`).
 * **Built-in Protocol Receivers & Servers**:
   * Syslog (UDP, TCP, TLS)
@@ -546,7 +546,7 @@ The application provides a top navbar (or collapsible sidebar) allowing users to
 ### 4.9 AI & MCP (Model Context Protocol) Integration
 
 * **Multi-LLM Orchestration & Embedded Local LLM (`tensai`)**:
-  - Unified multi-provider support: Google Gemini, OpenAI, Anthropic Claude, Ollama, and fully offline embedded local LLM (`tensai`).
+  - Unified multi-provider support: Google Gemini, OpenAI, Anthropic Claude, Ollama, Custom OpenAI-compatible endpoints (e.g., LiteLLM, vLLM) with configurable Base URL, and fully offline embedded local LLM (`tensai`).
   - **Local LLM Model & GPU Acceleration Management (`ModelManagerDialog.svelte`)**:
     - Models and native libraries (`wgpu-native`) are stored strictly within the datastore directory (`<datadir>/models` and `<datadir>/lib`) selected at startup, isolating instances without shared directories.
     - One-click preset model download (Qwen 2.5 / 2.5-Coder / 3, LLM-jp 3, Gemma 2 / 3 / 4, SmolLM2 / 3, Phi 3.5, Llama 3.2, DeepSeek R1, TinyLlama, Ruri v3 text embedding) and custom Hugging Face GGUF repository/URL downloads.

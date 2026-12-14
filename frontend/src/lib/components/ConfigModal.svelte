@@ -244,7 +244,7 @@
         arpTimeout = conf.ArpTimeout ?? conf.arp_timeout ?? 60;
 
         llmProvider = conf.LLMProvider ?? conf.llm_provider ?? "tensai";
-        llmBaseUrl = conf.LLMBaseURL ?? conf.llm_base_url ?? "http://localhost:11434";
+        llmBaseUrl = conf.LLMBaseURL ?? conf.llm_base_url ?? (llmProvider === "ollama" ? "http://localhost:11434" : "");
         llmModel = conf.LLMModel ?? conf.llm_model ?? "gemini-3.5-flash-lite";
         llmApiKey = conf.LLMAPIKey ?? conf.llm_api_key ?? "";
         enableMCP = conf.EnableMCP ?? (conf as any).enable_mcp ?? false;
@@ -362,7 +362,7 @@
         ArpWatchRange: arpWatchRange,
         ArpTimeout: Number(arpTimeout),
         LLMProvider: llmProvider,
-        LLMBaseURL: llmProvider === "ollama" ? llmBaseUrl : "",
+        LLMBaseURL: llmProvider === "none" || llmProvider === "tensai" ? "" : llmBaseUrl.trim(),
         LLMModel: llmModel,
         LLMAPIKey: llmApiKey,
         EnableMCP: Boolean(enableMCP),

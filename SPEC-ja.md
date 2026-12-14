@@ -49,7 +49,7 @@ Google Antigravity 2.0 は本仕様書（および英語版 `SPEC.md`）を単�
      - EventLog、Syslog、SNMP TRAP、NetFlow/IPFIX、sFlow、ARP Watch、OpenTelemetry、MQTT の各専用ビューア。
      - Apache Parquet 列指向圧縮保存による超高速クエリ、全カラムソート、詳細フィルタ、1万件取得、ページネーション、件数バッジ常時表示、受信推移グラフ連動、総合レポートモーダル (`LogReportModal`)。
   8. **ネイティブ AI & MCP (Model Context Protocol) 統合**:
-     - `tensai` によるマルチLLM（Gemini, OpenAI, Claude, Ollama）オーケストレーション。
+     - `tensai` によるマルチLLM（Gemini, OpenAI, Claude, Ollama, カスタム OpenAI互換エンドポイント / LiteLLM 等）オーケストレーション。
      - **Streamable HTTP (`/api/mcp`)** による最新の双方向トランスポート、IP/CIDR ホワイトリスト制限（`-mcpFrom` / `TWSNMP_MCPFROM`）、および JWT 認証（`-mcpMode auth|noauth` / `TWSNMP_MCPMODE`）を完備したビルトイン MCP サーバー。
      - 全44種類のツール群（マップ/ノード/ライン/ポーリング CRUD・即時チェック、Ping/SNMP/MIB、NetFlow・Syslog・TRAP・イベントログ検索、AI異常検知スコア、ポーリング相関分析、OpenTelemetry APM メトリクス/トレース、各種レポート/アドレス帳）および32種のプロンプトテンプレートを提供。
      - インラインAI支援ダイアログ（ログ原因分析、ポーリング生成支援、ノード診断）。
@@ -66,7 +66,7 @@ Google Antigravity 2.0 は本仕様書（および英語版 `SPEC.md`）を単�
   * **bbolt**: システム設定、トポロジー情報（Nodes, Networks, Lines, DrawItems）、ポーリング定義、認証情報、PKI、イベントログ
   * **Apache Parquet**: Syslog、SNMP TRAP、NetFlow/IPFIX、sFlow、MQTT、ポーリング時系列ログ（列指向圧縮、高速フィルタ、容量・日数指定による安全な自動ローテーション）
 * **AI & Agent 統合**:
-  * `tensai`: マルチLLMクライアント（Gemini, OpenAI, Claude, Ollama）
+  * `tensai`: マルチLLMクライアント（Gemini, OpenAI, Claude, Ollama, カスタム OpenAI互換）
   * 内蔵 **MCP サーバー** (`github.com/modelcontextprotocol/go-sdk`): Streamable HTTP (`/api/mcp`) による診断・トポロジー・ログツール群およびプロンプトの提供
 * **内蔵プロトコルレシーバー & サーバー**:
   * Syslog (UDP, TCP, TLS / RFC3164, RFC5424)
