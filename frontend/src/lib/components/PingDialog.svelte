@@ -217,7 +217,7 @@
   };
 
   const updateMainChart = (r: PingResult) => {
-    if (!chartInstance || !chartOption) return;
+    if (!chartOption) return;
     if (r.Stat === 1 || r.Stat === 4) {
       const t = new Date(r.TimeStamp * 1000);
       const ts = echarts.time.format(t, "{yyyy}/{MM}/{dd} {HH}:{mm}:{ss}", false);
@@ -233,8 +233,10 @@
         ts,
         value: [t, r.RecvTTL],
       });
-      chartInstance.setOption(chartOption);
-      chartInstance.resize();
+      if (chartInstance && activeTab === "ping") {
+        chartInstance.setOption(chartOption);
+        chartInstance.resize();
+      }
     }
   };
 
@@ -424,7 +426,17 @@
     activeTab = tab;
     await tick();
     if (tab === "ping") {
-      chartInstance?.resize();
+      if (mainChartEl) {
+        if (chartInstance) {
+          chartInstance.dispose();
+        }
+        chartInstance = echarts.init(mainChartEl, "dark");
+        if (!chartOption) {
+          chartOption = getPingChartOption(pingChartLabels());
+        }
+        chartInstance.setOption(chartOption);
+        chartInstance.resize();
+      }
     } else if (tab === "mtr") {
       showMtrProfileChart("mtrChartContainer", mtrHops, mtrChartLabels());
     } else if (tab === "histogram") {
@@ -462,7 +474,7 @@
     tabindex="-1"
     onkeydown={(e) => e.key === "Escape" && (show = false)}
   >
-    <div class="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-white text-slate-800 shadow-2xl dark:bg-[#0b1329] dark:text-slate-100">
+    <div class="flex h-[88vh] max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-white text-slate-800 shadow-2xl dark:bg-[#0b1329] dark:text-slate-100">
       <header class="flex shrink-0 items-center justify-between border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
         <div class="flex items-center gap-3">
           <Activity class="h-5 w-5 text-emerald-500" />
@@ -539,7 +551,10 @@
             {/if}
             <button
               type="button"
-              onclick={resetState}
+              onclick={() => {
+                resetState();
+                void initMainChart();
+              }}
               disabled={isRunning}
               class="rounded-lg border border-slate-300 bg-white p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300"
               title={$_("Ping.Reset")}
@@ -664,38 +679,38 @@
       <!-- Tab Content Area -->
       <div class="min-h-0 flex-1 overflow-y-auto p-4">
         {#if activeTab === "ping"}
-          <div class="space-y-4">
-            <div bind:this={mainChartEl} class="h-56 w-full rounded-xl border border-slate-200 bg-slate-900 p-2 dark:border-slate-800"></div>
+          <div class="flex h-full flex-col gap-4">
+            <div bind:this={mainChartEl} class="min-h-0 flex-1 w-full rounded-xl border border-slate-200 bg-slate-900 p-2 dark:border-slate-800"></div>
 
-            <!-- Ping Table with fixed max-height & scrollable tbody -->
-            <div class="max-h-60 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-800 shadow-inner">
+            <!-- Ping Table with scrollable tbody -->
+            <div class="min-h-0 flex-1 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-800 shadow-inner">
               <table class="w-full text-left text-xs border-collapse">
                 <thead class="sticky top-0 z-10 bg-slate-100 dark:bg-slate-900 shadow-sm">
                   <tr>
-                    <th class="p-2 bg-slate-100 dark:bg-slate-900 font-semibold text-slate-700 dark:text-slate-200">{$_("Ping.result")}</th>
-                    <th class="p-2 bg-slate-100 dark:bg-slate-900 font-semibold text-slate-700 dark:text-slate-200">{$_("Ping.time")}</th>
-                    <th class="p-2 bg-slate-100 dark:bg-slate-900 font-mono font-semibold text-slate-700 dark:text-slate-200">{$_("Ping.responseTime")}</th>
-                    <th class="p-2 bg-slate-100 dark:bg-slate-900 font-semibold text-slate-700 dark:text-slate-200">{$_("Ping.size")}</th>
-                    <th class="p-2 bg-slate-100 dark:bg-slate-900 font-semibold text-slate-700 dark:text-slate-200">{$_("Ping.sendTtl")}</th>
-                    <th class="p-2 bg-slate-100 dark:bg-slate-900 font-semibold text-slate-700 dark:text-slate-200">{$_("Ping.recvTtl")}</th>
-                    <th class="p-2 bg-slate-100 dark:bg-slate-900 font-semibold text-slate-700 dark:text-slate-200">{$_("Ping.source")}</th>
-                    <th class="p-2 bg-slate-100 dark:bg-slate-900 font-semibold text-slate-700 dark:text-slate-200">{$_("Ping.location")}</th>
+                    <th class="px-2 py-1 bg-slate-100 dark:bg-slate-900 font-semibold text-slate-700 dark:text-slate-200">{$_("Ping.result")}</th>
+                    <th class="px-2 py-1 bg-slate-100 dark:bg-slate-900 font-semibold text-slate-700 dark:text-slate-200">{$_("Ping.time")}</th>
+                    <th class="px-2 py-1 bg-slate-100 dark:bg-slate-900 font-mono font-semibold text-slate-700 dark:text-slate-200">{$_("Ping.responseTime")}</th>
+                    <th class="px-2 py-1 bg-slate-100 dark:bg-slate-900 font-semibold text-slate-700 dark:text-slate-200">{$_("Ping.size")}</th>
+                    <th class="px-2 py-1 bg-slate-100 dark:bg-slate-900 font-semibold text-slate-700 dark:text-slate-200">{$_("Ping.sendTtl")}</th>
+                    <th class="px-2 py-1 bg-slate-100 dark:bg-slate-900 font-semibold text-slate-700 dark:text-slate-200">{$_("Ping.recvTtl")}</th>
+                    <th class="px-2 py-1 bg-slate-100 dark:bg-slate-900 font-semibold text-slate-700 dark:text-slate-200">{$_("Ping.source")}</th>
+                    <th class="px-2 py-1 bg-slate-100 dark:bg-slate-900 font-semibold text-slate-700 dark:text-slate-200">{$_("Ping.location")}</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-200 dark:divide-slate-800">
                   {#each results as r}
                     {@const stat = renderStatText(r.Stat)}
                     <tr class="hover:bg-slate-50 dark:hover:bg-slate-900/60">
-                      <td class="p-2">
+                      <td class="px-2 py-1">
                         <span class={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${stat.color}`}>{stat.text}</span>
                       </td>
-                      <td class="p-2 text-slate-500">{new Date(r.TimeStamp * 1000).toLocaleTimeString()}</td>
-                      <td class="p-2 font-mono font-medium">{r.Stat === 1 || r.Stat === 4 ? `${(r.Time / 1e6).toFixed(3)} ms` : "—"}</td>
-                      <td class="p-2 text-slate-500">{r.Size} B</td>
-                      <td class="p-2 font-mono text-slate-500">{r.SendTTL}</td>
-                      <td class="p-2 font-mono text-slate-500">{r.RecvTTL || "—"}</td>
-                      <td class="p-2 font-mono">{r.RecvSrc || "—"}</td>
-                      <td class="p-2 text-slate-400">{r.Loc || "—"}</td>
+                      <td class="px-2 py-1 text-slate-500">{new Date(r.TimeStamp * 1000).toLocaleTimeString()}</td>
+                      <td class="px-2 py-1 font-mono font-medium">{r.Stat === 1 || r.Stat === 4 ? `${(r.Time / 1e6).toFixed(3)} ms` : "—"}</td>
+                      <td class="px-2 py-1 text-slate-500">{r.Size} B</td>
+                      <td class="px-2 py-1 font-mono text-slate-500">{r.SendTTL}</td>
+                      <td class="px-2 py-1 font-mono text-slate-500">{r.RecvTTL || "—"}</td>
+                      <td class="px-2 py-1 font-mono">{r.RecvSrc || "—"}</td>
+                      <td class="px-2 py-1 text-slate-400">{r.Loc || "—"}</td>
                     </tr>
                   {:else}
                     <tr><td colspan="8" class="p-4 text-center text-slate-500">{$_("Ping.noData")}</td></tr>
@@ -730,27 +745,27 @@
               <table class="w-full text-left text-xs border-collapse">
                 <thead class="sticky top-0 z-10 bg-slate-100 dark:bg-slate-900 shadow-sm">
                   <tr>
-                    <th class="p-2 bg-slate-100 dark:bg-slate-900 font-semibold text-slate-700 dark:text-slate-200">{$_("Ping.hop")}</th>
-                    <th class="p-2 bg-slate-100 dark:bg-slate-900 font-semibold text-slate-700 dark:text-slate-200">{$_("Ping.hostIp")}</th>
-                    <th class="p-2 bg-slate-100 dark:bg-slate-900 font-semibold text-slate-700 dark:text-slate-200">{$_("Ping.lossRate")}</th>
-                    <th class="p-2 bg-slate-100 dark:bg-slate-900 font-semibold text-slate-700 dark:text-slate-200">{$_("Ping.sent")}</th>
-                    <th class="p-2 bg-slate-100 dark:bg-slate-900 font-semibold text-slate-700 dark:text-slate-200">{$_("Ping.latest")}</th>
-                    <th class="p-2 bg-slate-100 dark:bg-slate-900 font-semibold text-slate-700 dark:text-slate-200">{$_("Ping.average")}</th>
-                    <th class="p-2 bg-slate-100 dark:bg-slate-900 font-semibold text-slate-700 dark:text-slate-200">{$_("Ping.minimum")}</th>
-                    <th class="p-2 bg-slate-100 dark:bg-slate-900 font-semibold text-slate-700 dark:text-slate-200">{$_("Ping.maximum")}</th>
+                    <th class="px-2 py-1 bg-slate-100 dark:bg-slate-900 font-semibold text-slate-700 dark:text-slate-200">{$_("Ping.hop")}</th>
+                    <th class="px-2 py-1 bg-slate-100 dark:bg-slate-900 font-semibold text-slate-700 dark:text-slate-200">{$_("Ping.hostIp")}</th>
+                    <th class="px-2 py-1 bg-slate-100 dark:bg-slate-900 font-semibold text-slate-700 dark:text-slate-200">{$_("Ping.lossRate")}</th>
+                    <th class="px-2 py-1 bg-slate-100 dark:bg-slate-900 font-semibold text-slate-700 dark:text-slate-200">{$_("Ping.sent")}</th>
+                    <th class="px-2 py-1 bg-slate-100 dark:bg-slate-900 font-semibold text-slate-700 dark:text-slate-200">{$_("Ping.latest")}</th>
+                    <th class="px-2 py-1 bg-slate-100 dark:bg-slate-900 font-semibold text-slate-700 dark:text-slate-200">{$_("Ping.average")}</th>
+                    <th class="px-2 py-1 bg-slate-100 dark:bg-slate-900 font-semibold text-slate-700 dark:text-slate-200">{$_("Ping.minimum")}</th>
+                    <th class="px-2 py-1 bg-slate-100 dark:bg-slate-900 font-semibold text-slate-700 dark:text-slate-200">{$_("Ping.maximum")}</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-200 dark:divide-slate-800">
                   {#each mtrHops as hop}
                     <tr class="hover:bg-slate-50 dark:hover:bg-slate-900/60 font-mono">
-                      <td class="p-2 font-bold">{hop.ttl}</td>
-                      <td class="p-2">{hop.ip || "—"}</td>
-                      <td class="p-2 font-bold {hop.lossRate > 0 ? 'text-rose-400' : 'text-emerald-400'}">{hop.lossRate.toFixed(1)}%</td>
-                      <td class="p-2">{hop.snt}</td>
-                      <td class="p-2">{hop.last >= 0 ? `${hop.last.toFixed(2)} ms` : "—"}</td>
-                      <td class="p-2 font-semibold">{hop.avg >= 0 ? `${hop.avg.toFixed(2)} ms` : "—"}</td>
-                      <td class="p-2">{hop.best >= 0 ? `${hop.best.toFixed(2)} ms` : "—"}</td>
-                      <td class="p-2">{hop.wrst >= 0 ? `${hop.wrst.toFixed(2)} ms` : "—"}</td>
+                      <td class="px-2 py-1 font-bold">{hop.ttl}</td>
+                      <td class="px-2 py-1">{hop.ip || "—"}</td>
+                      <td class="px-2 py-1 font-bold {hop.lossRate > 0 ? 'text-rose-400' : 'text-emerald-400'}">{hop.lossRate.toFixed(1)}%</td>
+                      <td class="px-2 py-1">{hop.snt}</td>
+                      <td class="px-2 py-1">{hop.last >= 0 ? `${hop.last.toFixed(2)} ms` : "—"}</td>
+                      <td class="px-2 py-1 font-semibold">{hop.avg >= 0 ? `${hop.avg.toFixed(2)} ms` : "—"}</td>
+                      <td class="px-2 py-1">{hop.best >= 0 ? `${hop.best.toFixed(2)} ms` : "—"}</td>
+                      <td class="px-2 py-1">{hop.wrst >= 0 ? `${hop.wrst.toFixed(2)} ms` : "—"}</td>
                     </tr>
                   {/each}
                 </tbody>
@@ -760,9 +775,9 @@
             <div id="mtrChartContainer" class="h-52 w-full rounded-xl border border-slate-200 bg-slate-900 p-2 dark:border-slate-800"></div>
           </div>
         {:else if activeTab === "smoke"}
-          <div id="smokeContainer" class="h-80 w-full rounded-xl border border-slate-200 bg-slate-900 p-2 dark:border-slate-800"></div>
+          <div id="smokeContainer" class="h-full min-h-[320px] w-full rounded-xl border border-slate-200 bg-slate-900 p-2 dark:border-slate-800"></div>
         {:else if activeTab === "histogram"}
-          <div id="histogramContainer" class="h-80 w-full rounded-xl border border-slate-200 bg-slate-900 p-2 dark:border-slate-800"></div>
+          <div id="histogramContainer" class="h-full min-h-[320px] w-full rounded-xl border border-slate-200 bg-slate-900 p-2 dark:border-slate-800"></div>
         {:else if activeTab === "ai"}
           <div class="space-y-4">
             <!-- Diagnosis Control Bar -->
