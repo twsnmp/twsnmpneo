@@ -2,7 +2,7 @@
   import { tick, untrack } from "svelte";
   import { _ } from "svelte-i18n";
   import { execPing, explainPing, type PingResult, type NodeEnt, type NetworkEnt } from "../api";
-  import { getPingChartOption, showPingHistogram, showPingSmokeChart } from "../charts/ping";
+  import { getPingChartOption, showPingHistogram, showPingSmokeChart, showPing3DChart } from "../charts/ping";
   import { showMtrProfileChart, type MTRHopStat } from "../charts/mtr";
   import * as echarts from "echarts";
   import {
@@ -20,12 +20,13 @@
     Check,
     Copy,
     RefreshCw,
+    Rotate3d,
   } from "@lucide/svelte";
   import AIMarkdown from "./common/AIMarkdown.svelte";
   import AnimatedCatLogo from "./common/AnimatedCatLogo.svelte";
 
   type PingMode = "normal" | "smoke" | "trace" | "mtr";
-  type ActiveTab = "ping" | "mtr" | "smoke" | "histogram" | "ai";
+  type ActiveTab = "ping" | "mtr" | "smoke" | "histogram" | "3d" | "ai";
 
   let {
     show = $bindable(false),
@@ -443,8 +444,18 @@
       showPingHistogram("histogramContainer", results, $_("Ping.count"));
     } else if (tab === "smoke") {
       showPingSmokeChart("smokeContainer", results, {
-        sequence: $_("Ping.sequence"),
-        responseTime: $_("Ping.responseTimeMs"),
+        responseTimeSeconds: $_("Ping.responseTimeSeconds"),
+        medianRtt: $_("Ping.medianRtt"),
+        smokeRange: $_("Ping.smokeRange"),
+        lossRate: $_("Ping.lossRate"),
+        jitter: $_("Ping.jitter"),
+      });
+    } else if (tab === "3d") {
+      showPing3DChart("chart3dContainer", results, {
+        size: $_("Ping.size"),
+        dateTime: $_("Ping.dateTime"),
+        responseTimeSeconds: $_("Ping.responseTimeSeconds"),
+        seriesName: $_("Ping.tab3D"),
       });
     }
   };
@@ -663,6 +674,13 @@
           >
             <BarChart3 class="h-3.5 w-3.5" />{$_("Ping.tabHistogram")}
           </button>
+          <button
+            type="button"
+            onclick={() => handleTabSwitch("3d")}
+            class={`flex items-center gap-1.5 border-b-2 px-3 py-2 transition-colors ${activeTab === "3d" ? "border-cyan-500 text-cyan-600 dark:text-cyan-400" : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"}`}
+          >
+            <Rotate3d class="h-3.5 w-3.5" />{$_("Ping.tab3D")}
+          </button>
         {/if}
         {#if canShowStats || canShowMtr}
           <button
@@ -778,6 +796,8 @@
           <div id="smokeContainer" class="h-full min-h-[320px] w-full rounded-xl border border-slate-200 bg-slate-900 p-2 dark:border-slate-800"></div>
         {:else if activeTab === "histogram"}
           <div id="histogramContainer" class="h-full min-h-[320px] w-full rounded-xl border border-slate-200 bg-slate-900 p-2 dark:border-slate-800"></div>
+        {:else if activeTab === "3d"}
+          <div id="chart3dContainer" class="h-full min-h-[360px] w-full rounded-xl border border-slate-200 bg-slate-900 p-2 dark:border-slate-800"></div>
         {:else if activeTab === "ai"}
           <div class="space-y-4">
             <!-- Diagnosis Control Bar -->
