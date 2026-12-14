@@ -1212,6 +1212,8 @@ export async function saveNode(node: Partial<NodeEnt>): Promise<NodeEnt> {
     URL: node.url || node.URL || '',
     SSHUser: node.ssh_user || node.SSHUser || '',
     PublicKey: node.public_key || node.PublicKey || '',
+    CredentialID: (node as any).CredentialID || (node as any).credential_id || '',
+    Groups: (node as any).Groups || (node as any).groups || [],
     GNMIPort: node.gnmi_port || node.GNMIPort || '',
     GNMIEncoding: node.gnmi_encoding || node.GNMIEncoding || '',
     GNMIUser: node.gnmi_user || node.GNMIUser || '',

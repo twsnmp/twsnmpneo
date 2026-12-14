@@ -142,6 +142,7 @@
           enableSsh = false;
           sshUser = "";
           publicKey = "";
+          credentialId = "";
 
           enableGnmi = false;
           gnmiPort = "57400";
@@ -628,18 +629,6 @@
                     />
                   </div>
                   <div>
-                    <label for="ssh-key" class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">
-                      {$_('node.publicKey')}
-                    </label>
-                    <input
-                      id="ssh-key"
-                      type="text"
-                      bind:value={publicKey}
-                      placeholder=""
-                      class="w-full rounded-xl border border-slate-300 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-xs font-mono text-slate-800 dark:text-slate-200 focus:border-cyan-500 focus:outline-none transition-colors"
-                    />
-                  </div>
-                  <div class="sm:col-span-2">
                     <label for="ssh-cred" class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">
                       {$_('sshops.credProfile')}
                     </label>
@@ -654,6 +643,21 @@
                       {/each}
                     </select>
                   </div>
+                  <div class="sm:col-span-2">
+                    <label for="ssh-key" class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5 sm:whitespace-nowrap">
+                      {$_('node.publicKey')}
+                    </label>
+                    <input
+                      id="ssh-key"
+                      type="text"
+                      bind:value={publicKey}
+                      placeholder=""
+                      class="w-full rounded-xl border border-slate-300 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-xs font-mono text-slate-800 dark:text-slate-200 focus:border-cyan-500 focus:outline-none transition-colors"
+                    />
+                  </div>
+                  <p class="sm:col-span-2 text-[11px] text-slate-400">
+                    {$_('node.sshPasswordHint')}
+                  </p>
                 </div>
               {/if}
             </div>

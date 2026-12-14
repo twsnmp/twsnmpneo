@@ -188,9 +188,13 @@
 
   let refreshTimer: any = null;
   let isReloading = false;
+  let pendingReload = false;
 
   const reloadAllData = async () => {
-    if (isReloading) return;
+    if (isReloading) {
+      pendingReload = true;
+      return;
+    }
     isReloading = true;
     try {
       const [n, l, net, di, el, pl, icons] = await Promise.all([
@@ -222,6 +226,10 @@
       console.error("Failed to load map data:", e);
     } finally {
       isReloading = false;
+      if (pendingReload) {
+        pendingReload = false;
+        void reloadAllData();
+      }
     }
   };
 
@@ -385,6 +393,10 @@
         console.error("Polling error:", e);
       } finally {
         isReloading = false;
+        if (pendingReload) {
+          pendingReload = false;
+          void reloadAllData();
+        }
       }
     }, 5000);
   });
@@ -675,7 +687,19 @@
       const mapSize = getMapSize();
       copy.x = Math.max(halfW, Math.min(mapSize.width - halfW, copy.x));
       copy.y = Math.max(topH, Math.min(mapSize.height - bottomH, copy.y));
-      await saveNode(copy);
+      const saved = await saveNode(copy);
+      nodes = [...nodes, saved];
+      await updateMAP({
+        nodes,
+        lines,
+        networks,
+        drawItems,
+        skipStatic: true,
+      });
+      showToastMessage(
+        $_("map.context.nodeCopied", { values: { name: saved.name || copy.name } }) ||
+          `ノードをコピーしました (${saved.name || copy.name})`
+      );
       await reloadAllData();
     } catch (e) {
       showToastMessage("Error: " + (e instanceof Error ? e.message : String(e)));
