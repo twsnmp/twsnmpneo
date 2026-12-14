@@ -28,7 +28,7 @@ export const showMtrProfileChart = (
   const container = document.getElementById(divId);
   if (!container || !mtrList || mtrList.length === 0) return null;
 
-  const chart = echarts.init(container, "dark");
+  const chart = echarts.getInstanceByDom(container) ?? echarts.init(container, "dark");
 
   const hops: string[] = [];
   const minData: (number | null)[] = [];

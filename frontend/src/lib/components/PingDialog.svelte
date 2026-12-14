@@ -738,9 +738,9 @@
             </div>
           </div>
         {:else if activeTab === "mtr"}
-          <div class="space-y-4">
+          <div class="flex h-full flex-col gap-3">
             <!-- Hop Flow Cards -->
-            <div class="flex items-center gap-2 overflow-x-auto rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-900/60">
+            <div class="flex shrink-0 items-center gap-2 overflow-x-auto rounded-xl border border-slate-200 bg-slate-50 p-2.5 dark:border-slate-800 dark:bg-slate-900/60">
               {#each mtrHops as hop}
                 <div class={`min-w-[140px] rounded-lg border p-2.5 text-xs shadow-sm ${hop.lossRate > 20 ? "border-rose-500/80 bg-rose-950/40 text-rose-200" : hop.lossRate > 0 ? "border-amber-500/80 bg-amber-950/40 text-amber-200" : "border-slate-300 bg-white text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"}`}>
                   <div class="flex items-center justify-between font-mono font-bold text-[10px]">
@@ -758,39 +758,39 @@
               {/each}
             </div>
 
-            <!-- MTR Table with fixed max-height & scrollable tbody -->
-            <div class="max-h-56 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-800 shadow-inner">
+            <div id="mtrChartContainer" class="min-h-0 flex-1 w-full rounded-xl border border-slate-200 bg-slate-900 p-2 dark:border-slate-800"></div>
+
+            <!-- MTR Table with scrollable tbody -->
+            <div class="min-h-0 flex-1 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-800 shadow-inner">
               <table class="w-full text-left text-xs border-collapse">
                 <thead class="sticky top-0 z-10 bg-slate-100 dark:bg-slate-900 shadow-sm">
                   <tr>
-                    <th class="px-2 py-1 bg-slate-100 dark:bg-slate-900 font-semibold text-slate-700 dark:text-slate-200">{$_("Ping.hop")}</th>
-                    <th class="px-2 py-1 bg-slate-100 dark:bg-slate-900 font-semibold text-slate-700 dark:text-slate-200">{$_("Ping.hostIp")}</th>
-                    <th class="px-2 py-1 bg-slate-100 dark:bg-slate-900 font-semibold text-slate-700 dark:text-slate-200">{$_("Ping.lossRate")}</th>
-                    <th class="px-2 py-1 bg-slate-100 dark:bg-slate-900 font-semibold text-slate-700 dark:text-slate-200">{$_("Ping.sent")}</th>
-                    <th class="px-2 py-1 bg-slate-100 dark:bg-slate-900 font-semibold text-slate-700 dark:text-slate-200">{$_("Ping.latest")}</th>
-                    <th class="px-2 py-1 bg-slate-100 dark:bg-slate-900 font-semibold text-slate-700 dark:text-slate-200">{$_("Ping.average")}</th>
-                    <th class="px-2 py-1 bg-slate-100 dark:bg-slate-900 font-semibold text-slate-700 dark:text-slate-200">{$_("Ping.minimum")}</th>
-                    <th class="px-2 py-1 bg-slate-100 dark:bg-slate-900 font-semibold text-slate-700 dark:text-slate-200">{$_("Ping.maximum")}</th>
+                    <th class="w-px whitespace-nowrap px-2 py-1 bg-slate-100 dark:bg-slate-900 font-semibold text-slate-700 dark:text-slate-200">{$_("Ping.hop")}</th>
+                    <th class="whitespace-nowrap px-2 py-1 bg-slate-100 dark:bg-slate-900 font-semibold text-slate-700 dark:text-slate-200">{$_("Ping.hostIp")}</th>
+                    <th class="w-px whitespace-nowrap px-2.5 py-1 text-right bg-slate-100 dark:bg-slate-900 font-semibold text-slate-700 dark:text-slate-200">{$_("Ping.lossRate")}</th>
+                    <th class="w-px whitespace-nowrap px-2.5 py-1 text-right bg-slate-100 dark:bg-slate-900 font-semibold text-slate-700 dark:text-slate-200">{$_("Ping.sent")}</th>
+                    <th class="w-px whitespace-nowrap px-2.5 py-1 text-right bg-slate-100 dark:bg-slate-900 font-semibold text-slate-700 dark:text-slate-200">{$_("Ping.latest")}</th>
+                    <th class="w-px whitespace-nowrap px-2.5 py-1 text-right bg-slate-100 dark:bg-slate-900 font-semibold text-slate-700 dark:text-slate-200">{$_("Ping.average")}</th>
+                    <th class="w-px whitespace-nowrap px-2.5 py-1 text-right bg-slate-100 dark:bg-slate-900 font-semibold text-slate-700 dark:text-slate-200">{$_("Ping.minimum")}</th>
+                    <th class="w-px whitespace-nowrap px-2.5 py-1 text-right bg-slate-100 dark:bg-slate-900 font-semibold text-slate-700 dark:text-slate-200">{$_("Ping.maximum")}</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-200 dark:divide-slate-800">
                   {#each mtrHops as hop}
                     <tr class="hover:bg-slate-50 dark:hover:bg-slate-900/60 font-mono">
-                      <td class="px-2 py-1 font-bold">{hop.ttl}</td>
-                      <td class="px-2 py-1">{hop.ip || "—"}</td>
-                      <td class="px-2 py-1 font-bold {hop.lossRate > 0 ? 'text-rose-400' : 'text-emerald-400'}">{hop.lossRate.toFixed(1)}%</td>
-                      <td class="px-2 py-1">{hop.snt}</td>
-                      <td class="px-2 py-1">{hop.last >= 0 ? `${hop.last.toFixed(2)} ms` : "—"}</td>
-                      <td class="px-2 py-1 font-semibold">{hop.avg >= 0 ? `${hop.avg.toFixed(2)} ms` : "—"}</td>
-                      <td class="px-2 py-1">{hop.best >= 0 ? `${hop.best.toFixed(2)} ms` : "—"}</td>
-                      <td class="px-2 py-1">{hop.wrst >= 0 ? `${hop.wrst.toFixed(2)} ms` : "—"}</td>
+                      <td class="w-px whitespace-nowrap px-2 py-0.5 font-bold">{hop.ttl}</td>
+                      <td class="whitespace-nowrap px-2 py-0.5">{hop.ip || "—"}</td>
+                      <td class="w-px whitespace-nowrap px-2.5 py-0.5 text-right tabular-nums font-bold {hop.lossRate > 0 ? 'text-rose-400' : 'text-emerald-400'}">{hop.lossRate.toFixed(1)}%</td>
+                      <td class="w-px whitespace-nowrap px-2.5 py-0.5 text-right tabular-nums">{hop.snt}</td>
+                      <td class="w-px whitespace-nowrap px-2.5 py-0.5 text-right tabular-nums">{hop.last >= 0 ? `${hop.last.toFixed(2)} ms` : "—"}</td>
+                      <td class="w-px whitespace-nowrap px-2.5 py-0.5 text-right tabular-nums font-semibold">{hop.avg >= 0 ? `${hop.avg.toFixed(2)} ms` : "—"}</td>
+                      <td class="w-px whitespace-nowrap px-2.5 py-0.5 text-right tabular-nums">{hop.best >= 0 ? `${hop.best.toFixed(2)} ms` : "—"}</td>
+                      <td class="w-px whitespace-nowrap px-2.5 py-0.5 text-right tabular-nums">{hop.wrst >= 0 ? `${hop.wrst.toFixed(2)} ms` : "—"}</td>
                     </tr>
                   {/each}
                 </tbody>
               </table>
             </div>
-
-            <div id="mtrChartContainer" class="h-52 w-full rounded-xl border border-slate-200 bg-slate-900 p-2 dark:border-slate-800"></div>
           </div>
         {:else if activeTab === "smoke"}
           <div id="smokeContainer" class="h-full min-h-[320px] w-full rounded-xl border border-slate-200 bg-slate-900 p-2 dark:border-slate-800"></div>
