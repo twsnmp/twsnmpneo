@@ -158,9 +158,13 @@ TWSNMP NEO is engineered as a responsive Single Page Application (SPA).
 
 ![](./images/en/map_network_ports.png)
 
-Right-clicking any network (SW-HUB) container opens a dedicated context menu providing direct access to information inspection, PING, MIB browser, neighbor topology finder, container property edits, and batch port-line editing:
+Right-clicking any network (SW-HUB) container opens a dedicated context menu providing direct access to information inspection, PING, MIB browser, neighbor topology finder, container property edits, and batch port-line editing. Double-clicking a network (or selecting Info) opens the **Network Report Modal** with left-sidebar tabs for **Overview**, **Panel** (interactive VPanel with live port metrics), and **FDB** (MAC forwarding topology graph, searchable table, and AI explanation). The **Network Lines** dialog also supports search, sorting, and compact icon-only actions:
 
 ![](./images/en/network_context_menu.png)
+
+![](./images/en/network_report.png)
+
+![](./images/en/network_report_fdb.png)
 
 Switching hubs and networks can also be managed via the dedicated inventory list:
 
@@ -228,7 +232,7 @@ Powered by MapLibre GL, the GIS Location view visualizes node physical distribut
 
 ![](./images/en/location_map.png)
 
-- **Comprehensive Map Style Presets**: Built-in map tile presets including Geospatial Information Authority of Japan (GSI Pale, Standard, Photo), CARTO (Dark / Light), OSM Bright, MIERUNE Mono, OSM Standard, or custom tile JSON/URLs.
+- **Comprehensive Map Style Presets**: Built-in map tile presets including Geospatial Information Authority of Japan (GSI Pale, Standard, Photo), OpenFreeMap (Dark / Positron), OSM Bright, MIERUNE Mono, OSM Standard, or custom tile JSON/URLs.
 - **Intuitive Node Placement**: Place unmapped nodes directly from the top selector dropdown or right-click any blank map point to summon the node placement dialog. Easily reposition nodes using marker drag-and-drop with instant coordinate persistence.
 - **Save Default View**: Save the current map center and zoom level as the default startup viewpoint with a single click.
 - **Location Lock Toggle**: Toggle editing mode to lock markers and prevent accidental dragging during monitoring operations.
@@ -305,8 +309,11 @@ The node configuration dialog features an expansive two-column layout:
 - **MQTT**: IoT topic subscription and metric assertion
 - **Env (`env`)**: Global environmental, disaster, and space weather open API monitoring (earthquakes, lightning, solar flares/Kp index, Open-Meteo weather)
 - **Flapping Prevention (Tolerance Thresholds)**: Configurable `Fail tolerance (sec)` and `Repair tolerance (sec)` per polling to suppress transient spike alerts.
+- **Bulk Polling Edit**: Select multiple pollings in the Polling List to batch-update severity level, log mode, and polling parameters at once.
 
 ![](./images/en/polling_list.png)
+
+![](./images/en/polling_bulk_edit.png)
 
 ### Polling Detail & Time-Series Analysis
 
@@ -331,13 +338,20 @@ Describe monitoring requirements in natural language (e.g., *"Create a polling t
 
 ## 7. Diagnostic & Operational Tools
 
-### Ping / Smokeping / MTR
+### Ping / Smokeping / MTR / 3D Analysis
 
-- **Real-Time Ping**: Continuous ICMP/UDP ping with real-time response graphs and audio cues.
-- **Smokeping**: Visualizes latency jitter and packet drop distributions.
-- **MTR**: Per-hop traceroute latency statistics with AI diagnostic summaries.
+- **Real-Time Ping**: Continuous ICMP/UDP ping with real-time response graphs, histogram distribution, and audio cues.
+- **Smokeping**: Visualizes latency jitter, median RTT, and packet drop distributions.
+- **MTR**: Per-hop traceroute latency statistics with a 1:1 chart/table split layout.
+- **3D Analysis & AI**: Interactive 3D latency/TTL/hop visualization and AI diagnostic summaries.
 
 ![](./images/en/ping_tool.png)
+
+![](./images/en/ping_smokeping.png)
+
+![](./images/en/ping_mtr.png)
+
+![](./images/en/ping_3d.png)
 
 ### MIB Browser & MIB Tree Explorer
 
@@ -512,7 +526,7 @@ When operating TWSNMP NEO over HTTPS (TLS), the built-in ACME client (powered by
 
 ### LLM Configuration (Local LLM / Cloud AI Services)
 
-Configure AI providers (Local `tensai` LLM, Gemini, OpenAI, Claude, Ollama) and parameters directly from the settings.
+Configure AI providers (Local `tensai` LLM, Gemini, OpenAI, Claude, Ollama, or Custom OpenAI-compatible endpoints with configurable Base URL) and parameters directly from the settings.
 Gemini integration defaults to `gemini-3.5-flash-lite` with automatic exponential backoff retries on transient errors (429/5xx, `Retry-After` support) and thinking-part filtering; periodic AI report summaries also automatically retry transient LLM failures.
 
 ![](./images/en/ai_settings.png)
