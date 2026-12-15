@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { defaultIconList, getImageIconList, addrModeList, snmpModeList, getIconImage, getIconCode } from "../common";
+  import { getMdiIconList, getImageIconList, addrModeList, snmpModeList, getIconImage, getIconCode } from "../common";
   import { saveNode, fetchCredentials, type NodeEnt, type CredentialEnt } from "../api";
   import { checkNodePos } from "../map/map";
   import { X, Save, Cpu, Shield, Key, Network, Globe, Plus, Trash2, ExternalLink, Eye, EyeOff, Terminal } from "@lucide/svelte";
@@ -344,7 +344,7 @@
                       bind:value={icon}
                       class="flex-1 min-w-0 rounded-xl border border-slate-300 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-xs font-medium text-slate-800 dark:text-slate-200 focus:border-cyan-500 focus:outline-none transition-colors"
                     >
-                      {#each defaultIconList as ic}
+                      {#each getMdiIconList() as ic}
                         <option value={ic.value}>{$_('icons.' + ic.value, { default: ic.name })}</option>
                       {/each}
                     </select>

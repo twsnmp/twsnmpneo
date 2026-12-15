@@ -197,6 +197,10 @@ export function setCustomIcons(icons: Array<{
   rebuildIconMaps();
 }
 
+export const getMdiIconList = (): IconEnt[] => {
+  return iconList.filter(e => e.type !== 'image');
+};
+
 export const getImageIconList = (): IconEnt[] => {
   return customIconList.filter(e => e.type === 'image');
 };
