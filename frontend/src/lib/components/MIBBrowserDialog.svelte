@@ -525,14 +525,14 @@
 
 {#if show}
   <div
-    class="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+    class="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-2 sm:p-4 backdrop-blur-sm"
     role="dialog"
     aria-modal="true"
     aria-label={$_("mib.dialogTitle")}
     tabindex="-1"
     onkeydown={(e) => e.key === "Escape" && (show = false)}
   >
-    <div class="flex h-[88vh] max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-white text-slate-800 shadow-2xl dark:bg-[#0b1329] dark:text-slate-100">
+    <div class="flex h-[88vh] max-h-[92vh] w-[95vw] max-w-[95vw] flex-col overflow-hidden rounded-2xl border border-slate-700 bg-white text-slate-800 shadow-2xl dark:bg-[#0b1329] dark:text-slate-100">
       <header class="flex shrink-0 items-center justify-between border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
         <div class="flex items-center gap-3">
           <FolderTree class="h-5 w-5 text-teal-500" />
@@ -797,7 +797,11 @@
           </div>
         {/if}
 
-        <div class="min-h-0 flex-1 overflow-auto rounded-xl border border-slate-200 dark:border-slate-800">
+        <div
+          role="region"
+          aria-label={$_("mib.dialogTitle")}
+          class="min-h-0 flex-1 overflow-auto rounded-xl border border-slate-200 dark:border-slate-800"
+        >
           {#if isTable}
             <!-- 2D Table Layout for Table MIBs -->
             <table class="w-full text-left text-xs border-collapse">
@@ -836,7 +840,7 @@
                     class={`cursor-pointer transition-colors ${isSelected ? "bg-teal-50 dark:bg-teal-950/40" : "hover:bg-slate-50 dark:hover:bg-slate-900/60"}`}
                   >
                     {#each tableData.columns as col}
-                      <td class="py-1.5 px-2 font-mono {col === 'Index' ? 'text-center text-slate-400 text-[10px]' : 'text-slate-800 dark:text-slate-200 whitespace-pre-wrap break-all'}">
+                      <td class="py-1.5 px-2 font-mono whitespace-nowrap {col === 'Index' ? 'text-center text-slate-400 text-[10px]' : 'text-slate-800 dark:text-slate-200'}">
                         {row[col] ?? ""}
                       </td>
                     {/each}
@@ -853,12 +857,12 @@
           {:else}
             <!-- Standard List Layout for Non-Table MIBs -->
             <table class="w-full text-left text-xs">
-              <thead class="sticky top-0 bg-slate-100 dark:bg-slate-900">
+              <thead class="sticky top-0 z-10 bg-slate-100 dark:bg-slate-900">
                 <tr>
-                  <th class="p-2 w-8 text-center">#</th>
-                  <th class="p-2 font-mono">{$_("mib.objectNameOid")}</th>
-                  <th class="p-2">{$_("mib.type")}</th>
-                  <th class="p-2">{$_("mib.value")}</th>
+                  <th class="p-2 w-8 text-center whitespace-nowrap">#</th>
+                  <th class="p-2 font-mono whitespace-nowrap">{$_("mib.objectNameOid")}</th>
+                  <th class="p-2 whitespace-nowrap">{$_("mib.type")}</th>
+                  <th class="p-2 whitespace-nowrap">{$_("mib.value")}</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-200 dark:divide-slate-800">
@@ -869,9 +873,9 @@
                     onclick={() => toggleSelect(idx, false)}
                     class={`cursor-pointer transition-colors ${isSelected ? "bg-teal-50 dark:bg-teal-950/40" : "hover:bg-slate-50 dark:hover:bg-slate-900/60"}`}
                   >
-                    <td class="py-1 px-2 text-center text-slate-400 font-mono text-[10px]">{idx + 1}</td>
+                    <td class="py-1 px-2 text-center text-slate-400 font-mono text-[10px] whitespace-nowrap">{idx + 1}</td>
                     <td
-                      class="py-1 px-2 font-mono text-slate-700 dark:text-slate-300 break-all"
+                      class="py-1 px-2 font-mono text-slate-700 dark:text-slate-300 whitespace-nowrap"
                       onmouseenter={(e) => handleMouseEnterRow(e, r)}
                       onmousemove={handleMouseMoveRow}
                       onmouseleave={handleMouseLeaveRow}
@@ -881,7 +885,7 @@
                       </div>
                     </td>
                     <td class="py-1 px-2 text-slate-500 whitespace-nowrap">{r.type}</td>
-                    <td class="py-1 px-2 font-mono break-all font-medium">{r.value}</td>
+                    <td class="py-1 px-2 font-mono whitespace-nowrap font-medium">{r.value}</td>
                   </tr>
                 {:else}
                   <tr>
