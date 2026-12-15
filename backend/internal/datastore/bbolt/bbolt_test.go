@@ -929,6 +929,50 @@ func TestStore_DeferredPersistenceAndLineState(t *testing.T) {
 		t.Fatalf("expected PollingInfo='1.5 ms' and State='normal', got %+v", gotPingLine)
 	}
 
+	// Verify PS mode traffic extraction and directional FlowDir
+	pPS := &datastore.PollingEnt{
+		Name:   "SwitchPort103",
+		NodeID: n1.ID,
+		Type:   "snmp",
+		Mode:   "ps",
+		State:  "normal",
+		Result: map[string]interface{}{
+			"ifHCInOctets.103_PS":  float64(17127412), // ~137 Mbps inbound to n1
+			"ifHCOutOctets.103_PS": float64(4073135),  // ~32.6 Mbps outbound from n1
+		},
+	}
+	if err := s1.SavePolling(ctx, pPS); err != nil {
+		t.Fatalf("SavePolling pPS: %v", err)
+	}
+	linePS := &datastore.LineEnt{
+		NodeID1:   n1.ID,
+		NodeID2:   n2.ID,
+		PollingID: pPS.ID,
+		Width:     2,
+	}
+	if err := s1.SaveLine(ctx, linePS); err != nil {
+		t.Fatalf("SaveLine linePS: %v", err)
+	}
+	gotPSLine, err := s1.GetLine(ctx, linePS.ID)
+	if err != nil {
+		t.Fatalf("GetLine linePS: %v", err)
+	}
+	if gotPSLine.PollingInfo != "17.1 MBPS" || gotPSLine.FlowDir != -1 {
+		t.Fatalf("expected PollingInfo='17.1 MBPS' and FlowDir=-1 (n2->n1), got PollingInfo=%q FlowDir=%d", gotPSLine.PollingInfo, gotPSLine.FlowDir)
+	}
+	// Flip polling node to n2: inbound to n2 flows n1->n2 (+1)
+	pPS.NodeID = n2.ID
+	if err := s1.UpdatePollingState(ctx, pPS); err != nil {
+		t.Fatalf("UpdatePollingState pPS: %v", err)
+	}
+	gotPSLine2, err := s1.GetLine(ctx, linePS.ID)
+	if err != nil {
+		t.Fatalf("GetLine linePS2: %v", err)
+	}
+	if gotPSLine2.FlowDir != 1 {
+		t.Fatalf("expected FlowDir=1 (n1->n2) when polling is on NodeID2, got %d", gotPSLine2.FlowDir)
+	}
+
 	// Deferred ARP, LogReport, and EventLog writes
 	if err := s1.SaveArpTable(ctx, []*datastore.ArpEnt{
 		{IP: "10.0.0.1", MAC: "00:11:22:33:44:55", NodeID: n1.ID},

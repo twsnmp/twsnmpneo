@@ -1624,6 +1624,7 @@ const mapMain = (p5: P5) => {
     isCurved: boolean;
     lw: number;
     bps: number;
+    flowDir: number;
     stColor1: string;
     stColor2: string;
     infoText: string;
@@ -1703,6 +1704,7 @@ const mapMain = (p5: P5) => {
 
       const lw = l.width || (l as any).Width || 2;
       const bps = l.bps || (l as any).Bps || 0;
+      const flowDir = l.flow_dir ?? (l as any).FlowDir ?? 1;
       const stColor1 = getStateColor(l.state1 || l.state || "normal");
       const stColor2 = getStateColor(l.state2 || l.state || "normal");
       const infoText = formatLineDisplayInfo(l);
@@ -1723,6 +1725,7 @@ const mapMain = (p5: P5) => {
         isCurved,
         lw,
         bps,
+        flowDir,
         stColor1,
         stColor2,
         infoText,
@@ -1843,7 +1846,7 @@ const mapMain = (p5: P5) => {
     const nowMs = p5.millis();
 
     for (const g of geoms) {
-      const { p1, p2, c1x, c1y, c2x, c2y, xm, ym, isCurved, lw, bps, stColor1, stColor2, infoText, id } = g;
+      const { p1, p2, c1x, c1y, c2x, c2y, xm, ym, isCurved, lw, bps, flowDir, stColor1, stColor2, infoText, id } = g;
       const isHovered = Boolean(hoveredLineId && id === hoveredLineId);
 
       p5.push();
@@ -1897,7 +1900,7 @@ const mapMain = (p5: P5) => {
           ctx.lineTo(p2.X, p2.Y);
         }
         ctx.setLineDash([6, 12]);
-        ctx.lineDashOffset = -(nowMs * speed);
+        ctx.lineDashOffset = flowDir < 0 ? (nowMs * speed) : -(nowMs * speed);
         ctx.strokeStyle = dark ? "rgba(255, 255, 255, 0.55)" : "rgba(255, 255, 255, 0.75)";
         ctx.lineWidth = Math.max(1, lw * 0.55);
         ctx.stroke();

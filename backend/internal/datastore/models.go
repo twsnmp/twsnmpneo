@@ -141,6 +141,7 @@ type LineEnt struct {
 	Info        string  `json:"Info"`
 	PollingInfo string  `json:"PollingInfo,omitempty"`
 	Bps         float64 `json:"Bps,omitempty"`
+	FlowDir     int     `json:"FlowDir,omitempty"`
 	Port        string  `json:"Port"`
 }
 

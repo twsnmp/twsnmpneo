@@ -564,7 +564,7 @@ func (p *SNMPPoller) pollTraffic(pe *datastore.PollingEnt, agent *gosnmp.GoSNMP,
 	lr := make(map[string]interface{})
 	for _, variable := range result.Variables {
 		name := mib.OIDToName(variable.Name)
-		if name == "sysUpTime.0" {
+		if name == "sysUpTime.0" || name == "sysUpTimeInstance" || variable.Name == ".1.3.6.1.2.1.1.3.0" {
 			lr["sysUpTime"] = float64(gosnmp.ToBigInt(variable.Value).Uint64())
 			continue
 		}
@@ -609,15 +609,26 @@ func (p *SNMPPoller) pollTraffic(pe *datastore.PollingEnt, agent *gosnmp.GoSNMP,
 	lr["lastTime"] = now
 	for k, v := range lr {
 		if vf, ok := v.(float64); ok {
-			if vo, ok := pe.Result[k].(float64); ok {
+			if vo, ok := toFloat64(pe.Result[k]); ok {
 				lr[k+"_Delta"] = vf - vo
 			}
 		}
 	}
 
-	diff := 100.0 // default fallback 1s in 10ms ticks
+	diff := 0.0
 	if v, ok := lr["sysUpTime_Delta"].(float64); ok && v > 0 {
 		diff = v
+	} else if pe.Result != nil {
+		if lastT, ok := toFloat64(pe.Result["lastTime"]); ok && now > lastT {
+			diff = (now - lastT) / 1e7
+		}
+	}
+	if diff <= 0 {
+		if pe.PollInt > 0 {
+			diff = float64(pe.PollInt) * 100.0
+		} else {
+			diff = 100.0
+		}
 	}
 
 	calcPS := func(key string) float64 {
@@ -856,6 +867,8 @@ func EvaluateSNMPGetVariables(pe *datastore.PollingEnt, vars []gosnmp.SnmpPDU, r
 	if pe.Mode == "ps" {
 		diffSec := 0.0
 		if d, ok := lr["sysUpTime_Delta"].(float64); ok && d > 0 {
+			diffSec = d / 100.0
+		} else if d, ok := lr["sysUpTimeInstance_Delta"].(float64); ok && d > 0 {
 			diffSec = d / 100.0
 		} else if pe.Result != nil {
 			if lastT, ok := toFloat64(pe.Result["lastTime"]); ok && now > lastT {

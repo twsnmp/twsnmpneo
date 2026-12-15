@@ -83,6 +83,8 @@ export interface LineEnt {
   Info?: string;
   PollingInfo?: string;
   Bps?: number;
+  flow_dir?: number;
+  FlowDir?: number;
   Port?: string;
 }
 
@@ -861,6 +863,7 @@ export function normalizeLine(raw: any): LineEnt {
   const info = raw.info || raw.Info || '';
   const polling_info = raw.polling_info || raw.PollingInfo || '';
   const bps = typeof raw.bps === 'number' ? raw.bps : (typeof raw.Bps === 'number' ? raw.Bps : 0);
+  const flow_dir = typeof raw.flow_dir === 'number' ? raw.flow_dir : (typeof raw.FlowDir === 'number' ? raw.FlowDir : 1);
   const port = raw.port || raw.Port || '';
 
   return {
@@ -878,6 +881,7 @@ export function normalizeLine(raw: any): LineEnt {
     info, Info: info,
     polling_info, PollingInfo: polling_info,
     bps, Bps: bps,
+    flow_dir, FlowDir: flow_dir,
     port, Port: port,
   };
 }

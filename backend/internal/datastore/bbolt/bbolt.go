@@ -1196,6 +1196,7 @@ func (s *Store) populateLineState(l *datastore.LineEnt) *datastore.LineEnt {
 			}
 			if bps > 0 {
 				cp.Bps = bps
+				cp.FlowDir = calcLineFlowDir(&cp, p)
 			}
 		}
 	}
@@ -1219,13 +1220,91 @@ func toFloat64Value(val any) (float64, bool) {
 	}
 }
 
+func extractLineTrafficRates(p *datastore.PollingEnt) (bps float64, obps float64, ok bool) {
+	if p == nil || p.Result == nil {
+		return 0, 0, false
+	}
+	if val, exists := p.Result["bps"]; exists {
+		if b, isNum := toFloat64Value(val); isNum && b >= 0 {
+			bps = b
+			ok = true
+		}
+	}
+	if val, exists := p.Result["obps"]; exists {
+		if ob, isNum := toFloat64Value(val); isNum && ob >= 0 {
+			obps = ob
+			ok = true
+		}
+	}
+	if ok {
+		return bps, obps, true
+	}
+
+	// Fallback for SNMP "ps" mode polling (e.g., ifHCInOctets*_PS / ifHCOutOctets*_PS in bytes/sec)
+	var inPS, outPS float64
+	var hasIn, hasOut bool
+	for k, v := range p.Result {
+		if !strings.HasSuffix(k, "_PS") {
+			continue
+		}
+		val, isNum := toFloat64Value(v)
+		if !isNum || val < 0 {
+			continue
+		}
+		if strings.HasPrefix(k, "ifHCInOctets") || strings.HasPrefix(k, "ifInOctets") {
+			if !hasIn || strings.HasPrefix(k, "ifHCInOctets") {
+				inPS = val
+				hasIn = true
+			}
+		} else if strings.HasPrefix(k, "ifHCOutOctets") || strings.HasPrefix(k, "ifOutOctets") {
+			if !hasOut || strings.HasPrefix(k, "ifHCOutOctets") {
+				outPS = val
+				hasOut = true
+			}
+		}
+	}
+	if hasIn || hasOut {
+		return inPS * 8.0, outPS * 8.0, true
+	}
+	return 0, 0, false
+}
+
+func calcLineFlowDir(line *datastore.LineEnt, p *datastore.PollingEnt) int {
+	if line == nil || p == nil || p.NodeID == "" {
+		return 1
+	}
+	bps, obps, ok := extractLineTrafficRates(p)
+	if !ok {
+		return 1
+	}
+	if p.NodeID == line.NodeID1 {
+		// Inbound (bps) enters NodeID1 from NodeID2 (-1); outbound (obps) leaves NodeID1 to NodeID2 (+1).
+		if obps > bps {
+			return 1
+		}
+		return -1
+	}
+	if p.NodeID == line.NodeID2 {
+		// Inbound (bps) enters NodeID2 from NodeID1 (+1); outbound (obps) leaves NodeID2 to NodeID1 (-1).
+		if obps > bps {
+			return -1
+		}
+		return 1
+	}
+	return 1
+}
+
 func formatLinePollingInfo(p *datastore.PollingEnt) (string, int, float64) {
 	if p == nil {
 		return "", 0, 0
 	}
 	if p.Result != nil {
-		if val, ok := p.Result["bps"]; ok {
-			if bps, ok := toFloat64Value(val); ok && bps > 0 {
+		if inBps, outBps, ok := extractLineTrafficRates(p); ok {
+			bps := inBps
+			if bps <= 0 {
+				bps = outBps
+			}
+			if bps > 0 {
 				w := int(uint64(bps) / (1000 * 1000 * 10))
 				if w > 5 {
 					w = 5

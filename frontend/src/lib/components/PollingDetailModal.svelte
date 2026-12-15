@@ -10,6 +10,7 @@
     getLogModeName,
     getLogModeBadgeClass,
     renderSLA,
+    copyTextToClipboard,
   } from "../common";
   import {
     fetchPolling,
@@ -728,12 +729,12 @@
 
   const copyResultJson = async () => {
     if (!activePolling?.result) return;
-    try {
-      await navigator.clipboard.writeText(JSON.stringify(activePolling.result, null, 2));
+    const ok = await copyTextToClipboard(JSON.stringify(activePolling.result, null, 2));
+    if (ok) {
       copied = true;
       setTimeout(() => (copied = false), 2000);
-    } catch (e) {
-      console.error("Failed to copy result:", e);
+    } else {
+      console.error("Failed to copy result");
     }
   };
 

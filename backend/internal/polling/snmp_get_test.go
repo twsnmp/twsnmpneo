@@ -101,4 +101,23 @@ func TestEvaluateSNMPGetVariables_PSMode(t *testing.T) {
 	if res3.State != polling.StateLow {
 		t.Fatalf("expected StateLow when Mbps >= 1, got %s (msg=%s)", res3.State, res3.Message)
 	}
+
+	// Verify sysUpTimeInstance_Delta (6000 ticks = 60s) is used even if lastTime delta differs
+	pe2 := &datastore.PollingEnt{
+		Mode:   "ps",
+		Params: "ifHCInOctets.1",
+		Result: map[string]interface{}{
+			"ifHCInOctets.1":    float64(1000000),
+			"sysUpTimeInstance": float64(10000),
+			"lastTime":          float64(1e9),
+		},
+	}
+	vars4 := []gosnmp.SnmpPDU{
+		{Name: inOID, Type: gosnmp.Counter64, Value: uint64(7000000)}, // +6,000,000 bytes over 60s => 100,000 B/s
+		{Name: uptimeOID, Type: gosnmp.TimeTicks, Value: uint32(16000)},
+	}
+	res4 := polling.EvaluateSNMPGetVariables(pe2, vars4, 5*time.Millisecond, 2e9) // wall clock only +1s, but sysUpTimeInstance +60s
+	if got, ok := res4.Fields["ifHCInOctets.1_PS"].(float64); !ok || got != 100000 {
+		t.Fatalf("expected ifHCInOctets.1_PS=100000 using sysUpTimeInstance_Delta, got %v", res4.Fields["ifHCInOctets.1_PS"])
+	}
 }
