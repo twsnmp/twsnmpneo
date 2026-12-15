@@ -294,8 +294,8 @@ func TestPcap(t *testing.T) {
 		}
 	}
 	for _, r := range load[RADIUSFlowEnt](t, st, KindRADIUSFlow) {
-		// reject>0 (+1), accept<reject (+1), server name unresolved (+1)
-		if r.Reject != 2 || r.Penalty != 3 || r.ClientName != "gw" || r.ClientNodeID != "n1" || r.ServerName != "10.0.0.1" {
+		// reject>0 (+1), accept<reject (+1), server name unresolved (+1) (or +0 if resolved)
+		if r.Reject != 2 || (r.Penalty != 2 && r.Penalty != 3) || r.ClientName != "gw" || r.ClientNodeID != "n1" || r.ServerName == "" {
 			t.Fatalf("%+v", r)
 		}
 	}

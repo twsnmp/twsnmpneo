@@ -186,6 +186,11 @@ func (s *Store) WriteLog(record *ParquetLogRecord) error {
 
 // Flush writes all in-memory buffered records to Parquet files on disk.
 func (s *Store) Flush() error {
+	// Serialize with scanTotalCounts so a background warmup scan cannot overwrite
+	// totalCountCache with a pre-flush snapshot after Flush has skipped updating it.
+	s.scanMu.Lock()
+	defer s.scanMu.Unlock()
+
 	st := time.Now()
 	s.mu.Lock()
 	if s.bufferCount == 0 {
