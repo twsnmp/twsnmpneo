@@ -55,6 +55,10 @@ func TestMIB_InitAndResolutions(t *testing.T) {
 		{".1.3.6.1.4.1.17862.3.2.0.2", "twagentNeoSecurityAlert"},
 		{".1.3.6.1.4.1.17862.3.2.0.3", "twagentNeoFIMAlert"},
 		{".1.3.6.1.4.1.17862.3.2.0.4", "twagentNeoHeartbeat"},
+		{".1.3.6.1.4.1.9.9.13.1.4.1.2.1015", "ciscoEnvMonFanStatusDescr.1015"},
+		{".1.3.6.1.4.1.9.9.13.1.4.1.3.1015", "ciscoEnvMonFanState.1015"},
+		{".1.3.6.1.4.1.9.9.13.1.5.1.2.1", "ciscoEnvMonSupplyStatusDescr.1"},
+		{".1.3.6.1.4.1.9.9.13.1.5.1.3.1", "ciscoEnvMonSupplyState.1"},
 	}
 
 	for _, tc := range tests {
@@ -68,6 +72,12 @@ func TestMIB_InitAndResolutions(t *testing.T) {
 	ifAdminOID := mib.NameToOID("ifAdminStatus.5")
 	if ifAdminOID != ".1.3.6.1.2.1.2.2.1.7.5" {
 		t.Errorf("NameToOID(ifAdminStatus.5) = %s; want .1.3.6.1.2.1.2.2.1.7.5", ifAdminOID)
+	}
+	if fanOID := mib.NameToOID("ciscoEnvMonFanState.1015"); fanOID != ".1.3.6.1.4.1.9.9.13.1.4.1.3.1015" {
+		t.Errorf("NameToOID(ciscoEnvMonFanState.1015) = %s; want .1.3.6.1.4.1.9.9.13.1.4.1.3.1015", fanOID)
+	}
+	if supplyOID := mib.NameToOID("ciscoEnvMonSupplyState.1"); supplyOID != ".1.3.6.1.4.1.9.9.13.1.5.1.3.1" {
+		t.Errorf("NameToOID(ciscoEnvMonSupplyState.1) = %s; want .1.3.6.1.4.1.9.9.13.1.5.1.3.1", supplyOID)
 	}
 
 	// Test GetMIBValueString
