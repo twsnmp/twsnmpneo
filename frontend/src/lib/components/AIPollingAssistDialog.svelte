@@ -4,7 +4,6 @@
     Sparkles,
     X,
     Check,
-    Copy,
     ArrowRight,
     Languages,
     AlertCircle,
@@ -41,7 +40,6 @@
   let aiLoading = $state(false);
   let aiError = $state("");
   let aiResult = $state<AssistPollingResp | null>(null);
-  let copied = $state(false);
 
   const isJaLocale = $derived($locale?.startsWith("ja") ?? true);
   let aiLanguage = $state<"ja" | "en">("ja");
@@ -52,13 +50,10 @@
     if (show && !lastShow) {
       lastShow = true;
       aiLanguage = isJaLocale ? "ja" : "en";
+      aiLoading = false;
       aiError = "";
-      // Keep previous prompt or set sample default if empty
-      if (!userPrompt) {
-        userPrompt = isJaLocale
-          ? "Ping応答時間が100msを超えたら警告を出したい"
-          : "Monitor ping latency and warn if RTT exceeds 100ms";
-      }
+      aiResult = null;
+      userPrompt = "";
     } else if (!show && lastShow) {
       lastShow = false;
     }
@@ -120,17 +115,6 @@
     };
     onApply?.(pollingData);
     show = false;
-  };
-
-  const handleCopyAdvice = async () => {
-    if (!aiResult?.advice) return;
-    try {
-      await navigator.clipboard.writeText(aiResult.advice);
-      copied = true;
-      setTimeout(() => (copied = false), 2000);
-    } catch (e) {
-      console.error(e);
-    }
   };
 
   const handleClose = () => {
@@ -271,22 +255,6 @@
                   </span>
                 {/if}
               </div>
-
-              <div class="flex items-center gap-2">
-                <button
-                  type="button"
-                  onclick={handleCopyAdvice}
-                  class="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1 text-[11px] text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                >
-                  {#if copied}
-                    <Check class="h-3.5 w-3.5 text-emerald-500" />
-                    <span class="text-emerald-600 dark:text-emerald-400 font-semibold">{$_('common.copied') || 'コピー完了'}</span>
-                  {:else}
-                    <Copy class="h-3.5 w-3.5" />
-                    <span>{$_('common.copy') || '解説をコピー'}</span>
-                  {/if}
-                </button>
-              </div>
             </div>
 
             <!-- Configuration Parameters Grid -->
@@ -371,13 +339,13 @@
       </div>
 
       <!-- Dialog Footer -->
-      <div class="shrink-0 flex items-center justify-between border-t border-slate-200 dark:border-slate-800 px-6 py-3.5 bg-slate-50/70 dark:bg-slate-950/70">
+      <div class="shrink-0 flex items-center justify-end gap-3 border-t border-slate-200 dark:border-slate-800 px-6 py-3.5 bg-slate-50/70 dark:bg-slate-950/70">
         <button
           type="button"
           onclick={handleClose}
           class="rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer"
         >
-          {$_('common.close') || '閉じる'}
+          {$_('common.cancel') || 'キャンセル'}
         </button>
 
         {#if aiResult}
