@@ -20,7 +20,7 @@
   } from "@lucide/svelte";
   import { deleteNode, type NodeEnt, type PollingEnt } from "../../api";
   import { showConfirm } from "../../stores/modalStore";
-  import { getStateColor, getStateLabel, isImageIcon, getIconImage, getIconCode } from "../../common";
+  import { getStateColor, getStateLabel, getStateSeverityScore, isImageIcon, getIconImage, getIconCode } from "../../common";
   import { getVendor } from "../reports/utils";
   import NodeDialog from "../../components/NodeDialog.svelte";
   import SSHBatchModal from "../../components/SSHBatchModal.svelte";
@@ -98,7 +98,7 @@
 
   const getNodeSortValue = (item: NodeEnt, column: string): unknown => {
     switch (column) {
-      case "status": return item.state || (item as any).State || "";
+      case "status": return getStateSeverityScore(item.state || (item as any).State || "");
       case "name": return item.name || (item as any).Name || "";
       case "ip": return item.ip || (item as any).IP || "";
       case "mac": return item.mac || (item as any).MAC || "";

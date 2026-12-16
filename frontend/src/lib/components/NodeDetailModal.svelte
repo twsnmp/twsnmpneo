@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack, onDestroy } from "svelte";
   import { initVPanel, setVPanel, deleteVPanel } from "../map/vpanel";
-  import { getStateColor, getStateLabel, getStatusBadgeClass, formatTimeStr, getLogModeName, getLogModeBadgeClass } from "../common";
+  import { getStateColor, getStateLabel, getStateSeverityScore, getStatusBadgeClass, formatTimeStr, getLogModeName, getLogModeBadgeClass } from "../common";
   import {
     fetchPollings,
     deletePolling,
@@ -517,7 +517,9 @@
       if (va === undefined || va === null) va = "";
       if (vb === undefined || vb === null) vb = "";
       let res = 0;
-      if (typeof va === "number" && typeof vb === "number") {
+      if (col === "State" || col === "state" || col === "level") {
+        res = getStateSeverityScore(String(va)) - getStateSeverityScore(String(vb));
+      } else if (typeof va === "number" && typeof vb === "number") {
         res = va - vb;
       } else {
         res = String(va).localeCompare(String(vb));
@@ -691,7 +693,7 @@
       portsSortDir = portsSortDir === "asc" ? "desc" : "asc";
     } else {
       portsSortCol = col;
-      portsSortDir = "asc";
+      portsSortDir = col === "State" ? "desc" : "asc";
     }
   }
 
@@ -700,7 +702,7 @@
       pollSortDir = pollSortDir === "asc" ? "desc" : "asc";
     } else {
       pollSortCol = col;
-      pollSortDir = "asc";
+      pollSortDir = col === "state" || col === "level" ? "desc" : "asc";
     }
   }
 

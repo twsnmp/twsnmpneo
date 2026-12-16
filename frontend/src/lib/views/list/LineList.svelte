@@ -17,7 +17,7 @@
   } from "@lucide/svelte";
   import { deleteLine, formatLineDisplayInfo, type LineEnt, type NodeEnt, type NetworkEnt, type PollingEnt } from "../../api";
   import { showConfirm } from "../../stores/modalStore";
-  import { getStateColor, getStateLabel } from "../../common";
+  import { getStateColor, getStateLabel, getStateSeverityScore } from "../../common";
   import LineDialog from "../../components/LineDialog.svelte";
   import ListPagination from "./ListPagination.svelte";
   import { getStatusBadge, getTargetLabel, isLineOrphaned, compareSortValues } from "./listUtils";
@@ -150,7 +150,7 @@
 
   const getLineSortValue = (item: LineEnt, column: string): unknown => {
     switch (column) {
-      case "status": return getLineEffectiveInfo(item, nodes, networks).state;
+      case "status": return getStateSeverityScore(getLineEffectiveInfo(item, nodes, networks).state);
       case "source1": return getTargetLabel(item.node_id1 || (item as any).NodeID1, nodes, networks);
       case "target2": return getTargetLabel(item.node_id2 || (item as any).NodeID2, nodes, networks);
       case "width": return item.width ?? (item as any).Width ?? 0;

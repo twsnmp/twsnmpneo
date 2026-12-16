@@ -23,6 +23,51 @@ stateList.forEach((e) => {
   stateMap[e.value.toLowerCase()] = e;
 });
 
+export const stateSeverityRank: Record<string, number> = {
+  high: 0,
+  error: 1,
+  down: 2,
+  change: 2,
+  low: 3,
+  warn: 4,
+  warning: 4,
+  repair: 5,
+  info: 6,
+  new: 6,
+  normal: 7,
+  up: 8,
+  unknown: 9,
+  off: 10,
+};
+
+/**
+ * Returns a severity rank where smaller numbers mean higher severity (0 = high, 10 = off).
+ */
+export const getStateSeverityRank = (state: string): number => {
+  if (!state) return 99;
+  return stateSeverityRank[state.toLowerCase()] ?? 99;
+};
+
+/**
+ * Returns a severity score where larger numbers mean higher severity (100 = high, 90 = off).
+ * Useful for descending-first table sorting so most severe states appear first.
+ */
+export const getStateSeverityScore = (state: string): number => {
+  return 100 - getStateSeverityRank(state);
+};
+
+const stateCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+
+/**
+ * Compares two state/level strings by severity rank (most severe first in ascending order).
+ */
+export const compareStateValues = (aState: string, bState: string): number => {
+  const rankA = getStateSeverityRank(aState);
+  const rankB = getStateSeverityRank(bState);
+  if (rankA !== rankB) return rankA - rankB;
+  return stateCollator.compare(aState, bState);
+};
+
 export const getStateColor = (state: string): string => {
   if (!state) return '#999';
   return stateMap[state] ? stateMap[state].color : (stateMap[state.toLowerCase()] ? stateMap[state.toLowerCase()].color : '#999');

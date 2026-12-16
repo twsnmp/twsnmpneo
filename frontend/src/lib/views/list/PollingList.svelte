@@ -25,6 +25,7 @@
   import {
     getStateColor,
     getStateLabel,
+    getStateSeverityScore,
     formatTimeStr,
     getLogModeName,
     getLogModeBadgeClass,
@@ -152,11 +153,11 @@
 
   const getPollingSortValue = (item: PollingEnt, column: string): unknown => {
     switch (column) {
-      case "status": return item.state || (item as any).State || "";
+      case "status": return getStateSeverityScore(item.state || (item as any).State || "");
       case "name": return item.name || (item as any).Name || "";
       case "type": return item.type || (item as any).Type || "";
       case "mode": return item.mode || (item as any).Mode || "";
-      case "level": return item.level || (item as any).Level || "";
+      case "level": return getStateSeverityScore(item.level || (item as any).Level || "");
       case "logMode": return item.log_mode ?? (item as any).LogMode ?? 0;
       case "targetNode": return getNodeName(item.node_id || (item as any).NodeID, nodes);
       case "lastVal": return item.last_val ?? "";

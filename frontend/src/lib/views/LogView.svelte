@@ -10,6 +10,7 @@
     askAI,
     type EventLogEnt,
   } from "../api";
+  import { getStateSeverityScore } from "../common";
   import { showConfirm, showLoading, hideLoading, showAlert } from "../stores/modalStore";
   import LogFilterModal from "../components/LogFilterModal.svelte";
   import LogReportModal from "../components/LogReportModal.svelte";
@@ -277,7 +278,9 @@
       if (valB === undefined || valB === null) valB = "";
 
       let comparison = 0;
-      if (typeof valA === "number" && typeof valB === "number") {
+      if (sortColumn === "level" || sortColumn === "state") {
+        comparison = getStateSeverityScore(String(valA)) - getStateSeverityScore(String(valB));
+      } else if (typeof valA === "number" && typeof valB === "number") {
         comparison = valA - valB;
       } else {
         comparison = String(valA).localeCompare(String(valB));

@@ -34,6 +34,7 @@
     type VPanelPortEnt,
   } from "../api";
   import {
+    compareStateValues,
     formatTimeStr,
     getStateColor,
     getStateLabel,
@@ -76,27 +77,6 @@
   type FdbSortColumn = "ifIndex" | "port" | "vlanId" | "node" | "mac" | "vendor";
 
   const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
-  const stateSeverityRank: Record<string, number> = {
-    high: 0,
-    error: 1,
-    down: 2,
-    low: 3,
-    warn: 4,
-    warning: 4,
-    unknown: 5,
-    repair: 6,
-    info: 7,
-    normal: 8,
-    up: 9,
-    off: 10,
-  };
-
-  const compareStateValues = (aState: string, bState: string): number => {
-    const rankA = stateSeverityRank[aState.toLowerCase()] ?? 99;
-    const rankB = stateSeverityRank[bState.toLowerCase()] ?? 99;
-    if (rankA !== rankB) return rankA - rankB;
-    return collator.compare(aState, bState);
-  };
 
   const networkId = $derived(network?.id || network?.ID || "");
   const networkPrefix = $derived(`NET:${networkId}`);

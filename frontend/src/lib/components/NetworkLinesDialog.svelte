@@ -2,7 +2,7 @@
   import { tick, untrack } from "svelte";
   import { deleteLine, type LineEnt, type NodeEnt, type NetworkEnt, type PollingEnt } from "../api";
   import { modalStore, showConfirm, showAlert } from "../stores/modalStore";
-  import { getStateColor, getStateLabel, getStateName, getStatusBadgeClass } from "../common";
+  import { getStateColor, getStateLabel, getStateName, getStateSeverityRank, getStatusBadgeClass } from "../common";
   import { _ } from "svelte-i18n";
   import {
     X,
@@ -61,19 +61,6 @@
   const searchInputId = `${uid}-search`;
 
   const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
-  const stateSeverityRank: Record<string, number> = {
-    high: 0,
-    error: 1,
-    down: 2,
-    low: 3,
-    warn: 4,
-    warning: 4,
-    unknown: 5,
-    repair: 6,
-    info: 7,
-    normal: 8,
-    up: 9,
-  };
 
   let searchQuery = $state("");
   let sortColumn = $state<SortColumn>("localPort");
@@ -179,7 +166,7 @@
         ...info,
         state: rawState,
         stateLabel,
-        stateRank: stateSeverityRank[rawState.toLowerCase()] ?? 99,
+        stateRank: getStateSeverityRank(rawState),
         searchText,
       };
     });
