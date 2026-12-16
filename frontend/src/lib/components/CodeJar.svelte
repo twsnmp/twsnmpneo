@@ -61,10 +61,12 @@
       capture: true,
     });
     jar = CreateCodeJar(editorElement, wrapHighlight(hl, syn), opts);
-    jar.updateCode(val);
+    jar.updateCode(val, false);
     jar.onUpdate((code: string) => {
-      ignoreUpdate = true;
-      value = code;
+      if (code !== value) {
+        ignoreUpdate = true;
+        value = code;
+      }
     });
     if (element === undefined) {
       element = editorElement;
@@ -104,9 +106,10 @@
   });
 
   $effect(() => {
+    const currentValue = value;
     if (jar && !ignoreUpdate) {
-      if (value !== jar.toString()) {
-        jar.updateCode(value);
+      if (currentValue !== jar.toString()) {
+        jar.updateCode(currentValue, false);
       }
     }
     ignoreUpdate = false;
@@ -136,7 +139,7 @@
   {id}
   class="{syntax ? `language-${syntax}` : ''} {className}"
   {style}
-><code class={syntax ? `language-${syntax}` : ""}>{#if highlight}{@html highlight(value, syntax)}{:else}{value}{/if}</code></pre>
+></pre>
 
 <style>
   pre[class*="language-"] {
