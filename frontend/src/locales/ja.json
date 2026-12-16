@@ -351,8 +351,13 @@
     "security": "セキュリティ",
     "windows": "Windows",
     "linux": "Linux",
+    "apple": "Apple",
+    "google": "Google",
     "raspberrypi": "Raspberry Pi",
-    "iot": "IoT / ボード"
+    "iot": "IoT / ボード",
+    "television": "テレビ / ディスプレイ",
+    "speaker": "スマートスピーカー",
+    "amplifier": "AVアンプ / オーディオ"
   },
   "node": {
     "editTitle": "ノードの編集",

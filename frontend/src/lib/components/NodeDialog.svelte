@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { getMdiIconList, getImageIconList, addrModeList, snmpModeList, getIconImage, getIconCode } from "../common";
+  import { getMdiIconList, getImageIconList, addrModeList, snmpModeList, getIconImage, getIconCode, normalizeIconValue } from "../common";
   import { saveNode, fetchCredentials, type NodeEnt, type CredentialEnt } from "../api";
   import { checkNodePos } from "../map/map";
   import { X, Save, Cpu, Shield, Key, Network, Globe, Plus, Trash2, ExternalLink, Eye, EyeOff, Terminal } from "@lucide/svelte";
@@ -70,7 +70,7 @@
           descr = node.descr || (node as any).Descr || "";
           const rawGroups = (node as any).Groups || (node as any).groups || [];
           groupsText = Array.isArray(rawGroups) ? rawGroups.join(", ") : "";
-          icon = node.icon || (node as any).Icon || "desktop";
+          icon = normalizeIconValue(node.icon || (node as any).Icon || "desktop");
           image = node.image || (node as any).Image || "";
           addrMode = (node as any).addr_mode || (node as any).AddrMode || "ip";
           autoAck = (node as any).auto_ack ?? (node as any).AutoAck ?? false;
@@ -125,7 +125,7 @@
           mac = node?.mac || (node as any)?.MAC || "";
           descr = node?.descr || (node as any)?.Descr || "";
           groupsText = "";
-          icon = node?.icon || (node as any)?.Icon || "desktop";
+          icon = normalizeIconValue(node?.icon || (node as any)?.Icon || "desktop");
           image = node?.image || (node as any)?.Image || "";
           addrMode = (node as any)?.addr_mode || (node as any)?.AddrMode || "ip";
           autoAck = (node as any)?.auto_ack ?? (node as any)?.AutoAck ?? false;
@@ -192,7 +192,9 @@
       descr,
       Groups: groupsText.split(",").map((s) => s.trim()).filter(Boolean),
       icon,
+      Icon: icon,
       image,
+      Image: image,
       addr_mode: addrMode,
       auto_ack: autoAck,
       url: finalUrl,

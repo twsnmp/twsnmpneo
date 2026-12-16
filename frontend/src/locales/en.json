@@ -351,8 +351,13 @@
     "security": "Security",
     "windows": "Windows",
     "linux": "Linux",
+    "apple": "Apple",
+    "google": "Google",
     "raspberrypi": "Raspberry Pi",
-    "iot": "IoT / Dev Board"
+    "iot": "IoT / Dev Board",
+    "television": "TV / Display",
+    "speaker": "Smart Speaker",
+    "amplifier": "AV Receiver / Audio"
   },
   "node": {
     "editTitle": "Edit node",

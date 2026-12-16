@@ -124,8 +124,13 @@ export const defaultIconList: IconEnt[] = [
   { name: 'セキュリティ', nameEn: 'Security', icon: 'mdi-security', value: 'security', code: 0xf0483, type: 'mdi' },
   { name: 'Windows', nameEn: 'Windows', icon: 'mdi-microsoft-windows', value: 'windows', code: 0xf05b3, type: 'mdi' },
   { name: 'Linux', nameEn: 'Linux', icon: 'mdi-linux', value: 'linux', code: 0xf033d, type: 'mdi' },
+  { name: 'Apple', nameEn: 'Apple', icon: 'mdi-apple', value: 'apple', code: 0xf0035, type: 'mdi' },
+  { name: 'Google', nameEn: 'Google', icon: 'mdi-google', value: 'google', code: 0xf02ad, type: 'mdi' },
   { name: 'Raspberry Pi', nameEn: 'Raspberry Pi', icon: 'mdi-raspberry-pi', value: 'raspberrypi', code: 0xf043f, type: 'mdi' },
   { name: 'IoT / ボード', nameEn: 'IoT / Dev Board', icon: 'mdi-developer-board', value: 'iot', code: 0xf0697, type: 'mdi' },
+  { name: 'テレビ / ディスプレイ', nameEn: 'TV / Display', icon: 'mdi-television', value: 'television', code: 0xf0502, type: 'mdi' },
+  { name: 'スマートスピーカー', nameEn: 'Smart Speaker', icon: 'mdi-speaker', value: 'speaker', code: 0xf04c3, type: 'mdi' },
+  { name: 'AVアンプ / オーディオ', nameEn: 'AV Receiver / Audio', icon: 'mdi-amplifier', value: 'amplifier', code: 0xf0030, type: 'mdi' },
 ];
 
 export const customIconList: IconEnt[] = [];
@@ -146,6 +151,9 @@ function rebuildIconMaps() {
     if (e.code) {
       iconCodeMap.set(e.value, String.fromCodePoint(e.code));
       iconCodeMap.set(e.name, String.fromCodePoint(e.code));
+      if (e.icon) {
+        iconCodeMap.set(e.icon, String.fromCodePoint(e.code));
+      }
     }
   });
   customIconList.forEach((e) => {
@@ -157,10 +165,24 @@ function rebuildIconMaps() {
     } else if (e.code) {
       iconCodeMap.set(e.value, String.fromCodePoint(e.code));
       iconCodeMap.set(e.name, String.fromCodePoint(e.code));
+      if (e.icon) {
+        iconCodeMap.set(e.icon, String.fromCodePoint(e.code));
+      }
     }
   });
+  iconCodeMap.set('mdi-amazon', String.fromCodePoint(0xf0502));
 }
 rebuildIconMaps();
+
+export const normalizeIconValue = (icon: string): string => {
+  if (!icon) return 'desktop';
+  if (icon === 'mdi-amazon') return 'television';
+  const byValue = iconList.find(e => e.type !== 'image' && e.value === icon);
+  if (byValue) return byValue.value;
+  const byIcon = iconList.find(e => e.type !== 'image' && e.icon === icon);
+  if (byIcon) return byIcon.value;
+  return icon;
+};
 
 export function setCustomIcons(icons: Array<{
   name?: string;

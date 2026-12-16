@@ -31,7 +31,7 @@
       case "PC1_PC":
         return "desktop";
       case "MS_CO":
-        return "mdi-microsoft-windows";
+        return "windows";
       case "NOTE_PC":
         return "laptop";
     }

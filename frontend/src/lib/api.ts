@@ -1,5 +1,6 @@
 import { get } from 'svelte/store';
 import { _, locale } from 'svelte-i18n';
+import { normalizeIconValue } from './common';
 
 export interface NodeEnt {
   id: string;
@@ -717,7 +718,7 @@ export function normalizeNode(raw: any): NodeEnt {
   const ip = raw.ip || raw.IP || '';
   const mac = raw.mac || raw.MAC || '';
   const vendor = raw.vendor || raw.Vendor || '';
-  const icon = raw.icon || raw.Icon || 'desktop';
+  const icon = normalizeIconValue(raw.icon || raw.Icon || 'desktop');
   const image = raw.image || raw.Image || '';
   const state = raw.state || raw.State || 'normal';
   const x = typeof raw.x === 'number' ? raw.x : (typeof raw.X === 'number' ? raw.X : 300);
@@ -1195,33 +1196,33 @@ export async function resetArpTable(): Promise<any> {
 
 export async function saveNode(node: Partial<NodeEnt>): Promise<NodeEnt> {
   const payload = {
-    ID: node.id || node.ID || '',
-    Name: node.name || node.Name || '',
-    IP: node.ip || node.IP || '',
-    MAC: node.mac || node.MAC || '',
-    Vendor: (node as any).vendor || (node as any).Vendor || '',
-    Icon: node.icon || node.Icon || 'desktop',
-    Image: node.image || node.Image || '',
-    State: node.state || node.State || 'normal',
+    ID: node.id !== undefined ? node.id : (node.ID ?? ''),
+    Name: node.name !== undefined ? node.name : (node.Name ?? ''),
+    IP: node.ip !== undefined ? node.ip : (node.IP ?? ''),
+    MAC: node.mac !== undefined ? node.mac : (node.MAC ?? ''),
+    Vendor: (node as any).vendor !== undefined ? (node as any).vendor : ((node as any).Vendor ?? ''),
+    Icon: normalizeIconValue(node.icon !== undefined ? node.icon : (node.Icon || 'desktop')),
+    Image: node.image !== undefined ? node.image : (node.Image ?? ''),
+    State: node.state !== undefined ? node.state : (node.State || 'normal'),
     X: typeof node.x === 'number' ? node.x : (typeof node.X === 'number' ? node.X : 300),
     Y: typeof node.y === 'number' ? node.y : (typeof node.Y === 'number' ? node.Y : 250),
-    Descr: node.descr || node.Descr || '',
-    SnmpMode: node.snmp_mode || (node as any).SnmpMode || 'v2c',
-    Community: node.community || (node as any).Community || 'public',
-    User: node.user || (node as any).User || '',
-    Password: node.password || (node as any).Password || '',
-    AddrMode: node.addr_mode || (node as any).AddrMode || 'ip',
-    SnmpPort: node.snmp_port || node.SnmpPort || 161,
+    Descr: node.descr !== undefined ? node.descr : (node.Descr ?? ''),
+    SnmpMode: node.snmp_mode !== undefined ? node.snmp_mode : ((node as any).SnmpMode || 'v2c'),
+    Community: node.community !== undefined ? node.community : ((node as any).Community ?? 'public'),
+    User: node.user !== undefined ? node.user : ((node as any).User ?? ''),
+    Password: node.password !== undefined ? node.password : ((node as any).Password ?? ''),
+    AddrMode: node.addr_mode !== undefined ? node.addr_mode : ((node as any).AddrMode || 'ip'),
+    SnmpPort: node.snmp_port !== undefined ? node.snmp_port : (node.SnmpPort ?? 161),
     AutoAck: node.auto_ack ?? node.AutoAck ?? false,
-    URL: node.url || node.URL || '',
-    SSHUser: node.ssh_user || node.SSHUser || '',
-    PublicKey: node.public_key || node.PublicKey || '',
-    CredentialID: (node as any).CredentialID || (node as any).credential_id || '',
-    Groups: (node as any).Groups || (node as any).groups || [],
-    GNMIPort: node.gnmi_port || node.GNMIPort || '',
-    GNMIEncoding: node.gnmi_encoding || node.GNMIEncoding || '',
-    GNMIUser: node.gnmi_user || node.GNMIUser || '',
-    GNMIPassword: node.gnmi_password || node.GNMIPassword || '',
+    URL: node.url !== undefined ? node.url : (node.URL ?? ''),
+    SSHUser: node.ssh_user !== undefined ? node.ssh_user : (node.SSHUser ?? ''),
+    PublicKey: node.public_key !== undefined ? node.public_key : (node.PublicKey ?? ''),
+    CredentialID: (node as any).CredentialID !== undefined ? (node as any).CredentialID : ((node as any).credential_id ?? ''),
+    Groups: (node as any).Groups !== undefined ? (node as any).Groups : ((node as any).groups ?? []),
+    GNMIPort: node.gnmi_port !== undefined ? node.gnmi_port : (node.GNMIPort ?? ''),
+    GNMIEncoding: node.gnmi_encoding !== undefined ? node.gnmi_encoding : (node.GNMIEncoding ?? ''),
+    GNMIUser: node.gnmi_user !== undefined ? node.gnmi_user : (node.GNMIUser ?? ''),
+    GNMIPassword: node.gnmi_password !== undefined ? node.gnmi_password : (node.GNMIPassword ?? ''),
     Loc: node.loc !== undefined ? node.loc : (node.Loc || ''),
   };
   const res = await apiFetch(`${API_BASE}/nodes`, {
