@@ -788,7 +788,7 @@
             <Network class="w-4 h-4 text-blue-500" />
             {$_("Correlation.networkTitle")}
           </div>
-          <div bind:this={networkDom} class="w-full h-80"></div>
+          <div bind:this={networkDom} class="w-full h-[48vh] min-h-[360px]"></div>
         </div>
       {/if}
 
@@ -806,14 +806,14 @@
                 class="bg-slate-50 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700"
               >
                 <tr>
-                  <th class="px-3 py-2.5 font-semibold">{$_("Correlation.colNodePolling1")}</th>
-                  <th class="px-3 py-2.5 font-semibold">{$_("Correlation.colNodePolling2")}</th>
-                  <th class="px-3 py-2.5 font-semibold">{$_("Correlation.colVars")}</th>
-                  <th class="px-3 py-2.5 font-semibold">
+                  <th class="px-3 py-2.5 font-semibold whitespace-nowrap">{$_("Correlation.colNodePolling1")}</th>
+                  <th class="px-3 py-2.5 font-semibold whitespace-nowrap">{$_("Correlation.colNodePolling2")}</th>
+                  <th class="px-3 py-2.5 font-semibold whitespace-nowrap">{$_("Correlation.colVars")}</th>
+                  <th class="px-3 py-2.5 font-semibold whitespace-nowrap">
                     <button
                       type="button"
                       onclick={() => toggleSort("score")}
-                      class="inline-flex items-center gap-1 hover:text-blue-600 dark:hover:text-blue-400"
+                      class="inline-flex items-center gap-1 whitespace-nowrap hover:text-blue-600 dark:hover:text-blue-400"
                     >
                       {$_("Correlation.colScore")}
                       {#if sortCol === "score"}
@@ -823,11 +823,11 @@
                       {/if}
                     </button>
                   </th>
-                  <th class="px-3 py-2.5 font-semibold">
+                  <th class="px-3 py-2.5 font-semibold whitespace-nowrap">
                     <button
                       type="button"
                       onclick={() => toggleSort("pValue")}
-                      class="inline-flex items-center gap-1 hover:text-blue-600 dark:hover:text-blue-400"
+                      class="inline-flex items-center gap-1 whitespace-nowrap hover:text-blue-600 dark:hover:text-blue-400"
                     >
                       {$_("Correlation.colPValue")}
                       {#if sortCol === "pValue"}
@@ -837,11 +837,11 @@
                       {/if}
                     </button>
                   </th>
-                  <th class="px-3 py-2.5 font-semibold">
+                  <th class="px-3 py-2.5 font-semibold whitespace-nowrap">
                     <button
                       type="button"
                       onclick={() => toggleSort("lag")}
-                      class="inline-flex items-center gap-1 hover:text-blue-600 dark:hover:text-blue-400"
+                      class="inline-flex items-center gap-1 whitespace-nowrap hover:text-blue-600 dark:hover:text-blue-400"
                     >
                       {$_("Correlation.colLag")}
                       {#if sortCol === "lag"}
@@ -851,11 +851,11 @@
                       {/if}
                     </button>
                   </th>
-                  <th class="px-3 py-2.5 font-semibold">
+                  <th class="px-3 py-2.5 font-semibold whitespace-nowrap">
                     <button
                       type="button"
                       onclick={() => toggleSort("samples")}
-                      class="inline-flex items-center gap-1 hover:text-blue-600 dark:hover:text-blue-400"
+                      class="inline-flex items-center gap-1 whitespace-nowrap hover:text-blue-600 dark:hover:text-blue-400"
                     >
                       {$_("Correlation.colSamples")}
                       {#if sortCol === "samples"}
@@ -865,7 +865,7 @@
                       {/if}
                     </button>
                   </th>
-                  <th class="px-3 py-2.5 font-semibold text-right">{$_("Correlation.colActions")}</th>
+                  <th class="px-3 py-2.5 font-semibold text-right whitespace-nowrap">{$_("Correlation.colActions")}</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
@@ -874,33 +874,33 @@
                     class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer"
                     onclick={() => inspectDiscoveredPair(item)}
                   >
-                    <td class="px-3 py-2">
+                    <td class="px-3 py-2 min-w-[180px]">
                       <div class="font-medium text-slate-800 dark:text-slate-200">{item.NodeName1}</div>
                       <div class="text-slate-500 dark:text-slate-400">{item.PollingName1}</div>
                     </td>
-                    <td class="px-3 py-2">
+                    <td class="px-3 py-2 min-w-[180px]">
                       <div class="font-medium text-slate-800 dark:text-slate-200">{item.NodeName2}</div>
                       <div class="text-slate-500 dark:text-slate-400">{item.PollingName2}</div>
                     </td>
-                    <td class="px-3 py-2 font-mono text-[11px] text-slate-600 dark:text-slate-300">
+                    <td class="px-3 py-2 font-mono text-[11px] text-slate-600 dark:text-slate-300 whitespace-nowrap">
                       {item.BestVar1} ↔ {item.BestVar2}
                     </td>
-                    <td class="px-3 py-2">
+                    <td class="px-3 py-2 whitespace-nowrap">
                       <span
-                        class="inline-flex items-center px-2 py-0.5 rounded border font-mono font-semibold {getScoreBadgeClass(
+                        class="inline-flex items-center px-2 py-0.5 rounded border font-mono font-semibold tabular-nums {getScoreBadgeClass(
                           item.AbsScore,
                         )}"
                       >
                         {item.Score.toFixed(4)}
                       </span>
                     </td>
-                    <td class="px-3 py-2 font-mono text-slate-600 dark:text-slate-400">
+                    <td class="px-3 py-2 font-mono text-slate-600 dark:text-slate-400 whitespace-nowrap tabular-nums">
                       {formatPValue(item.PValue)}
                     </td>
-                    <td class="px-3 py-2 font-mono text-slate-600 dark:text-slate-400">
+                    <td class="px-3 py-2 font-mono text-slate-600 dark:text-slate-400 whitespace-nowrap tabular-nums">
                       {item.BestLagSec !== 0 ? `${item.BestLagSec > 0 ? "+" : ""}${item.BestLagSec}s` : "0s"}
                     </td>
-                    <td class="px-3 py-2 font-mono text-slate-600 dark:text-slate-400">
+                    <td class="px-3 py-2 font-mono text-slate-600 dark:text-slate-400 whitespace-nowrap tabular-nums">
                       {item.Samples}
                     </td>
                     <td class="px-3 py-2 text-right whitespace-nowrap">

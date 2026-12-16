@@ -29,7 +29,7 @@
     aria-modal="true"
   >
     <div
-      class="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden"
+      class="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-[96vw] max-w-[1440px] h-[92vh] flex flex-col overflow-hidden"
     >
       <!-- Header -->
       <div
