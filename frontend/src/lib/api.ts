@@ -2049,7 +2049,8 @@ export interface PollingTemplateEnt {
 }
 
 export async function fetchPollingTemplates(lang = ''): Promise<PollingTemplateEnt[]> {
-  const q = lang ? `?lang=${encodeURIComponent(lang)}` : '';
+  const effectiveLang = lang || get(locale) || '';
+  const q = effectiveLang ? `?lang=${encodeURIComponent(effectiveLang)}` : '';
   const res = await apiFetch(`${API_BASE}/polling/templates${q}`);
   if (!res.ok) throw new Error(`Fetch polling templates failed: ${res.statusText}`);
   const list = await res.json();
@@ -2057,17 +2058,19 @@ export async function fetchPollingTemplates(lang = ''): Promise<PollingTemplateE
 }
 
 export async function fetchPollingTemplate(id: number, lang = ''): Promise<PollingTemplateEnt> {
-  const q = lang ? `?lang=${encodeURIComponent(lang)}` : '';
+  const effectiveLang = lang || get(locale) || '';
+  const q = effectiveLang ? `?lang=${encodeURIComponent(effectiveLang)}` : '';
   const res = await apiFetch(`${API_BASE}/polling/template/${id}${q}`);
   if (!res.ok) throw new Error(`Fetch polling template failed: ${res.statusText}`);
   return res.json();
 }
 
 export async function generateAutoPollings(nodeID: string, templateID: number, lang = ''): Promise<PollingEnt[]> {
+  const effectiveLang = lang || get(locale) || '';
   const res = await apiFetch(`${API_BASE}/polling/auto`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ nodeID, templateID, lang }),
+    body: JSON.stringify({ nodeID, templateID, lang: effectiveLang }),
   });
   if (!res.ok) throw new Error(`Generate auto pollings failed: ${res.statusText}`);
   const list = await res.json();

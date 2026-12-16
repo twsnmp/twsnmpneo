@@ -438,7 +438,7 @@
         </div>
 
         <!-- Table list -->
-        <div class="flex-1 overflow-y-auto p-4">
+        <div class="flex-1 overflow-y-auto p-2.5">
           {#if isLoading}
             <div class="flex justify-center items-center py-20 text-slate-400">
               {$_("common.loading") || "読み込み中..."}
@@ -449,13 +449,13 @@
             </div>
           {:else}
             <div class="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden bg-white dark:bg-slate-950/40">
-              <table class="w-full text-left border-collapse text-xs">
+              <table class="w-full table-fixed text-left border-collapse text-xs">
                 <thead
                   class="bg-slate-100/70 dark:bg-slate-800/60 text-slate-600 dark:text-slate-400 font-semibold border-b border-slate-200 dark:border-slate-800 select-none"
                 >
                   <tr>
                     <th
-                      class="px-3 py-2.5 w-16 cursor-pointer hover:bg-slate-200/50"
+                      class="px-2.5 py-1.5 w-14 cursor-pointer hover:bg-slate-200/50"
                       onclick={() => handleSort("ID")}
                     >
                       <div class="flex items-center gap-1">
@@ -464,7 +464,7 @@
                       </div>
                     </th>
                     <th
-                      class="px-3 py-2.5 w-72 cursor-pointer hover:bg-slate-200/50"
+                      class="px-2.5 py-1.5 w-64 cursor-pointer hover:bg-slate-200/50"
                       onclick={() => handleSort("Name")}
                     >
                       <div class="flex items-center gap-1">
@@ -473,7 +473,7 @@
                       </div>
                     </th>
                     <th
-                      class="px-3 py-2.5 w-28 cursor-pointer hover:bg-slate-200/50"
+                      class="px-2.5 py-1.5 w-24 cursor-pointer hover:bg-slate-200/50"
                       onclick={() => handleSort("Type")}
                     >
                       <div class="flex items-center gap-1">
@@ -482,7 +482,7 @@
                       </div>
                     </th>
                     <th
-                      class="px-3 py-2.5 w-36 cursor-pointer hover:bg-slate-200/50"
+                      class="px-2.5 py-1.5 w-32 cursor-pointer hover:bg-slate-200/50"
                       onclick={() => handleSort("Mode")}
                     >
                       <div class="flex items-center gap-1">
@@ -490,7 +490,7 @@
                         <ArrowUpDown class="h-3 w-3 opacity-60" />
                       </div>
                     </th>
-                    <th class="px-3 py-2.5">{$_("list.col.descr")}</th>
+                    <th class="px-2.5 py-1.5">{$_("list.col.descr")}</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 dark:divide-slate-800/60">
@@ -502,7 +502,7 @@
                       onclick={() => (selectedId = t.ID)}
                       ondblclick={handleApply}
                     >
-                      <td class="px-3 py-2.5 font-mono">
+                      <td class="px-2.5 py-1.5 font-mono">
                         {#if selectedId === t.ID}
                           <div class="flex items-center gap-1 font-bold text-blue-600 dark:text-blue-400">
                             <CheckCircle2 class="h-3.5 w-3.5 fill-blue-600 text-white dark:fill-blue-400 dark:text-slate-950 shrink-0" />
@@ -512,21 +512,24 @@
                           <span class="text-slate-400 dark:text-slate-500">{t.ID}</span>
                         {/if}
                       </td>
-                      <td class="px-3 py-2.5 font-semibold">
-                        <div class="flex items-center gap-1.5">
-                          <span class={selectedId === t.ID ? "text-blue-900 dark:text-blue-200 font-bold" : "text-slate-900 dark:text-slate-100"}>
+                      <td class="px-2.5 py-1.5 font-semibold">
+                        <div class="flex items-center gap-1.5 min-w-0">
+                          <span
+                            class="truncate {selectedId === t.ID ? 'text-blue-900 dark:text-blue-200 font-bold' : 'text-slate-900 dark:text-slate-100'}"
+                            title={t.Name}
+                          >
                             {t.Name}
                           </span>
                           {#if t.AutoParam}
                             <span
-                              class="rounded px-1.5 py-0.2 text-[9px] bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30 whitespace-nowrap"
+                              class="rounded px-1.5 py-0.2 text-[9px] bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30 whitespace-nowrap shrink-0"
                             >
                               {$_("AddPolling.autoExpandBadge") || "自動展開"}
                             </span>
                           {/if}
                         </div>
                       </td>
-                      <td class="px-3 py-2.5 whitespace-nowrap">
+                      <td class="px-2.5 py-1.5 whitespace-nowrap">
                         <span
                           class="inline-block rounded px-2 py-0.5 text-[10px] font-bold uppercase transition-colors {selectedId === t.ID
                             ? 'bg-blue-600 dark:bg-blue-500 text-white border border-blue-600 dark:border-blue-400 shadow-sm'
@@ -535,10 +538,16 @@
                           {renderPollingType(t.Type)}
                         </span>
                       </td>
-                      <td class="px-3 py-2.5 font-mono {selectedId === t.ID ? 'text-blue-900 dark:text-blue-200 font-semibold' : 'text-slate-500 dark:text-slate-400'}">
+                      <td
+                        class="px-2.5 py-1.5 font-mono truncate {selectedId === t.ID ? 'text-blue-900 dark:text-blue-200 font-semibold' : 'text-slate-500 dark:text-slate-400'}"
+                        title={t.Mode || "-"}
+                      >
                         {t.Mode || "-"}
                       </td>
-                      <td class="px-3 py-2.5 {selectedId === t.ID ? 'text-blue-950 dark:text-blue-100 font-medium' : 'text-slate-600 dark:text-slate-300'}">
+                      <td
+                        class="px-2.5 py-1.5 truncate {selectedId === t.ID ? 'text-blue-950 dark:text-blue-100 font-medium' : 'text-slate-600 dark:text-slate-300'}"
+                        title={t.Descr}
+                      >
                         {t.Descr}
                       </td>
                     </tr>
