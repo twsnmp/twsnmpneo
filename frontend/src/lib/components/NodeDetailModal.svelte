@@ -602,6 +602,15 @@
     rmonPageSize === -1 ? 1 : Math.max(1, Math.ceil(sortedRmon.length / rmonPageSize))
   );
 
+  // Clamp pagination pages if total pages shrink dynamically
+  $effect(() => {
+    if (portsPage > portsTotalPages) portsPage = portsTotalPages;
+    if (pollPage > pollTotalPages) pollPage = pollTotalPages;
+    if (logsPage > logsTotalPages) logsPage = logsTotalPages;
+    if (hrPage > hrTotalPages) hrPage = hrTotalPages;
+    if (rmonPage > rmonTotalPages) rmonPage = rmonTotalPages;
+  });
+
   function handleRmonSort(col: string) {
     if (rmonSortCol === col) {
       rmonSortDir = rmonSortDir === "asc" ? "desc" : "asc";
@@ -729,6 +738,11 @@
         untrack(() => {
           // Reset states
           activeTab = initialTab as TabType;
+          portsPage = 1;
+          pollPage = 1;
+          logsPage = 1;
+          hrPage = 1;
+          rmonPage = 1;
           realPorts = [];
           hostResource = null;
           isHostResourceLoaded = false;
