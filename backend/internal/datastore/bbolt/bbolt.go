@@ -2085,6 +2085,8 @@ func (s *Store) QueryEventLogs(ctx context.Context, filter datastore.EventLogFil
 			return getLevelNum(evLower) >= 2
 		case "warn", "warn+", "1":
 			return getLevelNum(evLower) >= 1
+		case "normal":
+			return evLower == "normal" || evLower == "repair"
 		default:
 			return evLower == targetLevel
 		}

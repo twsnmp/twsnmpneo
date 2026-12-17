@@ -311,6 +311,32 @@ func TestStore_EventLogs(t *testing.T) {
 		t.Fatalf("query high level logs failed: %v, count=%d", err, len(qHigh))
 	}
 
+	// Query with normal level should include both normal and repair
+	evNormal := &datastore.EventLogEnt{
+		Time:     time.Now().UnixNano() + 1000,
+		Type:     "polling",
+		Level:    "normal",
+		NodeName: "Node C",
+		Event:    "Status Normal",
+	}
+	evRepair := &datastore.EventLogEnt{
+		Time:     time.Now().UnixNano() + 2000,
+		Type:     "polling",
+		Level:    "repair",
+		NodeName: "Node B",
+		Event:    "Ping Repaired",
+	}
+	if err := store.AddEventLog(ctx, evNormal); err != nil {
+		t.Fatalf("add evNormal failed: %v", err)
+	}
+	if err := store.AddEventLog(ctx, evRepair); err != nil {
+		t.Fatalf("add evRepair failed: %v", err)
+	}
+	qNormal, err := store.QueryEventLogs(ctx, datastore.EventLogFilter{Level: "normal"})
+	if err != nil || len(qNormal) != 2 {
+		t.Fatalf("query normal level logs failed: err=%v, count=%d (expected 2)", err, len(qNormal))
+	}
+
 	// Query with keyword filter
 	qCPU, err := store.QueryEventLogs(ctx, datastore.EventLogFilter{Filter: "CPU"})
 	if err != nil || len(qCPU) != 1 || qCPU[0].Event != "High CPU" {
