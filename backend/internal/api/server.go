@@ -3092,6 +3092,8 @@ func NewServer(cfg Config) (*Server, error) {
 			}
 			return c.JSON(http.StatusOK, counts)
 		})
+
+		registerSyslogAnalyzeRoutes(apiGroup, cfg)
 	}
 
 	if cfg.Store != nil {

@@ -5205,3 +5205,125 @@ export async function fetchAllowedSSHCommands(): Promise<AllowedSSHCommandsResp>
 
 
 
+
+export interface SyslogAnalyzeInput {
+  Time: number;
+  Host: string;
+  Tag: string;
+  Severity: number;
+  Facility: number;
+  Message: string;
+}
+
+export interface SyslogAnomalyItem extends SyslogAnalyzeInput {
+  Score: number;
+}
+
+export interface SyslogAnomalyResp {
+  DurationMs: number;
+  Logs: SyslogAnomalyItem[];
+}
+
+export interface SigmaPackInfo {
+  name: string;
+  rule_count: number;
+}
+
+export interface SigmaRuleCount {
+  ID: string;
+  Title: string;
+  Level: string;
+  Source: string;
+  Count: number;
+  Tags: string[];
+}
+
+export interface SigmaTagCount {
+  Tag: string;
+  Category: string;
+  Count: number;
+}
+
+export interface SigmaTimelinePoint {
+  Time: number;
+  Count: number;
+  Critical: number;
+  High: number;
+  Medium: number;
+  Low: number;
+  Info: number;
+}
+
+export interface SigmaHitItem {
+  Time: number;
+  RuleID: string;
+  Title: string;
+  Level: string;
+  Source: string;
+  LogSource: string;
+  Tags: string[];
+  Host: string;
+  Tag: string;
+  Message: string;
+  Log: string;
+  IsCompliance: boolean;
+}
+
+export interface SigmaReportResp {
+  Stats: {
+    TotalLogs: number;
+    HitLogs: number;
+    TotalDetections: number;
+    ActiveRules: number;
+    Critical: number;
+    High: number;
+    Medium: number;
+    Low: number;
+    Informational: number;
+    ComplianceHits: number;
+    TopRules: SigmaRuleCount[];
+    TopTags: SigmaTagCount[];
+    Timeline: SigmaTimelinePoint[];
+  };
+  Items: SigmaHitItem[];
+}
+
+export async function calculateSyslogAnomaly(
+  logs: SyslogAnalyzeInput[],
+  algo: string,
+  vmode: string
+): Promise<SyslogAnomalyResp> {
+  const res = await apiFetch(`${API_BASE}/log/syslog/anomaly`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ logs, algo, vmode }),
+  });
+  if (!res.ok) {
+    throw new Error(`Failed to calculate syslog anomaly: ${res.statusText}`);
+  }
+  return await res.json();
+}
+
+export async function getSigmaPacks(): Promise<SigmaPackInfo[]> {
+  const res = await apiFetch(`${API_BASE}/log/syslog/sigma/packs`);
+  if (!res.ok) {
+    return [];
+  }
+  return await res.json();
+}
+
+export async function analyzeSigmaLogs(
+  logs: SyslogAnalyzeInput[],
+  packs: string[],
+  rules: string[] = []
+): Promise<SigmaReportResp> {
+  const res = await apiFetch(`${API_BASE}/log/syslog/sigma/analyze`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ logs, packs, rules }),
+  });
+  if (!res.ok) {
+    throw new Error(`Failed to analyze sigma logs: ${res.statusText}`);
+  }
+  return await res.json();
+}

@@ -465,8 +465,9 @@
   <!-- Analytics Report Modal -->
   <LogReportModal
     bind:show={showReportModal}
-    logs={structuredLogs.map((l) => l.raw)}
+    logs={filteredLogs}
     logCategory={activeTab}
+    {sflowCounter}
   />
 
   <!-- AI Analysis Modal -->

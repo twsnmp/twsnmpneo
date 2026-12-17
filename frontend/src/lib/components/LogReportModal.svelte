@@ -29,16 +29,26 @@
   import { _, locale } from "svelte-i18n";
   import AIMarkdown from "./common/AIMarkdown.svelte";
   import AnimatedCatLogo from "./common/AnimatedCatLogo.svelte";
+  import SyslogReportModal from "./logreports/SyslogReportModal.svelte";
+  import TrapReportModal from "./logreports/TrapReportModal.svelte";
+  import NetFlowReportModal from "./logreports/NetFlowReportModal.svelte";
+  import SFlowReportModal from "./logreports/SFlowReportModal.svelte";
+  import SFlowCounterReportModal from "./logreports/SFlowCounterReportModal.svelte";
+  import ArpReportModal from "./logreports/ArpReportModal.svelte";
 
   let {
     show = $bindable(false),
     logs = [],
     logCategory = "event",
+    sflowCounter = false,
   }: {
     show: boolean;
     logs: any[];
     logCategory: string;
+    sflowCounter?: boolean;
   } = $props();
+
+  const eventLogs = $derived((logs || []).map((l) => l?.raw ?? l));
 
   type ReportTab = "downtime" | "state" | "heatmap" | "nodes" | "ai";
   let activeTab = $state<ReportTab>("downtime");
@@ -65,19 +75,19 @@
     if (!show) return;
 
     if (activeTab === "downtime") {
-      downtimeStats = calcEventLogDowntimeAndSLA(logs);
+      downtimeStats = calcEventLogDowntimeAndSLA(eventLogs);
       showEventLogDowntimeChart("reportDowntimeChart", downtimeStats.nodeStats);
     } else if (activeTab === "state") {
-      showEventLogStateChart("reportStateChart", logs);
+      showEventLogStateChart("reportStateChart", eventLogs);
     } else if (activeTab === "heatmap") {
-      showLogHeatmap("reportHeatmapChart", logs);
+      showLogHeatmap("reportHeatmapChart", eventLogs);
     } else if (activeTab === "nodes") {
-      showEventLogNodeChart("reportNodesChart", logs);
+      showEventLogNodeChart("reportNodesChart", eventLogs);
     }
   };
 
   $effect(() => {
-    if (show) {
+    if (show && logCategory === "event") {
       initCharts();
     }
   });
@@ -91,7 +101,7 @@
     aiLoading = true;
     aiSummary = "";
     try {
-      const stats = calcEventLogDowntimeAndSLA(logs);
+      const stats = calcEventLogDowntimeAndSLA(eventLogs);
       const isJa = aiLanguage === "ja";
 
       const topNodes = stats.nodeStats.slice(0, 5).map((n) =>
@@ -149,7 +159,7 @@
   };
 
   const exportReportCSV = () => {
-    const stats = calcEventLogDowntimeAndSLA(logs);
+    const stats = calcEventLogDowntimeAndSLA(eventLogs);
     let csv = $_('logReport.csvHeader');
     csv += stats.nodeStats
       .map((n) => `"${n.nodeName}","${n.sla.toFixed(3)}%","${n.count}","${n.totalDowntimeSec}","${n.maxDowntimeSec}","${n.ongoing ? $_('logReport.ongoing') : n.currentLevel}"`)
@@ -163,9 +173,21 @@
   };
 </script>
 
-{#if show}
+{#if show && logCategory === "syslog"}
+  <SyslogReportModal bind:show {logs} />
+{:else if show && logCategory === "trap"}
+  <TrapReportModal bind:show {logs} />
+{:else if show && logCategory === "netflow"}
+  <NetFlowReportModal bind:show {logs} />
+{:else if show && logCategory === "sflow" && sflowCounter}
+  <SFlowCounterReportModal bind:show {logs} />
+{:else if show && logCategory === "sflow"}
+  <SFlowReportModal bind:show {logs} />
+{:else if show && logCategory === "arp"}
+  <ArpReportModal bind:show {logs} />
+{:else if show}
   <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-150">
-    <div class="flex h-[90vh] w-full max-w-5xl flex-col rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden text-slate-800 dark:text-slate-100">
+    <div class="flex h-[90vh] w-[95vw] max-w-7xl flex-col rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden text-slate-800 dark:text-slate-100">
       <!-- Header -->
       <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 px-6 py-4 bg-slate-50 dark:bg-slate-950/70">
         <div class="flex items-center gap-3">
@@ -242,9 +264,9 @@
         <button
           type="button"
           onclick={() => handleTabChange("ai")}
-          class="flex items-center gap-2 border-b-2 px-4 py-2.5 text-xs font-semibold transition-all cursor-pointer {activeTab === 'ai' ? 'border-pink-500 text-pink-600 dark:text-pink-400 font-bold' : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'}"
+          class="flex items-center gap-2 border-b-2 px-4 py-2.5 text-xs font-semibold transition-all cursor-pointer {activeTab === 'ai' ? 'border-cyan-500 text-cyan-600 dark:text-cyan-400 font-bold' : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'}"
         >
-          <Sparkles class="h-4 w-4 text-pink-500 dark:text-pink-400" />
+          <Sparkles class="h-4 w-4 text-cyan-500 dark:text-cyan-400" />
           <span>{$_('logReport.tabAi')}</span>
         </button>
       </div>
@@ -366,9 +388,9 @@
         {:else if activeTab === "ai"}
           <div class="space-y-4">
             <!-- Condition Setting & Action Bar -->
-            <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-pink-500/20 bg-pink-500/5 p-4">
+            <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-cyan-500/20 bg-cyan-500/5 p-4">
               <div class="flex flex-wrap items-center gap-4">
-                <div class="flex items-center gap-2.5 text-xs text-pink-600 dark:text-pink-300 font-semibold">
+                <div class="flex items-center gap-2.5 text-xs text-cyan-600 dark:text-cyan-400 font-semibold">
                   <Sparkles class="h-4 w-4" />
                   <span>{$_('logReport.aiSectionTitle')}</span>
                 </div>
@@ -377,15 +399,15 @@
                   <!-- Language Toggle (Japanese UI) -->
                   <div class="flex items-center gap-2 text-xs">
                     <span class="flex items-center gap-1 font-semibold text-slate-600 dark:text-slate-300">
-                      <Languages class="h-3.5 w-3.5 text-pink-500" />
+                      <Languages class="h-3.5 w-3.5 text-cyan-500" />
                       <span>{$_('logReport.aiQueryLanguage') || '回答言語'}:</span>
                     </span>
-                    <div class="inline-flex rounded-lg border border-pink-300/40 dark:border-pink-800/40 p-0.5 bg-white dark:bg-slate-900 shadow-xs">
+                    <div class="inline-flex rounded-lg border border-slate-300 dark:border-slate-700 p-0.5 bg-white dark:bg-slate-800 shadow-xs">
                       <button
                         type="button"
                         disabled={aiLoading}
                         onclick={() => (aiLanguage = "ja")}
-                        class="px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer {aiLanguage === 'ja' ? 'bg-pink-600 text-white shadow-xs font-semibold' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'}"
+                        class="px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer {aiLanguage === 'ja' ? 'bg-cyan-600 text-white shadow-xs font-semibold' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'}"
                       >
                         {$_('logReport.aiLangJa') || '日本語'}
                       </button>
@@ -393,7 +415,7 @@
                         type="button"
                         disabled={aiLoading}
                         onclick={() => (aiLanguage = "en")}
-                        class="px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer {aiLanguage === 'en' ? 'bg-pink-600 text-white shadow-xs font-semibold' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'}"
+                        class="px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer {aiLanguage === 'en' ? 'bg-cyan-600 text-white shadow-xs font-semibold' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'}"
                       >
                         {$_('logReport.aiLangEn') || '英語 (English)'}
                       </button>
@@ -423,7 +445,7 @@
                   type="button"
                   onclick={runAIReport}
                   disabled={aiLoading}
-                  class="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-pink-600 to-rose-600 hover:from-pink-500 hover:to-rose-500 disabled:opacity-50 text-white px-4 py-2 text-xs font-bold transition-all shadow-md shadow-pink-600/20 cursor-pointer active:scale-95"
+                  class="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-600 to-teal-600 hover:from-cyan-500 hover:to-teal-500 disabled:opacity-50 text-white px-4 py-2 text-xs font-bold transition-all shadow-md shadow-cyan-600/20 cursor-pointer active:scale-95"
                 >
                   <Sparkles class="h-3.5 w-3.5" />
                   <span>{aiSummary ? ($_('logReport.btnReanalyze') || '再分析') : ($_('logReport.aiStartReport') || 'AIレポート生成を実行')}</span>
@@ -438,7 +460,7 @@
                 <div class="flex flex-col items-center justify-center py-16 space-y-4">
                   <AnimatedCatLogo mode="loading" size="lg" />
                   <div class="text-center space-y-1.5 max-w-md">
-                    <p class="text-sm font-bold text-pink-600 dark:text-pink-400 animate-pulse">
+                    <p class="text-sm font-bold text-cyan-600 dark:text-cyan-400 animate-pulse">
                       {aiLanguage === 'ja' ? $_('logReport.aiAnalyzing') : 'Multi-LLM reasoning in progress... Analyzing log statistics.'}
                     </p>
                     <p class="text-xs text-slate-400">
@@ -451,7 +473,7 @@
               {:else}
                 <!-- Idle Guidance -->
                 <div class="flex flex-col items-center justify-center py-20 text-center space-y-3">
-                  <div class="p-3 rounded-2xl bg-pink-50 dark:bg-pink-950/40 text-pink-500 border border-pink-200 dark:border-pink-800/50">
+                  <div class="p-3 rounded-2xl bg-cyan-50 dark:bg-cyan-950/40 text-cyan-500 border border-cyan-200 dark:border-cyan-800/50">
                     <Sparkles class="h-8 w-8" />
                   </div>
                   <div class="space-y-1 max-w-md">

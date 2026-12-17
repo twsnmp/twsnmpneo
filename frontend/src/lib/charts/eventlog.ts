@@ -221,6 +221,9 @@ export const showLogHeatmap = (dom: HTMLElement | string, logs: any[]): echarts.
   const el = typeof dom === 'string' ? document.getElementById(dom) : dom;
   if (!el) return undefined;
 
+  const existing = echarts.getInstanceByDom(el);
+  if (existing) existing.dispose();
+
   const dark = isDarkMode();
   const chart = echarts.init(el, dark ? 'dark' : undefined);
   const isJa = getIsJa();
