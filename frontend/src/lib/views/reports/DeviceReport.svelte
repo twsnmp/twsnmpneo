@@ -114,15 +114,19 @@
     }
 
     for (const n of nodes) {
-      const cleanMAC = (n.mac || "").toUpperCase();
+      const cleanMAC = (n.mac || "").trim().toUpperCase();
       const matchedArp = (n.ip ? arpByIP.get(n.ip) : undefined) || (cleanMAC ? arpByMAC.get(cleanMAC) : undefined);
+      const mac = n.mac || (matchedArp?.MAC ?? "");
+      const hasMac = Boolean(mac && mac.trim() !== "" && mac.trim() !== "-");
       list.push({
         id: n.id,
         nodeId: n.id,
         name: n.name,
         ip: n.ip,
-        mac: n.mac || (matchedArp?.MAC ?? ""),
-        vendor: (n as any).vendor || (n as any).Vendor || (matchedArp?.Vendor ?? getVendor(n.mac || matchedArp?.MAC || "")),
+        mac,
+        vendor: hasMac
+          ? ((n as any).vendor || (n as any).Vendor || matchedArp?.Vendor || getVendor(mac))
+          : "-",
         addr_mode: (n as any).addr_mode || "IP",
         state: n.state,
         isManaged: true,
@@ -134,15 +138,17 @@
     }
 
     for (const a of arpList) {
-      const cleanMAC = (a.MAC || "").toUpperCase();
+      const cleanMAC = (a.MAC || "").trim().toUpperCase();
       if (!seenIPs.has(a.IP) && (!cleanMAC || !seenMACs.has(cleanMAC))) {
+        const mac = a.MAC || "";
+        const hasMac = Boolean(mac && mac.trim() !== "" && mac.trim() !== "-");
         list.push({
           id: `arp-${a.IP}`,
           nodeId: a.NodeID || "",
           name: a.Vendor ? a.Vendor : $_("report.unmanagedDeviceName", { values: { ip: a.IP } }),
           ip: a.IP,
-          mac: a.MAC || "",
-          vendor: a.Vendor || getVendor(a.MAC || ""),
+          mac,
+          vendor: hasMac ? (a.Vendor || getVendor(mac)) : "-",
           addr_mode: "ARP",
           state: "info",
           isManaged: false,
@@ -154,26 +160,25 @@
       }
     }
 
-    // Duplicate detection across full IP/MAC dataset
-    const ipCounts = new Map<string, number>();
-    const macCounts = new Map<string, number>();
+    // Duplicate detection: only when different MAC addresses are detected for the same IP address
+    const ipMacs = new Map<string, Set<string>>();
     for (const d of list) {
-      if (d.ip && d.ip !== "0.0.0.0") {
-        ipCounts.set(d.ip, (ipCounts.get(d.ip) || 0) + 1);
-      }
-      if (d.mac && d.mac !== "-") {
-        const m = d.mac.toUpperCase();
-        macCounts.set(m, (macCounts.get(m) || 0) + 1);
+      const m = (d.mac || "").trim().toUpperCase();
+      if (d.ip && d.ip !== "0.0.0.0" && m && m !== "-") {
+        if (!ipMacs.has(d.ip)) {
+          ipMacs.set(d.ip, new Set<string>());
+        }
+        ipMacs.get(d.ip)!.add(m);
       }
     }
 
     // Determine state for each device
     for (const d of list) {
-      const m = (d.mac || "").toUpperCase();
-      const isDup = (d.ip && (ipCounts.get(d.ip) || 0) > 1) || Boolean(m && m !== "-" && (macCounts.get(m) || 0) > 1);
+      const m = (d.mac || "").trim().toUpperCase();
+      const isDup = Boolean(d.ip && d.ip !== "0.0.0.0" && (ipMacs.get(d.ip)?.size || 0) > 1);
       const isDhcpErr = !d.ip || d.ip.startsWith("169.254.") || d.ip === "0.0.0.0";
       const isIpChg = arpChanges.changeIP.has(d.ip);
-      const isMacChg = Boolean(m && arpChanges.changeMAC.has(m));
+      const isMacChg = Boolean(m && m !== "-" && arpChanges.changeMAC.has(m));
 
       let addressState: "duplicate" | "dhcpError" | "ipChanged" | "macChanged" | "normal" = "normal";
       if (isDup) {
@@ -284,8 +289,8 @@
 
     const vendorMap = new Map<string, number>();
     for (const d of allDevices) {
-      const v = d.vendor || "Unknown";
-      vendorMap.set(v, (vendorMap.get(v) || 0) + 1);
+      if (!d.vendor || d.vendor === "-") continue;
+      vendorMap.set(d.vendor, (vendorMap.get(d.vendor) || 0) + 1);
     }
     const topVendors = Array.from(vendorMap.entries())
       .sort((a, b) => b[1] - a[1])
@@ -441,7 +446,7 @@
   };
 
   export function exportCSV(): void {
-    const csv = "State,IP,MAC,Node,Vendor,LastChange,FirstTime,LastTime,Managed\n" + sortedDevices.map((n) => `"${n.addressState}","${n.ip}","${n.mac || ''}","${n.name}","${n.vendor || getVendor(n.mac || '')}","${n.lastChangeTime > 0 ? formatTimeStr(n.lastChangeTime) : ''}","${n.firstTime > 0 ? formatTimeStr(n.firstTime) : ''}","${n.lastTime > 0 ? formatTimeStr(n.lastTime) : ''}","${n.isManaged ? 'yes' : 'no'}"`).join("\n");
+    const csv = "State,IP,MAC,Node,Vendor,LastChange,FirstTime,LastTime,Managed\n" + sortedDevices.map((n) => `"${n.addressState}","${n.ip}","${n.mac || ''}","${n.name}","${n.vendor || '-'}","${n.lastChangeTime > 0 ? formatTimeStr(n.lastChangeTime) : ''}","${n.firstTime > 0 ? formatTimeStr(n.firstTime) : ''}","${n.lastTime > 0 ? formatTimeStr(n.lastTime) : ''}","${n.isManaged ? 'yes' : 'no'}"`).join("\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
@@ -722,8 +727,8 @@
               <td class="py-1 px-2 font-sans font-medium text-slate-900 dark:text-slate-100 text-[11px] max-w-[140px] truncate" title={d.name}>
                 {d.name}
               </td>
-              <td class="py-1 px-2 font-sans text-slate-700 dark:text-slate-300 text-[11px] max-w-[160px] truncate" title={d.vendor}>
-                {d.vendor}
+              <td class="py-1 px-2 font-sans text-slate-700 dark:text-slate-300 text-[11px] max-w-[160px] truncate" title={d.vendor || "-"}>
+                {d.vendor || "-"}
               </td>
               <td class="py-1 px-2 font-mono text-[10px] text-slate-500 whitespace-nowrap">
                 {d.lastChangeTime > 0 ? formatTimeStr(d.lastChangeTime) : "-"}
