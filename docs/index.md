@@ -89,6 +89,8 @@ brew install twsnmp/tap/twsnmpneo
 twsnmpneo -datastore ./data -port 8080
 ```
 
+> **Note (macOS):** On macOS Sequoia and later, Local Network Privacy restricts non-bundled CLI binaries from reading the ARP table. Run with `sudo` (`sudo twsnmpneo -datastore ./data -port 8080`) when using **ARP Watch** or privileged ports (Syslog `514`, SNMP TRAP `162`).
+
 ### Windows (Standalone & Background Service)
 
 Download `twsnmpneo_windows_amd64.zip` from [GitHub Releases](https://github.com/twsnmp/twsnmpneo/releases) and register as a native Windows service:

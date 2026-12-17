@@ -125,6 +125,7 @@ docker run -d \
 brew install twsnmp/tap/twsnmpneo
 twsnmpneo -datastore ./data -port 8080
 ```
+> **注意 (macOS):** macOS Sequoia 以降ではローカルネットワークプライバシー制限により、非バンドルの CLI バイナリを一般ユーザー権限で起動すると ARP テーブルが取得できない場合があります。**ARP Watch** や特権ポート（Syslog `514`、SNMP TRAP `162`）を利用する場合は `sudo twsnmpneo -datastore ./data -port 8080` のように `sudo` 付きで起動してください。
 
 #### Windows (スタンドアロン & Windows サービス常駐)
 [GitHub Releases](https://github.com/twsnmp/twsnmpneo/releases) から `twsnmpneo_windows_amd64.zip` をダウンロード・展開し、管理者権限で実行します：

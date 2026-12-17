@@ -102,6 +102,7 @@
 ```bash
 brew install twsnmp/tap/twsnmpneo
 ```
+> **Note (macOS):** On macOS Sequoia and later, Local Network Privacy restricts non-bundled CLI binaries from reading the ARP table. Run with `sudo` (`sudo twsnmpneo ...`) when using **ARP Watch** or privileged ports (Syslog `514`, SNMP TRAP `162`).
 
 #### Shell Script (curl installer for CI & standalone)
 ```bash
