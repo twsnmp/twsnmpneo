@@ -175,3 +175,85 @@ func TestArpWatchServer_DetectionAndLogging(t *testing.T) {
 		t.Errorf("unexpected change log: %+v", changeLog)
 	}
 }
+
+func TestArpWatchServer_MacOSNonRootWarning(t *testing.T) {
+	origGOOS := arpWatchGOOS
+	origEuid := arpWatchEuid
+	t.Cleanup(func() {
+		arpWatchGOOS = origGOOS
+		arpWatchEuid = origEuid
+		ResetAllReceiverStatuses()
+	})
+	ResetAllReceiverStatuses()
+
+	ctx := context.Background()
+	tmpDir, err := os.MkdirTemp("", "twsnmpneo-arpwatch-macos-test-*")
+	if err != nil {
+		t.Fatalf("failed to create temp dir: %v", err)
+	}
+	defer os.RemoveAll(tmpDir)
+
+	store, err := bbolt.New(filepath.Join(tmpDir, "test.db"))
+	if err != nil {
+		t.Fatalf("failed to create bbolt store: %v", err)
+	}
+	defer store.Close()
+
+	server := NewArpWatchServer(ArpWatchConfig{
+		Store:   store,
+		Enabled: true,
+		Range:   "192.168.1.0/24",
+	})
+
+	// Case 1: macOS non-root with 0 parsed entries sets status warning and logs once
+	arpWatchGOOS = "darwin"
+	arpWatchEuid = func() int { return 501 }
+	server.checkMacOSPermissionWarning(ctx, 0)
+	server.checkMacOSPermissionWarning(ctx, 0)
+
+	st, ok := GetReceiverStatus("arp")
+	if !ok {
+		t.Fatal("expected receiver status for arp to be set")
+	}
+	if st.Status != "running" || st.Error == "" {
+		t.Fatalf("expected running status with warning message, got %+v", st)
+	}
+
+	evts, err := store.QueryEventLogs(ctx, datastore.EventLogFilter{
+		Type:  "arpwatch",
+		Level: "warn",
+		Limit: 10,
+	})
+	if err != nil {
+		t.Fatalf("QueryEventLogs failed: %v", err)
+	}
+	if len(evts) != 1 {
+		t.Fatalf("expected exactly 1 warning event log, got %d", len(evts))
+	}
+
+	// Case 2: recovery clears warning from receiver status
+	server.checkMacOSPermissionWarning(ctx, 2)
+	st, ok = GetReceiverStatus("arp")
+	if !ok || st.Status != "running" || st.Error != "" {
+		t.Fatalf("expected cleared warning after recovery, got %+v (ok=%v)", st, ok)
+	}
+
+	// Case 3: macOS root (euid == 0) does not warn even with 0 entries
+	arpWatchEuid = func() int { return 0 }
+	server.checkMacOSPermissionWarning(ctx, 0)
+	st, ok = GetReceiverStatus("arp")
+	if !ok || st.Error != "" {
+		t.Fatalf("expected no warning when running as root, got %+v (ok=%v)", st, ok)
+	}
+	evtsAfter, err := store.QueryEventLogs(ctx, datastore.EventLogFilter{
+		Type:  "arpwatch",
+		Level: "warn",
+		Limit: 10,
+	})
+	if err != nil {
+		t.Fatalf("QueryEventLogs failed: %v", err)
+	}
+	if len(evtsAfter) != 1 {
+		t.Fatalf("expected warning event log count to stay 1, got %d", len(evtsAfter))
+	}
+}

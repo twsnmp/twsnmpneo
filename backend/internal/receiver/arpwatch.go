@@ -22,6 +22,11 @@ import (
 	"golang.org/x/net/ipv4"
 )
 
+var (
+	arpWatchGOOS = runtime.GOOS
+	arpWatchEuid = os.Geteuid
+)
+
 // ArpWatchConfig holds configuration for the ARP Watch engine.
 type ArpWatchConfig struct {
 	Store    datastore.DataStore
@@ -41,6 +46,7 @@ type ArpWatchServer struct {
 	localCheckAddrs  []string
 	lastAddressUsage map[string]float64
 	pinger           *pinger
+	macOSPermWarned  bool
 	mu               sync.Mutex
 }
 
@@ -311,15 +317,62 @@ func (s *ArpWatchServer) checkArpTable(ctx context.Context) {
 		lines = s.getArpOutputUnix()
 	}
 
+	parsedCount := 0
 	for _, line := range lines {
 		ip, mac := parseArpLine(line)
 		if ip != "" && mac != "" {
+			parsedCount++
 			s.updateArpTable(ctx, ip, mac)
 		}
 	}
 
+	s.checkMacOSPermissionWarning(ctx, parsedCount)
 	s.checkNodeMAC(ctx)
 	s.saveArpTableToStore(ctx)
+}
+
+func (s *ArpWatchServer) checkMacOSPermissionWarning(ctx context.Context, parsedCount int) {
+	if arpWatchGOOS != "darwin" || arpWatchEuid() == 0 {
+		return
+	}
+	if parsedCount == 0 {
+		msg := i18n.Trans("macOS Local Network Privacy may be blocking ARP table access. Run with sudo to enable ARP Watch.")
+		SetReceiverStatus("arp", ReceiverStatus{
+			Status: "running",
+			Range:  s.cfg.Range,
+			Error:  msg,
+		})
+		s.mu.Lock()
+		shouldLog := !s.macOSPermWarned
+		if shouldLog {
+			s.macOSPermWarned = true
+		}
+		s.mu.Unlock()
+		if shouldLog {
+			slog.Warn("ARP Watch: no ARP entries returned on macOS (non-root); Local Network Privacy may be blocking access. Try running with sudo.")
+			if s.cfg.Store != nil {
+				_ = s.cfg.Store.AddEventLog(ctx, &datastore.EventLogEnt{
+					Time:  time.Now().UnixNano(),
+					Type:  "arpwatch",
+					Level: "warn",
+					Event: msg,
+				})
+			}
+		}
+		return
+	}
+	s.mu.Lock()
+	wasWarned := s.macOSPermWarned
+	if wasWarned {
+		s.macOSPermWarned = false
+	}
+	s.mu.Unlock()
+	if wasWarned {
+		SetReceiverStatus("arp", ReceiverStatus{
+			Status: "running",
+			Range:  s.cfg.Range,
+		})
+	}
 }
 
 // GetArpTable returns all current ARP entries from the in-memory table.

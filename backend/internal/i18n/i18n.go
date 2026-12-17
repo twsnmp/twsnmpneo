@@ -125,6 +125,9 @@ var transMap = map[string]map[string]string{
 	"Stopping ARP Watch Engine...": {
 		"ja": "ARP監視を停止しました",
 	},
+	"macOS Local Network Privacy may be blocking ARP table access. Run with sudo to enable ARP Watch.": {
+		"ja": "macOSのローカルネットワーク制限によりARPテーブルを取得できない可能性があります。sudoで起動してください。",
+	},
 	"Started Syslog receiver": {
 		"ja": "Syslog受信を開始しました",
 	},

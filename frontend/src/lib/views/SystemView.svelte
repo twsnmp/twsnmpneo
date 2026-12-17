@@ -893,6 +893,11 @@
               <AlertTriangle class="h-3.5 w-3.5 shrink-0 mt-0.5 text-rose-500" />
               <span>{recv.error}</span>
             </div>
+          {:else if recv?.error}
+            <div class="text-[11px] text-amber-600 dark:text-amber-400 font-medium break-all flex items-start gap-1">
+              <AlertTriangle class="h-3.5 w-3.5 shrink-0 mt-0.5 text-amber-500" />
+              <span>{recv.error}</span>
+            </div>
           {/if}
         {/snippet}
 
