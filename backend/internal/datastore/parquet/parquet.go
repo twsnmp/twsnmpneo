@@ -329,6 +329,10 @@ func (s *Store) warmupTotalCounts() {
 }
 
 func (s *Store) scanTotalCounts(ctx context.Context) (map[string]int64, error) {
+	return s.rescanTotalCounts(ctx, false)
+}
+
+func (s *Store) rescanTotalCounts(ctx context.Context, force bool) (map[string]int64, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -337,7 +341,7 @@ func (s *Store) scanTotalCounts(ctx context.Context) (map[string]int64, error) {
 	defer s.scanMu.Unlock()
 
 	s.cacheMu.RLock()
-	if s.totalCountLoaded {
+	if !force && s.totalCountLoaded {
 		counts := make(map[string]int64, len(s.totalCountCache))
 		for k, v := range s.totalCountCache {
 			counts[k] = v
@@ -1374,6 +1378,7 @@ func (s *Store) Rotate(retentionDays int) (int, error) {
 	}
 	cutoff := time.Now().AddDate(0, 0, -retentionDays)
 	deleted := 0
+	var deletedFiles []string
 
 	err := filepath.Walk(s.dir, func(path string, info os.FileInfo, err error) error {
 		if err != nil || info == nil || info.IsDir() {
@@ -1382,13 +1387,23 @@ func (s *Store) Rotate(retentionDays int) (int, error) {
 		if strings.HasSuffix(info.Name(), ".parquet") && info.ModTime().Before(cutoff) {
 			if rmErr := os.Remove(path); rmErr == nil {
 				deleted++
+				deletedFiles = append(deletedFiles, info.Name())
 			}
 		}
 		return nil
 	})
 	if deleted > 0 {
+		s.cacheMu.Lock()
+		for _, name := range deletedFiles {
+			delete(s.fileRowsCache, name)
+		}
+		s.totalCountLoaded = false
+		s.diskCountCache = make(map[string]cachedDiskCountEntry)
+		s.pollingLogCache = make(map[string]cachedPollingEntry)
+		s.cacheMu.Unlock()
+
 		go func() {
-			_, _ = s.scanTotalCounts(context.Background())
+			_, _ = s.rescanTotalCounts(context.Background(), true)
 		}()
 	}
 	return deleted, err

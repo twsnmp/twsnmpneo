@@ -138,6 +138,16 @@ func TestStore_Rotate(t *testing.T) {
 	})
 	_ = store.Flush()
 
+	// Populate totalCountCache before rotation
+	ctx := context.Background()
+	counts, err := store.CountByType(ctx)
+	if err != nil {
+		t.Fatalf("CountByType before rotate failed: %v", err)
+	}
+	if counts["syslog"] != 1 {
+		t.Fatalf("expected syslog count 1 before rotate, got %d", counts["syslog"])
+	}
+
 	// Age the file manually to test rotation
 	typeDir := filepath.Join(dir, "syslog")
 	entries, _ := os.ReadDir(typeDir)
@@ -155,6 +165,15 @@ func TestStore_Rotate(t *testing.T) {
 	}
 	if deleted != 1 {
 		t.Fatalf("expected 1 file deleted, got %d", deleted)
+	}
+
+	// Verify CountByType reflects deleted files instead of returning stale cache
+	countsAfter, err := store.CountByType(ctx)
+	if err != nil {
+		t.Fatalf("CountByType after rotate failed: %v", err)
+	}
+	if countsAfter["syslog"] != 0 {
+		t.Fatalf("expected syslog count 0 after rotate, got %d", countsAfter["syslog"])
 	}
 }
 
