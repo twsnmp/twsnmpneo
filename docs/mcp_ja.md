@@ -30,7 +30,7 @@ TWSNMP NEO の MCP サーバーは、最新の **Streamable HTTP** トランス�
 - **MCP 有効化**: MCP は**デフォルトで無効**（`EnableMCP: false`）です。利用するには Web UI のマップ設定で MCP を有効化する必要があります（無効時は `/api/mcp` が `404` を返却）。
 1. **IP / CIDR ホワイトリスト (`-mcpFrom` / `TWSNMP_MCPFROM` / マップ設定)**:
    - 接続元 IP アドレスや CIDR レンジをカンマ区切りで制限できます（例: `127.0.0.1, 192.168.1.50, 10.0.0.0/24`）。
-   - ループバックアドレス（`127.0.0.1`, `::1`, `localhost`）は常に許可され、未許可または送信元不明 IP からのアクセスは `401 Unauthorized` となります。
+   - 空欄時はループバックアドレス（`127.0.0.1`, `::1`, `localhost`）のみ許可され、指定時は設定した IP/CIDR のみが許可されます（ローカルからも接続する場合は `127.0.0.1` 等を明示的に含めてください）。未許可または送信元不明 IP からのアクセスは `401 Unauthorized` となります。
 2. **認証モード (`-mcpMode auth|noauth` / `TWSNMP_MCPMODE` / マップ設定)**:
    - `auth` モード（**デフォルト**）: リクエストヘッダーに `Authorization: Bearer <API_TOKEN>`（Web UI または `POST /api/login` で取得する JWT トークン）が必要です。
    - `noauth` モード: IP/CIDR 許可リストに基づく接続制御のみを行い、Bearer トークンなしで接続できます（ローカル完結運用向け）。

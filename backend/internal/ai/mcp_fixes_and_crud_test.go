@@ -183,8 +183,11 @@ func TestMCP_BugFixes(t *testing.T) {
 	if mcpSrv.CheckFromAddress("10.11.0.1:1234", "") {
 		t.Error("expected 10.11.0.1 outside 10.10.0.0/16 to be rejected")
 	}
+	if mcpSrv.CheckFromAddress("127.0.0.1:9999", "") {
+		t.Error("expected loopback to be rejected when MCPFrom is explicitly configured without loopback")
+	}
 
-	// Clearing MCPFrom via UpdateConf must remove previous CIDRs and IPs
+	// Clearing MCPFrom via UpdateConf must remove previous CIDRs and IPs and restore loopback-only access
 	mcpSrv.UpdateConf(&datastore.MapConfEnt{EnableMCP: true, MCPMode: "noauth", MCPFrom: ""})
 	if mcpSrv.CheckFromAddress("10.10.254.9:1234", "") {
 		t.Error("expected previously allowed CIDR to be rejected after clearing MCPFrom")
@@ -193,7 +196,7 @@ func TestMCP_BugFixes(t *testing.T) {
 		t.Error("expected previously allowed IP to be rejected after clearing MCPFrom")
 	}
 	if !mcpSrv.CheckFromAddress("127.0.0.1:9999", "") {
-		t.Error("expected loopback to remain allowed after clearing MCPFrom")
+		t.Error("expected loopback to be allowed when MCPFrom is empty")
 	}
 
 	// 7. snmpset / snmpwalk validation and SNMP mode builder

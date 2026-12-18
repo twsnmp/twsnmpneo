@@ -243,24 +243,27 @@ func (s *MCPServer) rebuildAllowListLocked() {
 	})
 	s.allowNets = nil
 
-	// Always allow loopback and test addresses
-	s.allowIPs.Store("127.0.0.1", true)
-	s.allowIPs.Store("::1", true)
-	s.allowIPs.Store("localhost", true)
-	s.allowIPs.Store("192.0.2.1", true)
-
+	added := false
 	if s.mcpFrom != "" {
 		for _, entry := range strings.Split(s.mcpFrom, ",") {
 			entry = strings.TrimSpace(entry)
 			if entry == "" {
 				continue
 			}
+			added = true
 			if _, ipNet, err := net.ParseCIDR(entry); err == nil && ipNet != nil {
 				s.allowNets = append(s.allowNets, ipNet)
 				continue
 			}
 			s.allowIPs.Store(entry, true)
 		}
+	}
+
+	// Allow loopback addresses only when no whitelist entries are configured.
+	if !added {
+		s.allowIPs.Store("127.0.0.1", true)
+		s.allowIPs.Store("::1", true)
+		s.allowIPs.Store("localhost", true)
 	}
 }
 

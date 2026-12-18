@@ -211,8 +211,8 @@ func TestMCPServer_ComprehensiveToolsAndPrompts(t *testing.T) {
 	})
 
 	// 3. Test IP Whitelist Checking
-	if !mcpSrv.CheckFromAddress("127.0.0.1:54321", "127.0.0.1") {
-		t.Error("expected 127.0.0.1 to be allowed")
+	if mcpSrv.CheckFromAddress("127.0.0.1:54321", "127.0.0.1") {
+		t.Error("expected 127.0.0.1 to be blocked when MCPFrom is explicitly configured without loopback")
 	}
 	if !mcpSrv.CheckFromAddress("192.168.1.50:12345", "") {
 		t.Error("expected 192.168.1.50 to be allowed")

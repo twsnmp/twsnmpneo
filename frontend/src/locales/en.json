@@ -703,7 +703,7 @@
     "mcpModeAuth": "JWT Auth (Token Required)",
     "mcpFrom": "Client IP Whitelist",
     "mcpFromPlaceholder": "e.g. 192.168.1.50, 10.0.0.0/24",
-    "mcpFromHelp": "Comma-separated list of allowed client IPs. 127.0.0.1, ::1, and localhost are always allowed.",
+    "mcpFromHelp": "Comma-separated list of allowed client IPs/CIDRs. Leave blank to allow only local (127.0.0.1, ::1, localhost); when set, only the specified addresses are allowed.",
     "bboltTitle": "bbolt Configuration Store",
     "bboltDesc": "Lightweight embedded KV database with ACID transactions. Holds nodes, polling definitions, and draw items.",
     "dbPath": "DB Path:",

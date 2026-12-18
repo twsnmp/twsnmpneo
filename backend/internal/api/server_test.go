@@ -477,6 +477,7 @@ func TestAPIServer_Endpoints(t *testing.T) {
 
 	// 9. MCP Endpoint
 	req = httptest.NewRequest(http.MethodGet, "/api/mcp", nil)
+	req.RemoteAddr = "127.0.0.1:1234"
 	rec = httptest.NewRecorder()
 	e.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
