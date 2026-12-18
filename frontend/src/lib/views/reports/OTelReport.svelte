@@ -10,6 +10,9 @@
     ExternalLink,
     Sparkles,
     Search,
+    ArrowUp,
+    ArrowDown,
+    ArrowUpDown,
   } from "@lucide/svelte";
   import {
     fetchOTelMetrics,
@@ -19,6 +22,7 @@
   } from "../../api";
   import { formatTimeStr } from "../../common";
   import ReportAIExplainModal from "../../components/ReportAIExplainModal.svelte";
+  import ReportPagination from "./components/ReportPagination.svelte";
 
   interface Props {
     searchQuery?: string;
@@ -39,9 +43,15 @@
   let dataLoading = $state(false);
 
   let page = $state(1);
-  let pageSize = $state(20);
+  let pageSize = $state(25);
   let sortKey = $state<string>("Count");
   let sortDir = $state<"asc" | "desc">("desc");
+
+  $effect(() => {
+    void localSearch;
+    void searchQuery;
+    page = 1;
+  });
 
   const loadOTelReportData = async () => {
     dataLoading = true;
@@ -106,11 +116,9 @@
   });
 
   const pagedMetrics = $derived(
-    filteredMetrics.slice((page - 1) * pageSize, page * pageSize)
-  );
-
-  const totalPages = $derived(
-    Math.max(1, Math.ceil(filteredMetrics.length / pageSize))
+    pageSize === -1
+      ? filteredMetrics
+      : filteredMetrics.slice((page - 1) * pageSize, page * pageSize)
   );
 
   const isJaLocale = $derived($locale?.startsWith("ja") ?? true);
@@ -304,23 +312,65 @@
       <table class="w-full text-left text-xs text-slate-700 dark:text-slate-300">
         <thead class="bg-slate-100/90 dark:bg-slate-950/80 text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800 uppercase font-semibold">
           <tr>
-            <th class="py-2.5 px-3 cursor-pointer hover:text-cyan-500" onclick={() => handleSort("Name")}>
-              {$_("otel.colMetricName") || "メトリック名 (Metric Name)"}
+            <th class="py-2.5 px-3 cursor-pointer hover:text-cyan-500 select-none" onclick={() => handleSort("Name")}>
+              <div class="inline-flex items-center gap-1">
+                <span>{$_("otel.colMetricName") || "メトリック名 (Metric Name)"}</span>
+                {#if sortKey === "Name"}
+                  {#if sortDir === "asc"}<ArrowUp class="h-3 w-3 text-cyan-500" />{:else}<ArrowDown class="h-3 w-3 text-cyan-500" />{/if}
+                {:else}
+                  <ArrowUpDown class="h-3 w-3 opacity-30" />
+                {/if}
+              </div>
             </th>
-            <th class="py-2.5 px-3 cursor-pointer hover:text-cyan-500" onclick={() => handleSort("Type")}>
-              {$_("otel.colType") || "種別"}
+            <th class="py-2.5 px-3 cursor-pointer hover:text-cyan-500 select-none" onclick={() => handleSort("Type")}>
+              <div class="inline-flex items-center gap-1">
+                <span>{$_("otel.colType") || "種別"}</span>
+                {#if sortKey === "Type"}
+                  {#if sortDir === "asc"}<ArrowUp class="h-3 w-3 text-cyan-500" />{:else}<ArrowDown class="h-3 w-3 text-cyan-500" />{/if}
+                {:else}
+                  <ArrowUpDown class="h-3 w-3 opacity-30" />
+                {/if}
+              </div>
             </th>
-            <th class="py-2.5 px-3 cursor-pointer hover:text-cyan-500" onclick={() => handleSort("Service")}>
-              {$_("otel.colService") || "サービス"}
+            <th class="py-2.5 px-3 cursor-pointer hover:text-cyan-500 select-none" onclick={() => handleSort("Service")}>
+              <div class="inline-flex items-center gap-1">
+                <span>{$_("otel.colService") || "サービス"}</span>
+                {#if sortKey === "Service"}
+                  {#if sortDir === "asc"}<ArrowUp class="h-3 w-3 text-cyan-500" />{:else}<ArrowDown class="h-3 w-3 text-cyan-500" />{/if}
+                {:else}
+                  <ArrowUpDown class="h-3 w-3 opacity-30" />
+                {/if}
+              </div>
             </th>
-            <th class="py-2.5 px-3 cursor-pointer hover:text-cyan-500" onclick={() => handleSort("Host")}>
-              {$_("otel.colHost") || "ホスト"}
+            <th class="py-2.5 px-3 cursor-pointer hover:text-cyan-500 select-none" onclick={() => handleSort("Host")}>
+              <div class="inline-flex items-center gap-1">
+                <span>{$_("otel.colHost") || "ホスト"}</span>
+                {#if sortKey === "Host"}
+                  {#if sortDir === "asc"}<ArrowUp class="h-3 w-3 text-cyan-500" />{:else}<ArrowDown class="h-3 w-3 text-cyan-500" />{/if}
+                {:else}
+                  <ArrowUpDown class="h-3 w-3 opacity-30" />
+                {/if}
+              </div>
             </th>
-            <th class="py-2.5 px-3 text-right cursor-pointer hover:text-cyan-500" onclick={() => handleSort("Count")}>
-              {$_("otel.colCount") || "受信回数"}
+            <th class="py-2.5 px-3 text-right cursor-pointer hover:text-cyan-500 select-none" onclick={() => handleSort("Count")}>
+              <div class="inline-flex items-center justify-end gap-1 w-full">
+                <span>{$_("otel.colCount") || "受信回数"}</span>
+                {#if sortKey === "Count"}
+                  {#if sortDir === "asc"}<ArrowUp class="h-3 w-3 text-cyan-500" />{:else}<ArrowDown class="h-3 w-3 text-cyan-500" />{/if}
+                {:else}
+                  <ArrowUpDown class="h-3 w-3 opacity-30" />
+                {/if}
+              </div>
             </th>
-            <th class="py-2.5 px-3 cursor-pointer hover:text-cyan-500" onclick={() => handleSort("Last")}>
-              {$_("otel.colLastTime") || "最終更新"}
+            <th class="py-2.5 px-3 cursor-pointer hover:text-cyan-500 select-none" onclick={() => handleSort("Last")}>
+              <div class="inline-flex items-center gap-1">
+                <span>{$_("otel.colLastTime") || "最終更新"}</span>
+                {#if sortKey === "Last"}
+                  {#if sortDir === "asc"}<ArrowUp class="h-3 w-3 text-cyan-500" />{:else}<ArrowDown class="h-3 w-3 text-cyan-500" />{/if}
+                {:else}
+                  <ArrowUpDown class="h-3 w-3 opacity-30" />
+                {/if}
+              </div>
             </th>
           </tr>
         </thead>
@@ -362,31 +412,11 @@
       </table>
     </div>
 
-    <!-- Pagination -->
-    {#if totalPages > 1}
-      <div class="flex items-center justify-between p-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40 text-xs">
-        <span class="text-slate-500">
-          {(page - 1) * pageSize + 1} - {Math.min(page * pageSize, filteredMetrics.length)} / {filteredMetrics.length} {$_("report.unitSeries") || "系列"}
-        </span>
-        <div class="flex items-center gap-1">
-          <button
-            disabled={page <= 1}
-            onclick={() => (page = page - 1)}
-            class="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 disabled:opacity-50 cursor-pointer"
-          >
-            {$_("mqtt.prev") || "前へ"}
-          </button>
-          <span class="px-2 text-slate-600 dark:text-slate-400">{page} / {totalPages}</span>
-          <button
-            disabled={page >= totalPages}
-            onclick={() => (page = page + 1)}
-            class="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 disabled:opacity-50 cursor-pointer"
-          >
-            {$_("mqtt.next") || "次へ"}
-          </button>
-        </div>
-      </div>
-    {/if}
+    <ReportPagination
+      bind:pageSize
+      bind:currentPage={page}
+      totalCount={filteredMetrics.length}
+    />
   </div>
 </div>
 

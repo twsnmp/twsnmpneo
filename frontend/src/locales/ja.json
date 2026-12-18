@@ -2180,6 +2180,7 @@
   },
   "otel": {
     "confirmDeleteAll": "保存されているすべてのOpenTelemetryデータ（メトリック、トレース、ログ）を一括消去しますか？",
+    "confirmDeleteMetric": "メトリック「{name}」({service} / {host}) を削除しますか？",
     "msgMetricData": "(メトリクスデータ)",
     "msgTraceData": "(トレースデータ)",
     "msgLogData": "(ログデータ)",
@@ -2286,7 +2287,7 @@
     "rawLog": "Raw ログ",
     "btnAIMetricExplain": "AI異常分析",
     "aiMetricReportTitle": "OpenTelemetry メトリクス異常・傾向 AI診断",
-    "btnAITraceExplain": "遅延原因分析",
+    "btnAITraceExplain": "AI遅延分析",
     "aiTraceReportTitle": "OpenTelemetry トレース遅延・ボトルネック AI診断",
     "metricSeriesDesc": "収集メトリクス系列",
     "microservicesDesc": "マイクロサービス",

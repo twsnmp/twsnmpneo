@@ -82,7 +82,7 @@
   let metricSortKey = $state("Last");
   let metricSortDir = $state<"asc" | "desc">("desc");
   let metricPage = $state(1);
-  let metricPageSize = $state(20);
+  let metricPageSize = $state(25);
 
   // --- Trace Tab State ---
   let traceBuckets = $state<string[]>([]);
@@ -103,7 +103,7 @@
 
   // Trace Pagination
   let tracePage = $state(1);
-  let tracePageSize = $state(20);
+  let tracePageSize = $state(25);
 
   // --- Log Tab State ---
   let rawLogs = $state<any[]>([]);
@@ -133,48 +133,64 @@
   let showPollingDialog = $state(false);
   let newPolling = $state<any>(null);
 
-  const openAddPolling = () => {
-    if (activeTab === "metric" && selectedMetric) {
-      const m = selectedMetric;
-      let matchedNode = nodes.find(
-        (n) => (n.ip && n.ip === m.Host) || (n.name && n.name === m.Host) || (m.Host && n.ip && n.ip.startsWith(m.Host))
-      );
-      const script = m.Type === "Gauge" ? "gauge < 80.0" : "count > 0";
-      newPolling = {
-        name: `OTel:${m.Service}:${m.Name}`,
-        nodeId: matchedNode ? (matchedNode.id || (matchedNode as any).ID) : (nodes[0]?.id || (nodes[0] as any)?.ID || ""),
-        type: "otel",
-        mode: "metric",
-        params: `service=${m.Service},name=${m.Name},scope=${m.Scope},host=${m.Host}`,
-        script: script,
-        level: "warn",
-        pollInt: 60,
-        timeout: 5,
-        retry: 1,
-      };
-      showPollingDialog = true;
-    } else if (activeTab === "trace" && selectedTrace) {
-      const t = selectedTrace;
-      const svc = t.Services ? t.Services.split(",")[0].trim() : "";
-      const host = t.Hosts ? t.Hosts.split(",")[0].trim() : "";
-      let matchedNode = nodes.find(
-        (n) => (n.ip && n.ip === host) || (n.name && n.name === host) || (host && n.ip && n.ip.startsWith(host))
-      );
-      newPolling = {
-        name: `OTelTrace:${svc}`,
-        nodeId: matchedNode ? (matchedNode.id || (matchedNode as any).ID) : (nodes[0]?.id || (nodes[0] as any)?.ID || ""),
-        type: "otel",
-        mode: "trace",
-        params: `service=${svc}`,
-        script: "errorRate < 5.0 && p95Dur < 1.0",
-        level: "high",
-        pollInt: 60,
-        timeout: 5,
-        retry: 1,
-      };
-      showPollingDialog = true;
-    }
+  const findMatchedNodeId = (host: string) => {
+    const matchedNode = nodes.find(
+      (n) => (n.ip && n.ip === host) || (n.name && n.name === host) || (host && n.ip && n.ip.startsWith(host))
+    );
+    return matchedNode ? (matchedNode.id || (matchedNode as any).ID) : (nodes[0]?.id || (nodes[0] as any)?.ID || "");
   };
+
+  const openAddPollingForMetric = (m: OTelMetricEnt) => {
+    const script = m.Type === "Gauge" ? "gauge < 80.0" : "count > 0";
+    newPolling = {
+      name: `OTel:${m.Service}:${m.Name}`,
+      nodeId: findMatchedNodeId(m.Host),
+      type: "otel",
+      mode: "metric",
+      params: `service=${m.Service},name=${m.Name},scope=${m.Scope},host=${m.Host}`,
+      script: script,
+      level: "warn",
+      pollInt: 60,
+      timeout: 5,
+      retry: 1,
+    };
+    showPollingDialog = true;
+  };
+
+  const openAddPollingForTrace = (t: OTelTraceSummaryEnt) => {
+    const svc = t.Services ? t.Services.split(",")[0].trim() : "";
+    const host = t.Hosts ? t.Hosts.split(",")[0].trim() : "";
+    newPolling = {
+      name: `OTelTrace:${svc}`,
+      nodeId: findMatchedNodeId(host),
+      type: "otel",
+      mode: "trace",
+      params: `service=${svc}`,
+      script: "errorRate < 5.0 && p95Dur < 1.0",
+      level: "high",
+      pollInt: 60,
+      timeout: 5,
+      retry: 1,
+    };
+    showPollingDialog = true;
+  };
+
+  $effect(() => {
+    void metricSearch;
+    metricPage = 1;
+  });
+
+  $effect(() => {
+    void traceSearch;
+    void traceLatencyFilter;
+    tracePage = 1;
+  });
+
+  $effect(() => {
+    void logSearch;
+    void logLevelFilter;
+    logPage = 1;
+  });
 
   onMount(() => {
     void refresh(true);
@@ -552,20 +568,20 @@
       : sortedMetrics.slice((metricPage - 1) * metricPageSize, metricPage * metricPageSize)
   );
 
-  const openMetricInfo = () => {
-    if (!selectedMetric) return;
+  const openMetricInfo = (m: OTelMetricEnt) => {
+    selectedMetric = m;
     showMetricInfo = true;
   };
 
-  const openMetricReport = async () => {
-    if (!selectedMetric) return;
+  const openMetricReport = async (m: OTelMetricEnt) => {
+    selectedMetric = m;
     loading = true;
     try {
       const d = await fetchOTelMetricDetail(
-        selectedMetric.Host,
-        selectedMetric.Service,
-        selectedMetric.Scope,
-        selectedMetric.Name
+        m.Host,
+        m.Service,
+        m.Scope,
+        m.Name
       );
       metricDetail = d;
       selectedAttributeFilter = "all";
@@ -576,6 +592,25 @@
       renderMetricChart();
     } catch (e) {
       console.error(e);
+    } finally {
+      loading = false;
+    }
+  };
+
+  const handleDeleteMetric = async (m: OTelMetricEnt) => {
+    const ok = await showConfirm({
+      title: $_("common.confirmDelete") || "削除の確認",
+      message: $_("otel.confirmDeleteMetric", {
+        values: { name: m.Name, service: m.Service || "-", host: m.Host || "-" },
+      }),
+      type: "danger",
+      confirmText: $_("common.delete") || "削除",
+    });
+    if (!ok) return;
+    loading = true;
+    try {
+      await deleteOTelMetric(m.Host, m.Service, m.Scope, m.Name);
+      await loadMetrics(true);
     } finally {
       loading = false;
     }
@@ -709,11 +744,11 @@
     }
   };
 
-  const openTraceReport = async () => {
-    if (!selectedTrace) return;
+  const openTraceReport = async (t: OTelTraceSummaryEnt) => {
+    selectedTrace = t;
     loading = true;
     try {
-      const d = await fetchOTelTraceDetail(selectedTrace.Bucket, selectedTrace.TraceID);
+      const d = await fetchOTelTraceDetail(t.Bucket, t.TraceID);
       traceDetail = d;
       showTraceReport = true;
       await tick();
@@ -923,35 +958,6 @@
 
       <!-- Action Buttons -->
       <div class="flex items-center gap-2">
-        {#if activeTab === "metric" && selectedMetric}
-          <button
-            type="button"
-            onclick={openMetricInfo}
-            class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors cursor-pointer shadow-xs"
-          >
-            <Info class="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
-            <span>{$_('otel.btnMetricInfo')}</span>
-          </button>
-
-          <button
-            type="button"
-            onclick={openMetricReport}
-            class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-emerald-300 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 text-xs font-semibold transition-colors cursor-pointer shadow-xs"
-          >
-            <Activity class="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-            <span>{$_('otel.btnReport')}</span>
-          </button>
-
-          <button
-            type="button"
-            onclick={openAddPolling}
-            class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-blue-300 dark:border-blue-800/60 bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-900/60 text-blue-800 dark:text-blue-300 text-xs font-semibold transition-colors cursor-pointer shadow-xs"
-          >
-            <PlusCircle class="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
-            <span>{$_('otel.btnPolling')}</span>
-          </button>
-        {/if}
-
         {#if activeTab === "trace"}
           <button
             type="button"
@@ -961,28 +967,6 @@
             <GitBranch class="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
             <span>{$_('otel.btnServiceDag')}</span>
           </button>
-
-          {#if selectedTrace}
-            <button
-              type="button"
-              onclick={openTraceReport}
-              class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-emerald-300 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 text-xs font-semibold transition-colors cursor-pointer shadow-xs"
-            >
-              <Activity class="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-              <span>{$_('otel.btnReport')}</span>
-            </button>
-
-            {#if !authStore.isReadonly}
-              <button
-                type="button"
-                onclick={openAddPolling}
-                class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-blue-300 dark:border-blue-800/60 bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-900/60 text-blue-800 dark:text-blue-300 text-xs font-semibold transition-colors cursor-pointer shadow-xs"
-              >
-                <PlusCircle class="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
-                <span>{$_('otel.btnPolling')}</span>
-              </button>
-            {/if}
-          {/if}
         {/if}
 
         {#if !authStore.isReadonly}
@@ -1154,7 +1138,7 @@
                     <div class="flex items-center justify-end gap-1">
                       <span>{$_("otel.colCount")}</span>
                       {#if metricSortKey === "Count"}
-                        {#if metricSortDir === "asc"}<ArrowUp class="h-3 w-3 text-cyan-600 dark:text-cyan-400" />{:else}<ArrowDown class="h-3 w-3 text-cyan-400" />{/if}
+                        {#if metricSortDir === "asc"}<ArrowUp class="h-3 w-3 text-cyan-600 dark:text-cyan-400" />{:else}<ArrowDown class="h-3 w-3 text-cyan-600 dark:text-cyan-400" />{/if}
                       {:else}
                         <ArrowUpDown class="h-3 w-3 opacity-30" />
                       {/if}
@@ -1164,7 +1148,7 @@
                     <div class="flex items-center gap-1">
                       <span>{$_("otel.colFirstTime")}</span>
                       {#if metricSortKey === "First"}
-                        {#if metricSortDir === "asc"}<ArrowUp class="h-3 w-3 text-cyan-600 dark:text-cyan-400" />{:else}<ArrowDown class="h-3 w-3 text-cyan-400" />{/if}
+                        {#if metricSortDir === "asc"}<ArrowUp class="h-3 w-3 text-cyan-600 dark:text-cyan-400" />{:else}<ArrowDown class="h-3 w-3 text-cyan-600 dark:text-cyan-400" />{/if}
                       {:else}
                         <ArrowUpDown class="h-3 w-3 opacity-30" />
                       {/if}
@@ -1174,27 +1158,25 @@
                     <div class="flex items-center gap-1">
                       <span>{$_("otel.colLastTime")}</span>
                       {#if metricSortKey === "Last"}
-                        {#if metricSortDir === "asc"}<ArrowUp class="h-3 w-3 text-cyan-600 dark:text-cyan-400" />{:else}<ArrowDown class="h-3 w-3 text-cyan-400" />{/if}
+                        {#if metricSortDir === "asc"}<ArrowUp class="h-3 w-3 text-cyan-600 dark:text-cyan-400" />{:else}<ArrowDown class="h-3 w-3 text-cyan-600 dark:text-cyan-400" />{/if}
                       {:else}
                         <ArrowUpDown class="h-3 w-3 opacity-30" />
                       {/if}
                     </div>
                   </th>
+                  <th scope="col" class="py-1 px-2 text-right">{$_("common.actions")}</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-200/80 dark:divide-slate-800/60">
                 {#if paginatedMetrics.length === 0}
                   <tr>
-                    <td colspan="8" class="py-8 text-center text-slate-500">
+                    <td colspan="9" class="py-8 text-center text-slate-500">
                       {$_("otel.noMetricData")}
                     </td>
                   </tr>
                 {:else}
                   {#each paginatedMetrics as m}
-                    <tr
-                      onclick={() => (selectedMetric = m)}
-                      class="cursor-pointer transition-colors {selectedMetric === m ? 'bg-cyan-100 dark:bg-cyan-950/60 text-cyan-900 dark:text-cyan-200 font-medium' : 'hover:bg-slate-50 dark:hover:bg-slate-800/40 text-slate-700 dark:text-slate-300'}"
-                    >
+                    <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40 text-slate-700 dark:text-slate-300 transition-colors">
                       <td class="py-1 px-2 font-mono text-slate-700 dark:text-slate-300">{m.Host}</td>
                       <td class="py-1 px-2 text-slate-800 dark:text-slate-200">{m.Service}</td>
                       <td class="py-1 px-2 text-slate-600 dark:text-slate-400 max-w-[200px] truncate" title={m.Scope}>{m.Scope}</td>
@@ -1205,8 +1187,50 @@
                         </span>
                       </td>
                       <td class="py-1 px-2 text-right font-mono text-slate-700 dark:text-slate-300">{m.Count}</td>
-                      <td class="py-1 px-2 font-mono text-slate-600 dark:text-slate-400">{formatTimeStr(m.First)}</td>
-                      <td class="py-1 px-2 font-mono text-slate-600 dark:text-slate-400">{formatTimeStr(m.Last)}</td>
+                      <td class="py-1 px-2 font-mono text-slate-600 dark:text-slate-400 whitespace-nowrap">{formatTimeStr(m.First)}</td>
+                      <td class="py-1 px-2 font-mono text-slate-600 dark:text-slate-400 whitespace-nowrap">{formatTimeStr(m.Last)}</td>
+                      <td class="py-1 px-2 text-right whitespace-nowrap">
+                        <div class="inline-flex items-center gap-1 justify-end">
+                          <button
+                            type="button"
+                            onclick={() => openMetricInfo(m)}
+                            title={$_("otel.btnMetricInfo")}
+                            aria-label={$_("otel.btnMetricInfo")}
+                            class="inline-flex items-center justify-center rounded-lg p-1 text-slate-500 dark:text-slate-400 hover:text-cyan-600 dark:hover:text-cyan-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                          >
+                            <Info class="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            onclick={() => openMetricReport(m)}
+                            title={$_("otel.btnReport")}
+                            aria-label={$_("otel.btnReport")}
+                            class="inline-flex items-center justify-center rounded-lg p-1 text-slate-500 dark:text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition-colors cursor-pointer"
+                          >
+                            <Activity class="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                          {#if !authStore.isReadonly}
+                            <button
+                              type="button"
+                              onclick={() => openAddPollingForMetric(m)}
+                              title={$_("otel.btnPolling")}
+                              aria-label={$_("otel.btnPolling")}
+                              class="inline-flex items-center justify-center rounded-lg p-1 text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 transition-colors cursor-pointer"
+                            >
+                              <PlusCircle class="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              onclick={() => handleDeleteMetric(m)}
+                              title={$_("common.delete")}
+                              aria-label={$_("common.delete")}
+                              class="inline-flex items-center justify-center rounded-lg p-1 text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                            >
+                              <Trash2 class="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                          {/if}
+                        </div>
+                      </td>
                     </tr>
                   {/each}
                 {/if}
@@ -1219,7 +1243,7 @@
             bind:pageSize={metricPageSize}
             bind:currentPage={metricPage}
             totalCount={filteredMetrics.length}
-            pageSizes={[10, 20, 50, 100, -1]}
+            pageSizes={[10, 25, 50, 100, 250, -1]}
           />
         </div>
       </div>
@@ -1279,7 +1303,7 @@
             <span>{$_("otel.scatterTitle")}</span>
             <span class="text-[10px] text-slate-500 font-normal">{$_("otel.scatterSubtitle")}</span>
             {#if traceZoomRange}
-              <span class="px-2 py-0.5 rounded text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/40">
+              <span class="px-2 py-0.5 rounded text-[10px] bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-500/40">
                 {$_("otel.zoomedRange", { values: { st: renderTimeMili(traceZoomRange.st), et: renderTimeMili(traceZoomRange.et) } })}
               </span>
               <button
@@ -1287,7 +1311,7 @@
                   traceZoomRange = null;
                   renderTraceScatter();
                 }}
-                class="px-2 py-0.5 rounded text-[10px] bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors"
+                class="px-2 py-0.5 rounded text-[10px] bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 transition-colors cursor-pointer"
               >
                 {$_("otel.resetZoom")}
               </button>
@@ -1373,103 +1397,101 @@
             <table class="w-full text-left text-xs text-slate-700 dark:text-slate-300 border-collapse">
               <thead class="sticky top-0 bg-slate-100 dark:bg-slate-950 text-slate-600 dark:text-slate-400 font-semibold border-b border-slate-200 dark:border-slate-800 z-10 select-none">
                 <tr>
-                  <th class="py-1 px-2 cursor-pointer hover:text-slate-200 transition-colors" onclick={() => handleTraceSort("Start")}>
+                  <th class="py-1 px-2 cursor-pointer hover:text-slate-900 dark:hover:text-slate-200 transition-colors" onclick={() => handleTraceSort("Start")}>
                     <div class="flex items-center gap-1">
                       <span>{$_("otel.colStartTime")}</span>
                       {#if traceSortKey === "Start"}
-                        {#if traceSortDir === "asc"}<ArrowUp class="h-3 w-3 text-cyan-400" />{:else}<ArrowDown class="h-3 w-3 text-cyan-400" />{/if}
+                        {#if traceSortDir === "asc"}<ArrowUp class="h-3 w-3 text-cyan-600 dark:text-cyan-400" />{:else}<ArrowDown class="h-3 w-3 text-cyan-600 dark:text-cyan-400" />{/if}
                       {:else}
                         <ArrowUpDown class="h-3 w-3 opacity-30" />
                       {/if}
                     </div>
                   </th>
-                  <th class="py-1 px-2 cursor-pointer hover:text-slate-200 transition-colors" onclick={() => handleTraceSort("End")}>
+                  <th class="py-1 px-2 cursor-pointer hover:text-slate-900 dark:hover:text-slate-200 transition-colors" onclick={() => handleTraceSort("End")}>
                     <div class="flex items-center gap-1">
                       <span>{$_("otel.colEndTime")}</span>
                       {#if traceSortKey === "End"}
-                        {#if traceSortDir === "asc"}<ArrowUp class="h-3 w-3 text-cyan-400" />{:else}<ArrowDown class="h-3 w-3 text-cyan-400" />{/if}
+                        {#if traceSortDir === "asc"}<ArrowUp class="h-3 w-3 text-cyan-600 dark:text-cyan-400" />{:else}<ArrowDown class="h-3 w-3 text-cyan-600 dark:text-cyan-400" />{/if}
                       {:else}
                         <ArrowUpDown class="h-3 w-3 opacity-30" />
                       {/if}
                     </div>
                   </th>
-                  <th class="py-1 px-2 text-right cursor-pointer hover:text-slate-200 transition-colors" onclick={() => handleTraceSort("Dur")}>
+                  <th class="py-1 px-2 text-right cursor-pointer hover:text-slate-900 dark:hover:text-slate-200 transition-colors" onclick={() => handleTraceSort("Dur")}>
                     <div class="flex items-center justify-end gap-1">
                       <span>{$_("otel.colDuration")}</span>
                       {#if traceSortKey === "Dur"}
-                        {#if traceSortDir === "asc"}<ArrowUp class="h-3 w-3 text-cyan-400" />{:else}<ArrowDown class="h-3 w-3 text-cyan-400" />{/if}
+                        {#if traceSortDir === "asc"}<ArrowUp class="h-3 w-3 text-cyan-600 dark:text-cyan-400" />{:else}<ArrowDown class="h-3 w-3 text-cyan-600 dark:text-cyan-400" />{/if}
                       {:else}
                         <ArrowUpDown class="h-3 w-3 opacity-30" />
                       {/if}
                     </div>
                   </th>
-                  <th class="py-1 px-2 cursor-pointer hover:text-slate-200 transition-colors" onclick={() => handleTraceSort("TraceID")}>
+                  <th class="py-1 px-2 cursor-pointer hover:text-slate-900 dark:hover:text-slate-200 transition-colors" onclick={() => handleTraceSort("TraceID")}>
                     <div class="flex items-center gap-1">
                       <span>TraceID</span>
                       {#if traceSortKey === "TraceID"}
-                        {#if traceSortDir === "asc"}<ArrowUp class="h-3 w-3 text-cyan-400" />{:else}<ArrowDown class="h-3 w-3 text-cyan-400" />{/if}
+                        {#if traceSortDir === "asc"}<ArrowUp class="h-3 w-3 text-cyan-600 dark:text-cyan-400" />{:else}<ArrowDown class="h-3 w-3 text-cyan-600 dark:text-cyan-400" />{/if}
                       {:else}
                         <ArrowUpDown class="h-3 w-3 opacity-30" />
                       {/if}
                     </div>
                   </th>
-                  <th class="py-1 px-2 cursor-pointer hover:text-slate-200 transition-colors" onclick={() => handleTraceSort("Hosts")}>
+                  <th class="py-1 px-2 cursor-pointer hover:text-slate-900 dark:hover:text-slate-200 transition-colors" onclick={() => handleTraceSort("Hosts")}>
                     <div class="flex items-center gap-1">
                       <span>{$_("otel.colHost")}</span>
                       {#if traceSortKey === "Hosts"}
-                        {#if traceSortDir === "asc"}<ArrowUp class="h-3 w-3 text-cyan-400" />{:else}<ArrowDown class="h-3 w-3 text-cyan-400" />{/if}
+                        {#if traceSortDir === "asc"}<ArrowUp class="h-3 w-3 text-cyan-600 dark:text-cyan-400" />{:else}<ArrowDown class="h-3 w-3 text-cyan-600 dark:text-cyan-400" />{/if}
                       {:else}
                         <ArrowUpDown class="h-3 w-3 opacity-30" />
                       {/if}
                     </div>
                   </th>
-                  <th class="py-1 px-2 cursor-pointer hover:text-slate-200 transition-colors" onclick={() => handleTraceSort("Services")}>
+                  <th class="py-1 px-2 cursor-pointer hover:text-slate-900 dark:hover:text-slate-200 transition-colors" onclick={() => handleTraceSort("Services")}>
                     <div class="flex items-center gap-1">
                       <span>{$_("otel.colService")}</span>
                       {#if traceSortKey === "Services"}
-                        {#if traceSortDir === "asc"}<ArrowUp class="h-3 w-3 text-cyan-400" />{:else}<ArrowDown class="h-3 w-3 text-cyan-400" />{/if}
+                        {#if traceSortDir === "asc"}<ArrowUp class="h-3 w-3 text-cyan-600 dark:text-cyan-400" />{:else}<ArrowDown class="h-3 w-3 text-cyan-600 dark:text-cyan-400" />{/if}
                       {:else}
                         <ArrowUpDown class="h-3 w-3 opacity-30" />
                       {/if}
                     </div>
                   </th>
-                  <th class="py-1 px-2 text-center cursor-pointer hover:text-slate-200 transition-colors" onclick={() => handleTraceSort("NumSpan")}>
+                  <th class="py-1 px-2 text-center cursor-pointer hover:text-slate-900 dark:hover:text-slate-200 transition-colors" onclick={() => handleTraceSort("NumSpan")}>
                     <div class="flex items-center justify-center gap-1">
                       <span>Span</span>
                       {#if traceSortKey === "NumSpan"}
-                        {#if traceSortDir === "asc"}<ArrowUp class="h-3 w-3 text-cyan-400" />{:else}<ArrowDown class="h-3 w-3 text-cyan-400" />{/if}
+                        {#if traceSortDir === "asc"}<ArrowUp class="h-3 w-3 text-cyan-600 dark:text-cyan-400" />{:else}<ArrowDown class="h-3 w-3 text-cyan-600 dark:text-cyan-400" />{/if}
                       {:else}
                         <ArrowUpDown class="h-3 w-3 opacity-30" />
                       {/if}
                     </div>
                   </th>
-                  <th class="py-1 px-2 cursor-pointer hover:text-slate-200 transition-colors" onclick={() => handleTraceSort("Scopes")}>
+                  <th class="py-1 px-2 cursor-pointer hover:text-slate-900 dark:hover:text-slate-200 transition-colors" onclick={() => handleTraceSort("Scopes")}>
                     <div class="flex items-center gap-1">
                       <span>{$_("otel.colScope")}</span>
                       {#if traceSortKey === "Scopes"}
-                        {#if traceSortDir === "asc"}<ArrowUp class="h-3 w-3 text-cyan-400" />{:else}<ArrowDown class="h-3 w-3 text-cyan-400" />{/if}
+                        {#if traceSortDir === "asc"}<ArrowUp class="h-3 w-3 text-cyan-600 dark:text-cyan-400" />{:else}<ArrowDown class="h-3 w-3 text-cyan-600 dark:text-cyan-400" />{/if}
                       {:else}
                         <ArrowUpDown class="h-3 w-3 opacity-30" />
                       {/if}
                     </div>
                   </th>
+                  <th scope="col" class="py-1 px-2 text-right">{$_("common.actions")}</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-200/80 dark:divide-slate-800/60">
                 {#if paginatedTraces.length === 0}
                   <tr>
-                    <td colspan="8" class="py-8 text-center text-slate-500">
+                    <td colspan="9" class="py-8 text-center text-slate-500">
                       {$_("otel.noTraceData")}
                     </td>
                   </tr>
                 {:else}
                   {#each paginatedTraces as t}
-                    <tr
-                      onclick={() => (selectedTrace = t)}
-                      class="cursor-pointer transition-colors {selectedTrace === t ? 'bg-cyan-100 dark:bg-cyan-950/60 text-cyan-900 dark:text-cyan-200 font-medium' : 'hover:bg-slate-50 dark:hover:bg-slate-800/40 text-slate-700 dark:text-slate-300'}"
-                    >
-                      <td class="py-1 px-2 font-mono text-slate-700 dark:text-slate-300">{renderTimeMili(t.Start)}</td>
-                      <td class="py-1 px-2 font-mono text-slate-700 dark:text-slate-300">{renderTimeMili(t.End)}</td>
+                    <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40 text-slate-700 dark:text-slate-300 transition-colors">
+                      <td class="py-1 px-2 font-mono text-slate-700 dark:text-slate-300 whitespace-nowrap">{renderTimeMili(t.Start)}</td>
+                      <td class="py-1 px-2 font-mono text-slate-700 dark:text-slate-300 whitespace-nowrap">{renderTimeMili(t.End)}</td>
                       <td class="py-1 px-2 text-right font-mono {getTraceDurationClass(t.Dur)}">
                         {(t.Dur * 1000).toFixed(3)}
                       </td>
@@ -1482,6 +1504,30 @@
                         </span>
                       </td>
                       <td class="py-1 px-2 text-slate-600 dark:text-slate-400 max-w-[180px] truncate" title={t.Scopes}>{t.Scopes}</td>
+                      <td class="py-1 px-2 text-right whitespace-nowrap">
+                        <div class="inline-flex items-center gap-1 justify-end">
+                          <button
+                            type="button"
+                            onclick={() => openTraceReport(t)}
+                            title={$_("otel.btnReport")}
+                            aria-label={$_("otel.btnReport")}
+                            class="inline-flex items-center justify-center rounded-lg p-1 text-slate-500 dark:text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition-colors cursor-pointer"
+                          >
+                            <Activity class="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                          {#if !authStore.isReadonly}
+                            <button
+                              type="button"
+                              onclick={() => openAddPollingForTrace(t)}
+                              title={$_("otel.btnPolling")}
+                              aria-label={$_("otel.btnPolling")}
+                              class="inline-flex items-center justify-center rounded-lg p-1 text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 transition-colors cursor-pointer"
+                            >
+                              <PlusCircle class="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                          {/if}
+                        </div>
+                      </td>
                     </tr>
                   {/each}
                 {/if}
@@ -1494,7 +1540,7 @@
             bind:pageSize={tracePageSize}
             bind:currentPage={tracePage}
             totalCount={sortedTraces.length}
-            pageSizes={[10, 20, 50, 100, -1]}
+            pageSizes={[10, 25, 50, 100, 250, -1]}
           />
         </div>
       </div>
@@ -1662,7 +1708,7 @@
                     <div class="flex items-center gap-1">
                       <span>{$_("otel.colServiceScope")}</span>
                       {#if logSortKey === "service"}
-                        {#if logSortDir === "asc"}<ArrowUp class="h-3 w-3 text-cyan-600 dark:text-cyan-400" />{:else}<ArrowDown class="h-3 w-3 text-cyan-400" />{/if}
+                        {#if logSortDir === "asc"}<ArrowUp class="h-3 w-3 text-cyan-600 dark:text-cyan-400" />{:else}<ArrowDown class="h-3 w-3 text-cyan-600 dark:text-cyan-400" />{/if}
                       {:else}
                         <ArrowUpDown class="h-3 w-3 opacity-30" />
                       {/if}
@@ -1672,7 +1718,7 @@
                     <div class="flex items-center gap-1">
                       <span>{$_("otel.colMessage")}</span>
                       {#if logSortKey === "message"}
-                        {#if logSortDir === "asc"}<ArrowUp class="h-3 w-3 text-cyan-600 dark:text-cyan-400" />{:else}<ArrowDown class="h-3 w-3 text-cyan-400" />{/if}
+                        {#if logSortDir === "asc"}<ArrowUp class="h-3 w-3 text-cyan-600 dark:text-cyan-400" />{:else}<ArrowDown class="h-3 w-3 text-cyan-600 dark:text-cyan-400" />{/if}
                       {:else}
                         <ArrowUpDown class="h-3 w-3 opacity-30" />
                       {/if}
@@ -1682,18 +1728,19 @@
                     <div class="flex items-center gap-1">
                       <span>TraceID</span>
                       {#if logSortKey === "traceId"}
-                        {#if logSortDir === "asc"}<ArrowUp class="h-3 w-3 text-cyan-600 dark:text-cyan-400" />{:else}<ArrowDown class="h-3 w-3 text-cyan-400" />{/if}
+                        {#if logSortDir === "asc"}<ArrowUp class="h-3 w-3 text-cyan-600 dark:text-cyan-400" />{:else}<ArrowDown class="h-3 w-3 text-cyan-600 dark:text-cyan-400" />{/if}
                       {:else}
                         <ArrowUpDown class="h-3 w-3 opacity-30" />
                       {/if}
                     </div>
                   </th>
+                  <th scope="col" class="py-1 px-2 text-right font-sans">{$_("common.actions")}</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-200/80 dark:divide-slate-800/60 font-mono">
                 {#if paginatedLogs.length === 0}
                   <tr>
-                    <td colspan="6" class="py-8 text-center text-slate-500 font-sans">
+                    <td colspan="7" class="py-8 text-center text-slate-500 font-sans">
                       {$_("otel.noLogData")}
                     </td>
                   </tr>
@@ -1723,6 +1770,17 @@
                       </td>
                       <td class="py-1 px-2 text-slate-900 dark:text-slate-100 font-sans break-all max-w-[400px]">{l.message}</td>
                       <td class="py-1 px-2 text-slate-600 dark:text-slate-400 text-[10px] truncate max-w-[120px]" title={l.traceId}>{l.traceId}</td>
+                      <td class="py-1 px-2 text-right whitespace-nowrap font-sans" onclick={(e) => e.stopPropagation()}>
+                        <button
+                          type="button"
+                          onclick={() => { selectedLog = l; showLogModal = true; }}
+                          title={$_("report.btnDetail") || "詳細"}
+                          aria-label={$_("report.btnDetail") || "詳細"}
+                          class="inline-flex items-center justify-center rounded-lg p-1 text-slate-500 dark:text-slate-400 hover:text-cyan-600 dark:hover:text-cyan-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                        >
+                          <Eye class="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      </td>
                     </tr>
                   {/each}
                 {/if}
@@ -1818,43 +1876,99 @@
   <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
     <div class="w-[94vw] max-w-6xl h-[88vh] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col">
       <!-- Header -->
-      <div class="flex items-center justify-between p-4 border-b border-slate-800 bg-slate-950/60 shrink-0">
-        <div class="flex items-center gap-3">
-          <div class="p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">
-            <Activity class="h-5 w-5" />
-          </div>
-          <div>
-            <div class="flex items-center gap-2">
-              <h3 class="text-sm font-bold text-slate-800 dark:text-slate-100">{metricDetail.Name}</h3>
-              <span class="px-2 py-0.5 rounded text-[10px] font-mono bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700">
+      <div class="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 px-4 py-3 shrink-0 space-y-2.5">
+        <!-- Row 1: Title & Action Buttons -->
+        <div class="flex items-center justify-between gap-4">
+          <div class="flex items-center gap-3 min-w-0 flex-1">
+            <div class="p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 shrink-0">
+              <Activity class="h-5 w-5" />
+            </div>
+            <div class="flex items-center gap-2 min-w-0 flex-wrap">
+              <h3 class="text-sm font-bold text-slate-800 dark:text-slate-100 truncate" title={metricDetail.Name}>{metricDetail.Name}</h3>
+              <span class="px-2 py-0.5 rounded text-[10px] font-mono bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700 shrink-0">
                 {metricDetail.Type}
               </span>
               {#if metricDetail.Unit}
-                <span class="px-1.5 py-0.5 rounded text-[10px] bg-cyan-100 dark:bg-cyan-950 text-cyan-800 dark:text-cyan-300 border border-cyan-300 dark:border-cyan-800 font-mono">
+                <span class="px-1.5 py-0.5 rounded text-[10px] bg-cyan-100 dark:bg-cyan-950 text-cyan-800 dark:text-cyan-300 border border-cyan-300 dark:border-cyan-800 font-mono shrink-0">
                   {metricDetail.Unit}
                 </span>
               {/if}
             </div>
-            <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-              {$_("otel.colHost")}: <span class="text-slate-700 dark:text-slate-300 font-mono">{metricDetail.Host}</span> | 
-              {$_("otel.colService")}: <span class="text-slate-700 dark:text-slate-300">{metricDetail.Service}</span> | 
-              {$_("otel.colScope")}: <span class="text-slate-700 dark:text-slate-300">{metricDetail.Scope || "-"}</span>
-              {#if metricDetail.Description}
-                | <span class="text-slate-500 dark:text-slate-400 italic">{metricDetail.Description}</span>
-              {/if}
-            </p>
+          </div>
+
+          <div class="flex items-center gap-2 shrink-0">
+            {#if metricDetail.Type === "Histogram" || metricDetail.Type === "ExponentialHistogram"}
+              <div class="flex items-center bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-lg p-0.5 text-xs shrink-0">
+                <button
+                  type="button"
+                  onclick={() => {
+                    metricChartMode = "time";
+                    tick().then(renderMetricChart);
+                  }}
+                  class="px-2.5 py-1 rounded whitespace-nowrap transition-colors cursor-pointer {metricChartMode === 'time' ? 'bg-cyan-600 text-white font-medium shadow' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'}"
+                >
+                  {$_("otel.btnTimeSeries")}
+                </button>
+                <button
+                  type="button"
+                  onclick={() => {
+                    metricChartMode = "histogram";
+                    tick().then(renderMetricChart);
+                  }}
+                  class="px-2.5 py-1 rounded whitespace-nowrap transition-colors cursor-pointer {metricChartMode === 'histogram' ? 'bg-cyan-600 text-white font-medium shadow' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'}"
+                >
+                  {$_("otel.btnHistogram")}
+                </button>
+              </div>
+            {/if}
+
+            <button
+              type="button"
+              onclick={() => (showMetricAiModal = true)}
+              class="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-600 to-indigo-600 hover:from-cyan-500 hover:to-indigo-500 px-3 py-1.5 text-xs font-bold text-white shadow-md shadow-indigo-600/25 transition-all cursor-pointer whitespace-nowrap shrink-0"
+              title={$_("otel.btnAIMetricExplain") || "AI異常分析"}
+            >
+              <Sparkles class="h-3.5 w-3.5 text-cyan-200 shrink-0" />
+              <span>{$_("otel.btnAIMetricExplain") || "AI異常分析"}</span>
+            </button>
+
+            <button
+              type="button"
+              onclick={() => (showMetricReport = false)}
+              class="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+            >
+              <X class="h-4 w-4" />
+            </button>
           </div>
         </div>
 
-        <div class="flex items-center gap-3">
-          <!-- Attribute Filter if more than 1 attribute exists -->
+        <!-- Row 2: Metadata Chips & Attribute Filter -->
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-slate-200/70 dark:border-slate-800/70 text-[11px]">
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-slate-500 dark:text-slate-400 min-w-0 flex-1">
+            <span class="inline-flex items-center gap-1 whitespace-nowrap">
+              <span class="text-slate-400 dark:text-slate-500">{$_("otel.colHost")}:</span>
+              <span class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 font-mono">{metricDetail.Host}</span>
+            </span>
+            <span class="inline-flex items-center gap-1 whitespace-nowrap">
+              <span class="text-slate-400 dark:text-slate-500">{$_("otel.colService")}:</span>
+              <span class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-cyan-700 dark:text-cyan-300 font-semibold">{metricDetail.Service}</span>
+            </span>
+            <span class="inline-flex items-center gap-1 min-w-0 max-w-full">
+              <span class="text-slate-400 dark:text-slate-500 shrink-0">{$_("otel.colScope")}:</span>
+              <span class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 truncate max-w-[320px]" title={metricDetail.Scope || "-"}>{metricDetail.Scope || "-"}</span>
+            </span>
+            {#if metricDetail.Description}
+              <span class="text-slate-500 dark:text-slate-400 italic truncate max-w-[360px]" title={metricDetail.Description}>{metricDetail.Description}</span>
+            {/if}
+          </div>
+
           {#if metricAttributesList.length > 1}
-            <div class="flex items-center gap-1.5 text-xs text-slate-400">
+            <div class="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400 shrink-0 whitespace-nowrap">
               <span>{$_("otel.attributesLabel")}</span>
               <select
                 bind:value={selectedAttributeFilter}
                 onchange={() => tick().then(renderMetricChart)}
-                class="px-2 py-1 rounded bg-slate-950 border border-slate-800 text-slate-200 text-xs focus:outline-none focus:border-cyan-500 max-w-[200px] truncate"
+                class="px-2 py-1 rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-800 dark:text-slate-200 text-xs focus:outline-none focus:border-cyan-500 max-w-[240px] truncate cursor-pointer"
               >
                 <option value="all">{$_("otel.allAttributes", { values: { count: metricAttributesList.length } })}</option>
                 {#each metricAttributesList as attr}
@@ -1863,50 +1977,13 @@
               </select>
             </div>
           {/if}
-
-          {#if metricDetail.Type === "Histogram" || metricDetail.Type === "ExponentialHistogram"}
-            <div class="flex items-center bg-slate-950 border border-slate-800 rounded-lg p-0.5 text-xs">
-              <button
-                onclick={() => {
-                  metricChartMode = "time";
-                  tick().then(renderMetricChart);
-                }}
-                class="px-2.5 py-1 rounded {metricChartMode === 'time' ? 'bg-cyan-600 text-white font-medium shadow' : 'text-slate-400 hover:text-slate-200'}"
-              >
-                {$_("otel.btnTimeSeries")}
-              </button>
-              <button
-                onclick={() => {
-                  metricChartMode = "histogram";
-                  tick().then(renderMetricChart);
-                }}
-                class="px-2.5 py-1 rounded {metricChartMode === 'histogram' ? 'bg-cyan-600 text-white font-medium shadow' : 'text-slate-400 hover:text-slate-200'}"
-              >
-                {$_("otel.btnHistogram")}
-              </button>
-            </div>
-          {/if}
-
-          <button
-            type="button"
-            onclick={() => (showMetricAiModal = true)}
-            class="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-600 to-indigo-600 hover:from-cyan-500 hover:to-indigo-500 px-3 py-1.5 text-xs font-bold text-white shadow-md shadow-indigo-600/25 transition-all cursor-pointer"
-            title={$_("otel.btnAIMetricExplain") || "AI異常分析"}
-          >
-            <Sparkles class="h-3.5 w-3.5 text-cyan-200" />
-            <span>{$_("otel.btnAIMetricExplain") || "AI異常分析"}</span>
-          </button>
-
-          <button onclick={() => (showMetricReport = false)} class="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors cursor-pointer">
-            <X class="h-4 w-4" />
-          </button>
         </div>
       </div>
 
       <!-- Modal Body (Chart + Table balanced layout) -->
       <div class="flex-1 min-h-0 p-4 flex flex-col gap-3 overflow-hidden">
-        <!-- Chart Container (Fixed height approx 45%, does not shrink) -->
-        <div class="h-[340px] shrink-0 flex flex-col bg-slate-950/60 rounded-xl border border-slate-800/80 p-2.5 relative shadow-inner">
+        <!-- Chart Container (2:1 ratio with table) -->
+        <div class="flex-[2] min-h-0 flex flex-col bg-slate-950/60 rounded-xl border border-slate-800/80 p-2.5 relative shadow-inner">
           <div class="flex items-center justify-between px-2 pt-1 text-[11px] text-slate-400 shrink-0">
             <span class="font-semibold text-slate-300 flex items-center gap-1.5">
               {#if metricChartMode === "histogram"}
@@ -1926,8 +2003,8 @@
           <div id="metricReportChart" class="flex-1 w-full min-h-0 mt-1"></div>
         </div>
 
-        <!-- DataPoints Table (Flex-1, scrollable, takes remaining 55%) -->
-        <div class="flex-1 min-h-0 flex flex-col border border-slate-800 rounded-xl bg-slate-950/60 overflow-hidden shadow-inner">
+        <!-- DataPoints Table (1/3 height, scrollable) -->
+        <div class="flex-[1] min-h-0 flex flex-col border border-slate-800 rounded-xl bg-slate-950/60 overflow-hidden shadow-inner">
           <div class="px-3 py-2 border-b border-slate-800 bg-slate-950/80 flex items-center justify-between shrink-0">
             <span class="text-xs font-semibold text-slate-300">
               {$_("otel.dataPointList", { values: { count: filteredModalDataPoints.length } })}
@@ -2065,11 +2142,11 @@
           <button
             type="button"
             onclick={() => (showTraceAiModal = true)}
-            class="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-600 to-rose-600 hover:from-amber-500 hover:to-rose-500 px-3.5 py-1.5 text-xs font-bold text-white shadow-md shadow-rose-600/25 transition-all cursor-pointer"
-            title={$_("otel.btnAITraceExplain") || "遅延原因分析"}
+            class="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-600 to-indigo-600 hover:from-cyan-500 hover:to-indigo-500 px-3.5 py-1.5 text-xs font-bold text-white shadow-md shadow-indigo-600/25 transition-all cursor-pointer whitespace-nowrap"
+            title={$_("otel.btnAITraceExplain") || "AI遅延分析"}
           >
-            <Sparkles class="h-3.5 w-3.5 text-amber-200" />
-            <span>{$_("otel.btnAITraceExplain") || "遅延原因分析"}</span>
+            <Sparkles class="h-3.5 w-3.5 text-cyan-200" />
+            <span>{$_("otel.btnAITraceExplain") || "AI遅延分析"}</span>
           </button>
           <button onclick={() => (showTraceReport = false)} class="p-1 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:white hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors cursor-pointer">
             <X class="h-4 w-4" />
@@ -2079,10 +2156,10 @@
 
       <div class="flex-1 flex flex-col p-4 gap-3 min-h-0 overflow-hidden">
         <!-- Waterfall Timeline Chart -->
-        <div id="traceWaterfallChart" class="h-60 w-full bg-slate-50 dark:bg-slate-950/40 rounded-xl border border-slate-200 dark:border-slate-800/80 shrink-0"></div>
+        <div id="traceWaterfallChart" class="flex-[3] min-h-0 w-full bg-slate-50 dark:bg-slate-950/40 rounded-xl border border-slate-200 dark:border-slate-800/80"></div>
 
         <!-- Spans Detail Table -->
-        <div class="flex-1 overflow-auto border border-slate-200 dark:border-slate-800 rounded-xl bg-white/80 dark:bg-slate-950/60">
+        <div class="flex-[1] min-h-0 overflow-auto border border-slate-200 dark:border-slate-800 rounded-xl bg-white/80 dark:bg-slate-950/60">
           <table class="w-full text-left text-xs text-slate-700 dark:text-slate-300">
             <thead class="sticky top-0 bg-slate-100 dark:bg-slate-950 text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
               <tr>

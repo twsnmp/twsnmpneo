@@ -2180,6 +2180,7 @@
   },
   "otel": {
     "confirmDeleteAll": "Are you sure you want to delete all saved OpenTelemetry data (metrics, traces, logs)?",
+    "confirmDeleteMetric": "Are you sure you want to delete metric \"{name}\" ({service} / {host})?",
     "msgMetricData": "(Metric Data)",
     "msgTraceData": "(Trace Data)",
     "msgLogData": "(Log Data)",
@@ -2287,7 +2288,7 @@
     "deletingAll": "Deleting all data...",
     "btnAIMetricExplain": "AI Metric Diagnosis",
     "aiMetricReportTitle": "OpenTelemetry Metrics Anomaly & Trend AI Diagnosis",
-    "btnAITraceExplain": "Latency Root-Cause",
+    "btnAITraceExplain": "AI Latency Analysis",
     "aiTraceReportTitle": "OpenTelemetry Trace Latency & Bottleneck AI Diagnosis",
     "metricSeriesDesc": "Active metric series",
     "microservicesDesc": "Microservices",

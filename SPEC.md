@@ -200,7 +200,7 @@ The application provides a top navbar (or collapsible sidebar) allowing users to
    - Dedicated telemetry viewer featuring a left sidebar (`w-60`) for switching between **Metrics**, **Traces**, and **Logs** with real-time badge counts.
    - Top overview dashboard (`h-64`) featuring 4 vertical KPIs, metric type donut chart, service metric horizontal bar chart, and trace duration scatter plot.
    - Interactive service DAG topology graph, span hierarchy timeline tree, and fully sortable tables.
-   - Top header action bar (Reload, Create Polling, Report, Delete All, Delete) and one-click polling creation (`btnPolling`) from Metric and Trace tables with automatic node association (IP or hostname match) and prepopulated polling dialog.
+   - Top header action bar (Reload, Service DAG, Delete All) and per-row Actions column in Metric, Trace, and Log tables (Metric Info, Report, one-click Polling creation with automatic node association and prepopulated polling dialog, Metric Delete, and Log Detail).
    - **AI Anomaly & Root-Cause Diagnosis**: Integrated `ReportAIExplainModal` across OTel telemetry:
      - **Metric Anomaly Diagnosis (`otel_metric`)**: AI analysis of Gauge/Sum/Histogram distributions, spikes, and P95/P99 latency regressions.
      - **Trace Latency & Bottleneck Diagnosis (`otel_trace`)**: AI analysis of span hierarchy critical path, slow database queries, external API dependencies, and error spans.
