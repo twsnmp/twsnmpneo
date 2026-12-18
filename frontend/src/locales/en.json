@@ -2171,6 +2171,11 @@
       "newCount": "New",
       "changeCount": "MAC Change",
       "uniqueIps": "Unique IPs / MACs"
+    },
+    "waf": {
+      "tabSummary": "Overview & Timeline",
+      "tabRules": "Rule Analysis",
+      "tabIps": "Source IP Analysis"
     }
   },
   "otel": {

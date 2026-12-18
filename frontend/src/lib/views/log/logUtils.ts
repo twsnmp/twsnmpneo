@@ -145,15 +145,24 @@ export const parseParquetLogs = (
     }
     const formattedCounterData = formatCounterData(sfCounterData);
 
+    // WAF fields
+    const wafClientIp = parsed.client_ip ?? src ?? "";
+    const wafMethod = parsed.method ?? "";
+    const wafUri = parsed.uri ?? "";
+    const wafAction: "blocked" | "detected" = parsed.action === "blocked" ? "blocked" : "detected";
+    const wafRuleIds: number[] = Array.isArray(parsed.rule_ids) ? parsed.rule_ids : [];
+    const wafMessage = parsed.message ?? message ?? "";
+    const wafLevel = activeTab === "waf" ? (parsed.level || (wafAction === "blocked" ? "high" : "warn")) : level;
+
     return {
       raw: pl,
       time,
-      src: activeTab === "trap" ? trapFrom : (activeTab === "netflow" ? nfSrcAddr : (activeTab === "sflow" ? (sflowCounter ? sfRemote : nfSrcAddr) : src)),
-      level,
+      src: activeTab === "trap" ? trapFrom : (activeTab === "netflow" ? nfSrcAddr : (activeTab === "sflow" ? (sflowCounter ? sfRemote : nfSrcAddr) : (activeTab === "waf" ? wafClientIp : src))),
+      level: wafLevel,
       host,
       type: activeTab === "syslog" ? syslogType : (activeTab === "sflow" && sflowCounter ? sfCounterType : (parsed.type ?? parsed.Type ?? "")),
       tag,
-      message,
+      message: activeTab === "waf" ? wafMessage : message,
       trapType,
       variables,
       dst,
@@ -187,7 +196,12 @@ export const parseParquetLogs = (
       payload,
       scope,
       log: rawLog,
-      fullText: `${rawLog} ${src} ${tag} ${host} ${syslogType} ${topic} ${ip} ${nfSrcAddr} ${nfDstAddr} ${sfRemote} ${sfCounterType} ${formattedCounterData}`,
+      action: activeTab === "waf" ? wafAction : undefined,
+      client_ip: activeTab === "waf" ? wafClientIp : undefined,
+      method: activeTab === "waf" ? wafMethod : undefined,
+      uri: activeTab === "waf" ? wafUri : undefined,
+      rule_ids: activeTab === "waf" ? wafRuleIds : undefined,
+      fullText: `${rawLog} ${src} ${tag} ${host} ${syslogType} ${topic} ${ip} ${nfSrcAddr} ${nfDstAddr} ${sfRemote} ${sfCounterType} ${formattedCounterData} ${wafClientIp} ${wafMethod} ${wafUri} ${wafAction} ${wafRuleIds.join(" ")} ${wafMessage}`,
     };
   });
 };
@@ -260,6 +274,15 @@ export const getCategoryColumns = (t: (key: string) => string): Record<string, C
     { key: "newVendor", label: t('log.col.newVendor'), width: "w-36", sortable: true },
     { key: "oldMac", label: t('log.col.oldMac'), width: "w-36", sortable: true },
   ],
+  waf: [
+    { key: "time", label: t('waf.colTime'), width: "w-44", sortable: true },
+    { key: "action", label: t('waf.colAction'), width: "w-24", align: "center", sortable: true },
+    { key: "client_ip", label: t('waf.colIP'), width: "w-36", sortable: true },
+    { key: "request", label: t('waf.colRequest'), width: "w-64", sortable: true },
+    { key: "host", label: "Host", width: "w-40", sortable: true },
+    { key: "rule_ids", label: t('waf.colRules'), width: "w-36", sortable: false },
+    { key: "message", label: t('waf.colMessage'), sortable: true },
+  ],
 });
 
 export const getLevelBadge = (level: string): string => {
@@ -290,6 +313,8 @@ export const exportLogsCSV = (
           if (c.key === "bytes" && typeof val === "number") val = renderBytes(val);
           if (c.key === "dur" && typeof val === "number") val = val === 0 ? "0" : val.toFixed(2);
           if (c.key === "counterData") val = formatCounterData(val);
+          if (c.key === "request") val = `${row.method || ""} ${row.uri || ""}`.trim();
+          if (c.key === "rule_ids") val = Array.isArray(val) ? val.join(";") : "";
           return `"${String(val ?? "").replace(/"/g, '""')}"`;
         })
         .join(",")

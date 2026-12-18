@@ -10,6 +10,7 @@
     ChevronsRight,
     Sparkles,
     Loader2,
+    Plus,
   } from "@lucide/svelte";
   import AnimatedCatLogo from "../../components/common/AnimatedCatLogo.svelte";
   import { formatTimeStr, renderTimeMili, renderBytes, getStateColor, getStateLabel } from "../../common";
@@ -22,6 +23,7 @@
     paginatedLogs: LogItem[];
     totalLogsCount: number;
     loading: boolean;
+    isAdmin?: boolean;
     sortColumn: string;
     sortDirection: "asc" | "desc";
     currentPage: number;
@@ -29,6 +31,7 @@
     totalPages: number;
     onSort: (colKey: string) => void;
     onAskAI: (logText: string) => void;
+    onExcludeWafRule?: (ruleId: number) => void;
     onPageChange: (page: number) => void;
     onPageSizeChange: (size: number) => void;
   }
@@ -39,6 +42,7 @@
     paginatedLogs,
     totalLogsCount,
     loading,
+    isAdmin = false,
     sortColumn = $bindable("time"),
     sortDirection = $bindable("desc"),
     currentPage = $bindable(1),
@@ -46,6 +50,7 @@
     totalPages,
     onSort,
     onAskAI,
+    onExcludeWafRule,
     onPageChange,
     onPageSizeChange,
   }: Props = $props();
@@ -186,6 +191,31 @@
                   <span class="font-semibold text-cyan-600 dark:text-cyan-400 text-[11px] truncate leading-tight">
                     {item[col.key] || "-"}
                   </span>
+                {:else if col.key === "action"}
+                  <span class="inline-flex items-center px-1.5 py-0.5 rounded font-semibold uppercase text-[9px] leading-none {item.action === 'blocked' ? 'bg-rose-500/20 text-rose-600 dark:text-rose-400 border border-rose-500/30' : 'bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/30'}">
+                    {item.action || "-"}
+                  </span>
+                {:else if col.key === "request"}
+                  <span class="font-mono text-slate-800 dark:text-slate-200 text-[11px] truncate block max-w-xs leading-tight" title="{item.method || ''} {item.uri || ''}">
+                    <span class="font-bold text-cyan-600 dark:text-cyan-400">{item.method || ""}</span> {item.uri || "-"}
+                  </span>
+                {:else if col.key === "rule_ids"}
+                  <div class="flex flex-wrap gap-1">
+                    {#each item.rule_ids || [] as rid}
+                      {#if isAdmin && onExcludeWafRule}
+                        <button
+                          type="button"
+                          onclick={() => onExcludeWafRule(rid)}
+                          title={$_("wafView.excludeRuleTitle")}
+                          class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 hover:bg-cyan-500/20 text-slate-700 dark:text-slate-300 font-mono text-[10px] cursor-pointer"
+                        >
+                          <Plus class="h-2.5 w-2.5" />{rid}
+                        </button>
+                      {:else}
+                        <span class="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-mono text-[10px]">{rid}</span>
+                      {/if}
+                    {/each}
+                  </div>
                 {:else}
                   <span class="text-slate-800 dark:text-slate-200 text-[11px] font-sans truncate leading-tight">
                     {item[col.key] || "-"}

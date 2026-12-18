@@ -23,6 +23,7 @@ export interface FilterState {
   tcpFlags?: string;
   mac?: string;
   state?: string;
+  action?: string;
 }
 
 export interface LogItem {
@@ -69,6 +70,11 @@ export interface LogItem {
   payload?: string;
   scope?: string;
   log?: string;
+  action?: "blocked" | "detected";
+  client_ip?: string;
+  method?: string;
+  uri?: string;
+  rule_ids?: number[];
   fullText: string;
   [key: string]: any;
 }

@@ -35,6 +35,7 @@
   import SFlowReportModal from "./logreports/SFlowReportModal.svelte";
   import SFlowCounterReportModal from "./logreports/SFlowCounterReportModal.svelte";
   import ArpReportModal from "./logreports/ArpReportModal.svelte";
+  import WafReportModal from "./logreports/WafReportModal.svelte";
 
   let {
     show = $bindable(false),
@@ -185,6 +186,8 @@
   <SFlowReportModal bind:show {logs} />
 {:else if show && logCategory === "arp"}
   <ArpReportModal bind:show {logs} />
+{:else if show && logCategory === "waf"}
+  <WafReportModal bind:show {logs} />
 {:else if show}
   <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-150">
     <div class="flex h-[90vh] w-[95vw] max-w-7xl flex-col rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden text-slate-800 dark:text-slate-100">

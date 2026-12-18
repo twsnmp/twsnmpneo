@@ -905,9 +905,9 @@ Pure-Go embedded WAF (`backend/internal/waf`) protecting the main Echo Web/API s
   - Preserves `req.Body` via `io.MultiReader` after bounded inspection (`MaxRequestBodyKB`) so downstream JSON/multipart handlers never encounter premature EOF.
   - Fast-path bypasses static SPA assets, WebSockets, ACME HTTP-01 challenges, and HMAC-authenticated HA replication (`/api/ha/peer/*`). Dedicated PKI (`pki/httpsvr.go`) and OTel listeners are outside WAF scope.
   - `ApplyTWSNMPPreset` (default `true`) skips request-body inspection on **verified authenticated** operational routes (`/api/ai/`, `/api/pollings`, `/api/logs/`, `/api/otel/`, `/api/tools/`, `/api/mib/`, `/api/conf/`, `/api/system/backup`, `/api/import/`, `/api/mcp`, and `multipart/form-data`) and disables CRS rule `920350` (numeric IP Host header) without weakening unauthenticated endpoints.
-* **Anti-Spoofing & Parquet Log Analytics (`WAFView.svelte`)**:
+* **Anti-Spoofing & Parquet Log Analytics (`LogView.svelte` / `WafReportModal.svelte`)**:
   - `TrustedProxies` CIDR list controls whether `X-Forwarded-For` / `X-Real-IP` headers are honored for `clientIP` extraction and `AllowedIPs` bypass; when empty, `RemoteAddr` is always used.
-  - Summarizes matched rules into at most 1 event per request in an in-memory 50-entry ring buffer and persists logs to **Apache Parquet** (`type: "waf"`, `<datadir>/logs/waf/*.parquet`) instead of `EventLog` (bbolt), with a dedicated search and analytics view (`WAFView.svelte`).
+  - Summarizes matched rules into at most 1 event per request in an in-memory 50-entry ring buffer and persists logs to **Apache Parquet** (`type: "waf"`, `<datadir>/logs/waf/*.parquet`) instead of `EventLog` (bbolt), integrated into the unified log viewer (`LogView.svelte`), filter modal (`LogFilterModal.svelte`), and analytics report modal (`WafReportModal.svelte`).
   - Integrated with `WAFPoller` (`type: "waf"`, `stats` and `log` modes) and bilingual polling templates so WAF detections, blocks, and engine active status can trigger alerts, notifications, and AI anomaly detection.
 
 ---

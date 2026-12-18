@@ -2171,6 +2171,11 @@
       "newCount": "新規検出 (New)",
       "changeCount": "MAC変更 (Change)",
       "uniqueIps": "ユニークIP / MAC"
+    },
+    "waf": {
+      "tabSummary": "概要・推移",
+      "tabRules": "ルール分析",
+      "tabIps": "送信元 IP 分析"
     }
   },
   "otel": {

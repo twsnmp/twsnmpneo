@@ -70,7 +70,8 @@
       filterState.protocol ||
       filterState.tcpFlags ||
       filterState.mac ||
-      filterState.state
+      filterState.state ||
+      (filterState.action && filterState.action !== "all")
     )
   );
 

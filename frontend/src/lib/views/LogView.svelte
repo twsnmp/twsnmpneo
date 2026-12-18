@@ -7,9 +7,11 @@
     getLogCounts,
     deleteEventLogs,
     deleteParquetLogs,
+    disableWAFRule,
     askAI,
     type EventLogEnt,
   } from "../api";
+  import { authStore } from "../stores/authStore.svelte";
   import { getStateSeverityScore } from "../common";
   import { showConfirm, showLoading, hideLoading, showAlert } from "../stores/modalStore";
   import LogFilterModal from "../components/LogFilterModal.svelte";
@@ -19,7 +21,6 @@
   import LogChart from "./log/LogChart.svelte";
   import LogActionBar from "./log/LogActionBar.svelte";
   import LogTable from "./log/LogTable.svelte";
-  import WAFView from "./WAFView.svelte";
   import {
     parseEventLogs,
     parseParquetLogs,
@@ -49,7 +50,7 @@
     netflow: { start: "", end: "", level: "all", type: "", source: "", keyword: "", single: true, srcPort: "", dstAddr: "", dstPort: "", protocol: "", tcpFlags: "" },
     sflow: { start: "", end: "", level: "all", type: "", source: "", keyword: "", single: true, srcPort: "", dstAddr: "", dstPort: "", protocol: "" },
     arp: { start: "", end: "", level: "all", type: "", source: "", keyword: "", mac: "", state: "" },
-    waf: { start: "", end: "", level: "all", type: "", source: "", keyword: "" },
+    waf: { start: "", end: "", level: "all", type: "", source: "", keyword: "", action: "all" },
   });
 
   let categoryFilters = $state<Record<LogCategory, FilterState>>(createDefaultFilters());
@@ -71,6 +72,7 @@
       tcpFlags: "",
       mac: "",
       state: "",
+      action: "all",
     };
     loadCurrentLogs();
   };
@@ -132,6 +134,7 @@
       case "netflow": return "NetFlow";
       case "sflow": return sflowCounter ? "sflow (Counter)" : "sFlow";
       case "arp": return "ARP Watch";
+      case "waf": return "WAF";
       default: return String(tab).toUpperCase();
     }
   };
@@ -144,11 +147,6 @@
     });
     try {
       await refreshCounts();
-      if (activeTab === "waf") {
-        rawParquetLogs = [];
-        eventLogs = [];
-        return;
-      }
       const currentFilter = categoryFilters[activeTab];
       let startTime = 0;
       let endTime = 0;
@@ -262,6 +260,13 @@
                       (item.newVendor && item.newVendor.toLowerCase().includes(st));
           if (!hit) return false;
         }
+      } else if (activeTab === "waf") {
+        if (filter.action && filter.action !== "all" && item.action !== filter.action) {
+          return false;
+        }
+        if (filter.source && (!item.client_ip || !item.client_ip.toLowerCase().includes(filter.source.toLowerCase()))) {
+          return false;
+        }
       }
 
       return true;
@@ -271,8 +276,9 @@
   // Sorted Logs
   const sortedLogs = $derived<LogItem[]>(
     [...filteredLogs].sort((a: any, b: any) => {
-      let valA = a[sortColumn];
-      let valB = b[sortColumn];
+      const key = sortColumn === "request" ? "uri" : sortColumn;
+      let valA = a[key];
+      let valB = b[key];
 
       if (valA === undefined || valA === null) valA = "";
       if (valB === undefined || valB === null) valB = "";
@@ -321,6 +327,20 @@
   const handleAskAI = (logText: string) => {
     selectedLogText = logText;
     showAIDialog = true;
+  };
+
+  const handleExcludeWafRule = async (ruleId: number) => {
+    const ok = await showConfirm({
+      title: $_("wafView.excludeRuleTitle"),
+      message: `${$_("wafView.excludeRuleConfirm")} (${ruleId})`,
+    });
+    if (!ok) return;
+    try {
+      await disableWAFRule(ruleId);
+      await showAlert({ title: $_("common.info"), message: `${$_("wafView.excludeRuleSuccess")} (${ruleId})` });
+    } catch (e: any) {
+      await showAlert({ title: $_("common.error"), message: e?.message || $_("waf.saveError"), type: "danger" });
+    }
   };
 
   const handleDeleteAll = async () => {
@@ -394,12 +414,7 @@
   />
 
   <!-- Right Main Content Canvas -->
-  {#if activeTab === "waf"}
-    <div class="flex-1 overflow-hidden flex flex-col min-w-0">
-      <WAFView onLogsChanged={refreshCounts} />
-    </div>
-  {:else}
-    <div class="flex-1 overflow-hidden flex flex-col p-4 gap-3 min-w-0">
+  <div class="flex-1 overflow-hidden flex flex-col p-4 gap-3 min-w-0">
       <!-- Top Reception Status Graph (Collapsible) -->
       <LogChart
         {activeTab}
@@ -437,6 +452,7 @@
         {paginatedLogs}
         totalLogsCount={sortedLogs.length}
         {loading}
+        isAdmin={authStore.isAdmin}
         bind:sortColumn
         bind:sortDirection
         bind:currentPage
@@ -444,14 +460,14 @@
         {totalPages}
         onSort={handleSort}
         onAskAI={handleAskAI}
+        onExcludeWafRule={handleExcludeWafRule}
         onPageChange={(page) => (currentPage = page)}
         onPageSizeChange={(size) => {
           pageSize = size;
           currentPage = 1;
         }}
       />
-    </div>
-  {/if}
+  </div>
 
   <!-- Search Criteria Modal -->
   <LogFilterModal

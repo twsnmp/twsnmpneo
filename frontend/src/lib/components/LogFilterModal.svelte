@@ -40,6 +40,7 @@
     tcpFlags: "",
     mac: "",
     state: "",
+    action: "all",
   });
 
   $effect(() => {
@@ -59,6 +60,7 @@
         tcpFlags: filterState.tcpFlags || "",
         mac: filterState.mac || "",
         state: filterState.state || "",
+        action: filterState.action || "all",
       };
     }
   });
@@ -122,6 +124,7 @@
     draft.tcpFlags = "";
     draft.mac = "";
     draft.state = "";
+    draft.action = "all";
   };
 
   const handleSearch = () => {
@@ -139,6 +142,7 @@
     filterState.tcpFlags = draft.tcpFlags;
     filterState.mac = draft.mac;
     filterState.state = draft.state;
+    filterState.action = draft.action;
     show = false;
     onApply();
   };
@@ -676,6 +680,41 @@
                 class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:border-cyan-500 focus:outline-none"
               />
             </div>
+          </div>
+
+        <!-- 7. WAF SPECIFIC -->
+        {:else if logCategory === "waf"}
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="space-y-1">
+              <div class="font-semibold text-slate-700 dark:text-slate-300">{$_('waf.colAction')}</div>
+              <select
+                bind:value={draft.action}
+                class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs text-slate-800 dark:text-slate-200 focus:border-cyan-500 focus:outline-none cursor-pointer"
+              >
+                <option value="all">{$_('common.all')}</option>
+                <option value="blocked">Blocked</option>
+                <option value="detected">Detected</option>
+              </select>
+            </div>
+            <div class="space-y-1">
+              <div class="font-semibold text-slate-700 dark:text-slate-300">{$_('waf.colIP')}</div>
+              <input
+                type="text"
+                placeholder="192.168..."
+                bind:value={draft.source}
+                class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs font-mono text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-600 focus:border-cyan-500 focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div class="space-y-1">
+            <div class="font-semibold text-slate-700 dark:text-slate-300">{$_('wafView.filterKeyword')}</div>
+            <input
+              type="text"
+              placeholder="URI / Rule ID / Host / Msg"
+              bind:value={draft.keyword}
+              class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-600 focus:border-cyan-500 focus:outline-none"
+            />
           </div>
         {/if}
       </div>
