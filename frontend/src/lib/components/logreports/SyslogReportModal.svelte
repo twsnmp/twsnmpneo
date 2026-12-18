@@ -522,27 +522,27 @@
           <div class="p-3 border-b border-slate-200 dark:border-slate-800">
             <input type="text" bind:value={anomalySearch} placeholder={$_("logReport.common.searchPlaceholder")} class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 py-1.5 text-xs" />
           </div>
-          <div class="max-h-72 overflow-y-auto">
+          <div class="max-h-72 overflow-auto">
             <table class="w-full text-left text-xs">
               <thead class="sticky top-0 bg-slate-100 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 text-[10px] uppercase text-slate-600 dark:text-slate-400">
                 <tr>
-                  <th class="py-2 px-3 w-20 text-right">{$_("logReport.syslog.score")}</th>
-                  <th class="py-2 px-3 w-40">{$_("log.col.time")}</th>
-                  <th class="py-2 px-3 w-36">{$_("log.col.host")}</th>
-                  <th class="py-2 px-3 w-28">{$_("log.col.tag")}</th>
-                  <th class="py-2 px-3">{$_("log.col.message")}</th>
+                  <th class="py-1 px-2 text-right whitespace-nowrap">{$_("logReport.syslog.score")}</th>
+                  <th class="py-1 px-2 whitespace-nowrap">{$_("log.col.time")}</th>
+                  <th class="py-1 px-2 whitespace-nowrap">{$_("log.col.host")}</th>
+                  <th class="py-1 px-2 whitespace-nowrap">{$_("log.col.tag")}</th>
+                  <th class="py-1 px-2">{$_("log.col.message")}</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-200/80 dark:divide-slate-800/60 font-mono">
                 {#each filteredAnomalyLogs.slice(0, 300) as item}
-                  <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-                    <td class="py-2 px-3 text-right font-bold {item.Score >= 70 ? 'text-rose-500' : item.Score >= 60 ? 'text-amber-500' : 'text-cyan-500'}">
+                  <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40 align-top">
+                    <td class="py-1 px-2 text-right font-bold whitespace-nowrap {item.Score >= 70 ? 'text-rose-500' : item.Score >= 60 ? 'text-amber-500' : 'text-cyan-500'}">
                       {item.Score.toFixed(2)}
                     </td>
-                    <td class="py-2 px-3">{formatTimeStr(item.Time)}</td>
-                    <td class="py-2 px-3 font-sans truncate max-w-[140px]">{item.Host}</td>
-                    <td class="py-2 px-3 font-sans truncate max-w-[110px]">{item.Tag}</td>
-                    <td class="py-2 px-3 font-sans text-[11px] break-all">{item.Message}</td>
+                    <td class="py-1 px-2 whitespace-nowrap">{formatTimeStr(item.Time)}</td>
+                    <td class="py-1 px-2 font-sans whitespace-nowrap truncate max-w-[140px]">{item.Host}</td>
+                    <td class="py-1 px-2 font-sans whitespace-nowrap truncate max-w-[110px]">{item.Tag}</td>
+                    <td class="py-1 px-2 font-sans text-[11px] break-all">{item.Message}</td>
                   </tr>
                 {/each}
               </tbody>
@@ -640,24 +640,24 @@
         </div>
 
         <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950/70 overflow-hidden shadow-sm">
-          <div class="max-h-72 overflow-y-auto">
+          <div class="max-h-72 overflow-auto">
             {#if sigmaMode === "rules"}
               <table class="w-full text-left text-xs">
                 <thead class="sticky top-0 bg-slate-100 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 text-[10px] uppercase">
                   <tr>
-                    <th class="py-2 px-3 text-right w-20">{$_("logReport.common.count")}</th>
-                    <th class="py-2 px-3 w-24">Level</th>
-                    <th class="py-2 px-3">Title</th>
-                    <th class="py-2 px-3 w-36">Source</th>
+                    <th class="py-1 px-2 text-right whitespace-nowrap">{$_("logReport.common.count")}</th>
+                    <th class="py-1 px-2 whitespace-nowrap">Level</th>
+                    <th class="py-1 px-2">Title</th>
+                    <th class="py-1 px-2 whitespace-nowrap">Source</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-200/80 dark:divide-slate-800/60">
                   {#each sigmaResult.Stats.TopRules || [] as r}
                     <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-                      <td class="py-2 px-3 text-right font-mono font-bold">{r.Count.toLocaleString()}</td>
-                      <td class="py-2 px-3 uppercase font-bold text-[10px]">{r.Level}</td>
-                      <td class="py-2 px-3">{r.Title}</td>
-                      <td class="py-2 px-3 font-mono text-[11px]">{r.Source.replace("pack:", "")}</td>
+                      <td class="py-1 px-2 text-right font-mono font-bold whitespace-nowrap">{r.Count.toLocaleString()}</td>
+                      <td class="py-1 px-2 uppercase font-bold text-[10px] whitespace-nowrap">{r.Level}</td>
+                      <td class="py-1 px-2">{r.Title}</td>
+                      <td class="py-1 px-2 font-mono text-[11px] whitespace-nowrap">{r.Source.replace("pack:", "")}</td>
                     </tr>
                   {/each}
                 </tbody>
@@ -666,17 +666,17 @@
               <table class="w-full text-left text-xs">
                 <thead class="sticky top-0 bg-slate-100 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 text-[10px] uppercase">
                   <tr>
-                    <th class="py-2 px-3 text-right w-24">{$_("logReport.common.count")}</th>
-                    <th class="py-2 px-3 w-36">Category</th>
-                    <th class="py-2 px-3">Tag</th>
+                    <th class="py-1 px-2 text-right whitespace-nowrap">{$_("logReport.common.count")}</th>
+                    <th class="py-1 px-2 whitespace-nowrap">Category</th>
+                    <th class="py-1 px-2">Tag</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-200/80 dark:divide-slate-800/60">
                   {#each sigmaResult.Stats.TopTags || [] as t}
                     <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-                      <td class="py-2 px-3 text-right font-mono font-bold">{t.Count.toLocaleString()}</td>
-                      <td class="py-2 px-3 uppercase text-[10px] font-bold">{t.Category}</td>
-                      <td class="py-2 px-3 font-mono">{t.Tag}</td>
+                      <td class="py-1 px-2 text-right font-mono font-bold whitespace-nowrap">{t.Count.toLocaleString()}</td>
+                      <td class="py-1 px-2 uppercase text-[10px] font-bold whitespace-nowrap">{t.Category}</td>
+                      <td class="py-1 px-2 font-mono">{t.Tag}</td>
                     </tr>
                   {/each}
                 </tbody>
@@ -685,29 +685,29 @@
               <table class="w-full text-left text-xs">
                 <thead class="sticky top-0 bg-slate-100 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 text-[10px] uppercase">
                   <tr>
-                    <th class="py-2 px-3 w-8"></th>
-                    <th class="py-2 px-3 w-20">Level</th>
-                    <th class="py-2 px-3 w-40">{$_("log.col.time")}</th>
-                    <th class="py-2 px-3 w-32">{$_("log.col.host")}</th>
-                    <th class="py-2 px-3">Rule</th>
-                    <th class="py-2 px-3">{$_("log.col.message")}</th>
+                    <th class="py-1 px-1.5 w-6"></th>
+                    <th class="py-1 px-2 whitespace-nowrap">Level</th>
+                    <th class="py-1 px-2 whitespace-nowrap">{$_("log.col.time")}</th>
+                    <th class="py-1 px-2 whitespace-nowrap">{$_("log.col.host")}</th>
+                    <th class="py-1 px-2">Rule</th>
+                    <th class="py-1 px-2">{$_("log.col.message")}</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-200/80 dark:divide-slate-800/60">
                   {#each filteredSigmaItems.slice(0, 300) as item, idx}
-                    <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer" onclick={() => (expandedSigmaIdx = expandedSigmaIdx === idx ? null : idx)}>
-                      <td class="py-2 px-3 text-slate-400">
+                    <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer align-top" onclick={() => (expandedSigmaIdx = expandedSigmaIdx === idx ? null : idx)}>
+                      <td class="py-1 px-1.5 text-slate-400">
                         {#if expandedSigmaIdx === idx}<ChevronDown class="h-3.5 w-3.5" />{:else}<ChevronRight class="h-3.5 w-3.5" />{/if}
                       </td>
-                      <td class="py-2 px-3 uppercase font-bold text-[10px]">{item.Level}</td>
-                      <td class="py-2 px-3 font-mono">{formatTimeStr(item.Time)}</td>
-                      <td class="py-2 px-3">{item.Host}</td>
-                      <td class="py-2 px-3 font-semibold">{item.Title}</td>
-                      <td class="py-2 px-3 text-[11px] truncate max-w-[260px]">{item.Message}</td>
+                      <td class="py-1 px-2 uppercase font-bold text-[10px] whitespace-nowrap">{item.Level}</td>
+                      <td class="py-1 px-2 font-mono whitespace-nowrap">{formatTimeStr(item.Time)}</td>
+                      <td class="py-1 px-2 whitespace-nowrap truncate max-w-[140px]">{item.Host}</td>
+                      <td class="py-1 px-2 font-semibold">{item.Title}</td>
+                      <td class="py-1 px-2 text-[11px] break-all">{item.Message}</td>
                     </tr>
                     {#if expandedSigmaIdx === idx}
                       <tr class="bg-slate-100/80 dark:bg-slate-900/80">
-                        <td colspan="6" class="p-3 space-y-1 text-[11px]">
+                        <td colspan="6" class="p-2.5 space-y-1 text-[11px]">
                           <div><strong>Rule ID:</strong> <span class="font-mono">{item.RuleID}</span> | <strong>Source:</strong> <span class="font-mono">{item.Source}</span></div>
                           <div><strong>Tags:</strong> <span class="font-mono">{(item.Tags || []).join(", ")}</span></div>
                           <pre class="p-2 rounded bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 font-mono whitespace-pre-wrap break-all">{item.Log || item.Message}</pre>
