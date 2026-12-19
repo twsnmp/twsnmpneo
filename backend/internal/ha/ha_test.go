@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -727,6 +728,90 @@ func TestValidatePeerURL(t *testing.T) {
 		if _, err := ha.ValidatePeerURL(in); err == nil {
 			t.Fatalf("ValidatePeerURL(%q) expected error, got nil", in)
 		}
+	}
+}
+
+func TestHAPeerConnectionReuse(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	dirActive := t.TempDir()
+	storeActive, err := bbolt.New(filepath.Join(dirActive, "twsnmpneo.db"))
+	if err != nil {
+		t.Fatalf("bbolt active: %v", err)
+	}
+	defer storeActive.Close()
+
+	dirStandby := t.TempDir()
+	storeStandby, err := bbolt.New(filepath.Join(dirStandby, "twsnmpneo.db"))
+	if err != nil {
+		t.Fatalf("bbolt standby: %v", err)
+	}
+	defer storeStandby.Close()
+
+	sec, err := ha.GenerateSecret()
+	if err != nil {
+		t.Fatalf("GenerateSecret: %v", err)
+	}
+
+	mgrActive, err := ha.NewManager(ha.Options{DataDir: dirActive, Store: storeActive})
+	if err != nil {
+		t.Fatalf("NewManager active: %v", err)
+	}
+	mgrStandby, err := ha.NewManager(ha.Options{DataDir: dirStandby, Store: storeStandby})
+	if err != nil {
+		t.Fatalf("NewManager standby: %v", err)
+	}
+
+	var newConns atomic.Int32
+	var reqCount atomic.Int32
+	baseHandler := newPeerTestHandler(mgrActive)
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		reqCount.Add(1)
+		baseHandler.ServeHTTP(w, r)
+	}))
+	srv.Config.ConnState = func(_ net.Conn, st http.ConnState) {
+		if st == http.StateNew {
+			newConns.Add(1)
+		}
+	}
+	srv.Start()
+	defer srv.Close()
+
+	if err := mgrActive.UpdateConfig(ctx, ha.Config{
+		Enable:        true,
+		NodeID:        "active-1",
+		Priority:      ha.PriorityPrimary,
+		Secret:        sec,
+		HeartbeatSec:  60,
+		FailThreshold: 3,
+	}); err != nil {
+		t.Fatalf("UpdateConfig active: %v", err)
+	}
+	if err := mgrStandby.UpdateConfig(ctx, ha.Config{
+		Enable:        true,
+		NodeID:        "standby-1",
+		Priority:      ha.PrioritySecondary,
+		PeerURL:       srv.URL,
+		Secret:        sec,
+		HeartbeatSec:  60,
+		FailThreshold: 3,
+	}); err != nil {
+		t.Fatalf("UpdateConfig standby: %v", err)
+	}
+
+	// Execute 6 sequential SyncOnce pulls (12 HTTP requests: 6 snapshots + 6 manifests)
+	for i := 0; i < 6; i++ {
+		if err := mgrStandby.SyncOnce(ctx, false); err != nil {
+			t.Fatalf("SyncOnce #%d failed: %v", i+1, err)
+		}
+	}
+
+	if gotReqs := reqCount.Load(); gotReqs < 12 {
+		t.Fatalf("expected at least 12 peer HTTP requests, got %d", gotReqs)
+	}
+	if gotConns := newConns.Load(); gotConns > 2 {
+		t.Fatalf("expected persistent HTTP keep-alive connection reuse (<=2 TCP connections across %d requests), got %d new TCP connections", reqCount.Load(), gotConns)
 	}
 }
 

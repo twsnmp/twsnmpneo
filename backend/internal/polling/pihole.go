@@ -16,10 +16,18 @@ import (
 )
 
 // PiHolePoller polls Pi-hole DNS ad-blocker status and metrics.
-type PiHolePoller struct{}
+type PiHolePoller struct {
+	transport *http.Transport
+}
 
 func NewPiHolePoller() *PiHolePoller {
-	return &PiHolePoller{}
+	return &PiHolePoller{
+		transport: &http.Transport{
+			MaxIdleConns:    20,
+			IdleConnTimeout: 90 * time.Second,
+			TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
+		},
+	}
 }
 
 func (p *PiHolePoller) Poll(ctx context.Context, pe *datastore.PollingEnt, node *datastore.NodeEnt) (*Result, error) {
@@ -43,11 +51,18 @@ func (p *PiHolePoller) Poll(ctx context.Context, pe *datastore.PollingEnt, node 
 		timeout = 5 * time.Second
 	}
 
+	tr := p.transport
+	if tr == nil {
+		tr = &http.Transport{
+			DisableKeepAlives: true,
+			IdleConnTimeout:   30 * time.Second,
+			TLSClientConfig:   &tls.Config{InsecureSkipVerify: true},
+		}
+		defer tr.CloseIdleConnections()
+	}
 	client := &http.Client{
-		Timeout: timeout,
-		Transport: &http.Transport{
-			TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
-		},
+		Timeout:   timeout,
+		Transport: tr,
 	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)

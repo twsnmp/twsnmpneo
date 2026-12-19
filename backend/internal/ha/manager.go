@@ -111,8 +111,10 @@ type Manager struct {
 	peerAlertActive   bool
 	switchingOver     atomic.Bool
 
-	syncMu      sync.Mutex
-	reconfigCh  chan struct{}
+	syncMu            sync.Mutex
+	reconfigCh        chan struct{}
+	transportSecure   *http.Transport
+	transportInsecure *http.Transport
 }
 
 // NewManager loads HA configuration from <datadir>/ha.json, applies CLI/env overrides,
@@ -150,6 +152,8 @@ func NewManager(opts Options) (*Manager, error) {
 		role:                 initialRole,
 		startedAt:            time.Now(),
 		reconfigCh:           make(chan struct{}, 1),
+		transportSecure:      newPeerTransport(false),
+		transportInsecure:    newPeerTransport(true),
 	}
 
 	if m.setSubsystemsStandby != nil {
@@ -206,15 +210,55 @@ func defaultWitnessCheck(ctx context.Context, target string) bool {
 	return false
 }
 
+func newPeerTransport(insecureSkipVerify bool) *http.Transport {
+	return &http.Transport{
+		Proxy: http.ProxyFromEnvironment,
+		DialContext: (&net.Dialer{
+			Timeout:   10 * time.Second,
+			KeepAlive: 30 * time.Second,
+		}).DialContext,
+		ForceAttemptHTTP2:     true,
+		MaxIdleConns:          10,
+		MaxIdleConnsPerHost:   4,
+		IdleConnTimeout:       90 * time.Second,
+		TLSHandshakeTimeout:   10 * time.Second,
+		ExpectContinueTimeout: 1 * time.Second,
+		TLSClientConfig: &tls.Config{
+			InsecureSkipVerify: insecureSkipVerify, // #nosec G402 - explicit HA self-signed peer option
+		},
+	}
+}
+
+func drainAndClose(body io.ReadCloser) {
+	if body == nil {
+		return
+	}
+	_, _ = io.Copy(io.Discard, io.LimitReader(body, 64*1024))
+	_ = body.Close()
+}
+
+func (m *Manager) closeIdlePeerConns() {
+	if m.transportSecure != nil {
+		m.transportSecure.CloseIdleConnections()
+	}
+	if m.transportInsecure != nil {
+		m.transportInsecure.CloseIdleConnections()
+	}
+}
+
 func (m *Manager) httpClient(insecureSkipVerify bool, longTransfer bool) *http.Client {
 	timeout := 4 * time.Second
 	if longTransfer {
 		timeout = 2 * time.Minute
 	}
-	tr := &http.Transport{
-		TLSClientConfig: &tls.Config{
-			InsecureSkipVerify: insecureSkipVerify, // #nosec G402 - explicit HA self-signed peer option
-		},
+	var tr *http.Transport
+	if insecureSkipVerify {
+		tr = m.transportInsecure
+	} else {
+		tr = m.transportSecure
+	}
+	if tr == nil {
+		tr = newPeerTransport(insecureSkipVerify)
 	}
 	return &http.Client{
 		Timeout:   timeout,
@@ -388,7 +432,12 @@ func (m *Manager) UpdateConfig(ctx context.Context, incoming Config) error {
 		newRole = m.role
 	}
 	recvMode := incoming.StandbyReceiver
+	closeConns := !incoming.Enable || incoming.PeerURL != prev.PeerURL || incoming.InsecureSkipVerify != prev.InsecureSkipVerify
 	m.mu.Unlock()
+
+	if closeConns {
+		m.closeIdlePeerConns()
+	}
 
 	if m.setSubsystemsStandby != nil {
 		m.setSubsystemsStandby(newRole == RoleStandby, recvMode)
@@ -464,6 +513,7 @@ func (m *Manager) runLoop(ctx context.Context) {
 	syncTimer := time.NewTimer(5 * time.Second)
 	defer hbTimer.Stop()
 	defer syncTimer.Stop()
+	defer m.closeIdlePeerConns()
 
 	resetTimers := func() {
 		cfg := m.GetConfig()
@@ -595,7 +645,7 @@ func (m *Manager) sendHeartbeat(ctx context.Context, cfg Config) (*HeartbeatPayl
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
+	defer drainAndClose(resp.Body)
 
 	if resp.StatusCode != http.StatusOK {
 		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
@@ -1035,7 +1085,7 @@ func (m *Manager) Switchover(ctx context.Context) (*SwitchoverResponse, error) {
 		if err != nil {
 			return nil, fmt.Errorf("contact standby for switchover: %w", err)
 		}
-		defer resp.Body.Close()
+		defer drainAndClose(resp.Body)
 		if resp.StatusCode != http.StatusOK {
 			msg, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 			return nil, fmt.Errorf("standby rejected switchover (HTTP %d): %s", resp.StatusCode, strings.TrimSpace(string(msg)))
@@ -1072,7 +1122,7 @@ func (m *Manager) Switchover(ctx context.Context) (*SwitchoverResponse, error) {
 					if resp, dErr := m.httpClient(cfg.InsecureSkipVerify, false).Do(req); dErr == nil {
 						var peerResp SwitchoverResponse
 						_ = json.NewDecoder(io.LimitReader(resp.Body, 65536)).Decode(&peerResp)
-						resp.Body.Close()
+						drainAndClose(resp.Body)
 						if peerResp.Epoch >= nextEpoch {
 							nextEpoch = peerResp.Epoch + 1
 						}

@@ -1129,14 +1129,18 @@ func http01ChallengeHost(value string) string {
 
 func http01Validate(acc *account, ch *challenge) error {
 	u := &url.URL{Scheme: "http", Host: http01ChallengeHost(ch.Value), Path: fmt.Sprintf("/.well-known/acme-challenge/%s", ch.Token)}
-	client := &http.Client{
-		Timeout: 30 * time.Second,
-		Transport: &http.Transport{
-			Proxy: http.ProxyFromEnvironment,
-			TLSClientConfig: &tls.Config{
-				InsecureSkipVerify: true,
-			},
+	tr := &http.Transport{
+		Proxy:             http.ProxyFromEnvironment,
+		DisableKeepAlives: true,
+		IdleConnTimeout:   30 * time.Second,
+		TLSClientConfig: &tls.Config{
+			InsecureSkipVerify: true,
 		},
+	}
+	defer tr.CloseIdleConnections()
+	client := &http.Client{
+		Timeout:   30 * time.Second,
+		Transport: tr,
 	}
 	r, err := client.Get(u.String())
 	if err != nil {

@@ -4369,9 +4369,11 @@ func (s *Server) Start(ctx context.Context) error {
 		slog.Info("Starting HTTPS Web/API server", "addr", addr)
 
 		s.echo.TLSServer = &http.Server{
-			Addr:      addr,
-			Handler:   s.echo,
-			TLSConfig: s.certMgr.GetTLSConfig(),
+			Addr:              addr,
+			Handler:           s.echo,
+			TLSConfig:         s.certMgr.GetTLSConfig(),
+			ReadHeaderTimeout: 30 * time.Second,
+			IdleTimeout:       120 * time.Second,
 		}
 
 		go func() {
@@ -4401,8 +4403,10 @@ func (s *Server) Start(ctx context.Context) error {
 				http.Redirect(w, r, target, http.StatusMovedPermanently)
 			})
 			s.httpServer = &http.Server{
-				Addr:    httpAddr,
-				Handler: httpMux,
+				Addr:              httpAddr,
+				Handler:           httpMux,
+				ReadHeaderTimeout: 30 * time.Second,
+				IdleTimeout:       60 * time.Second,
 			}
 			go func() {
 				if err := s.httpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
@@ -4413,6 +4417,8 @@ func (s *Server) Start(ctx context.Context) error {
 	} else {
 		addr := fmt.Sprintf(":%d", s.port)
 		slog.Info("Starting HTTP Web/API server", "addr", addr)
+		s.echo.Server.ReadHeaderTimeout = 30 * time.Second
+		s.echo.Server.IdleTimeout = 120 * time.Second
 
 		go func() {
 			if err := s.echo.Start(addr); err != nil && err != http.ErrServerClosed {

@@ -700,11 +700,15 @@ func (e *Engine) checkWebInfo(dent *discoverInfoEnt, timeoutSec int) {
 		return
 	}
 
+	tr := &http.Transport{
+		DisableKeepAlives: true,
+		IdleConnTimeout:   10 * time.Second,
+		TLSClientConfig:   &tls.Config{InsecureSkipVerify: true},
+	}
+	defer tr.CloseIdleConnections()
 	client := &http.Client{
-		Timeout: time.Duration(timeoutSec) * time.Second,
-		Transport: &http.Transport{
-			TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
-		},
+		Timeout:   time.Duration(timeoutSec) * time.Second,
+		Transport: tr,
 	}
 
 	for _, scheme := range schemes {

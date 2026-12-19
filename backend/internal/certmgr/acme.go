@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-acme/lego/v4/certificate"
 	"github.com/go-acme/lego/v4/challenge/http01"
@@ -135,6 +136,8 @@ func ObtainCertificate(cfg ACMEConfig) (*certificate.Resource, error) {
 	}
 
 	legoConfig.HTTPClient.Transport = &http.Transport{
+		MaxIdleConns:    10,
+		IdleConnTimeout: 90 * time.Second,
 		TLSClientConfig: &tls.Config{InsecureSkipVerify: cfg.Insecure},
 	}
 

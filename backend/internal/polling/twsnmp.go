@@ -35,6 +35,8 @@ func NewTWSNMPPoller() *TWSNMPPoller {
 	return &TWSNMPPoller{
 		client: &http.Client{
 			Transport: &http.Transport{
+				MaxIdleConns:    100,
+				IdleConnTimeout: 90 * time.Second,
 				TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, //nolint:gosec
 			},
 		},

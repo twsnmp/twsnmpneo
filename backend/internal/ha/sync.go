@@ -303,7 +303,7 @@ func (m *Manager) pullAndApplySnapshot(ctx context.Context, cfg Config) error {
 	if err != nil {
 		return fmt.Errorf("fetch snapshot: %w", err)
 	}
-	defer resp.Body.Close()
+	defer drainAndClose(resp.Body)
 
 	if resp.StatusCode != http.StatusOK {
 		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
@@ -379,7 +379,7 @@ func (m *Manager) pullAndApplyFiles(ctx context.Context, cfg Config, flushPeer b
 	if err != nil {
 		return fmt.Errorf("fetch manifest: %w", err)
 	}
-	defer resp.Body.Close()
+	defer drainAndClose(resp.Body)
 
 	if resp.StatusCode != http.StatusOK {
 		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
@@ -509,7 +509,7 @@ func (m *Manager) downloadSyncFile(ctx context.Context, cfg Config, item FileMan
 	if err != nil {
 		return fmt.Errorf("download %s/%s: %w", item.Category, item.Path, err)
 	}
-	defer resp.Body.Close()
+	defer drainAndClose(resp.Body)
 
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("download %s/%s returned HTTP %d", item.Category, item.Path, resp.StatusCode)

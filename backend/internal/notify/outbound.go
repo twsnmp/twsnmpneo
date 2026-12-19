@@ -94,7 +94,9 @@ func newTestWebhookClient() *http.Client {
 	return &http.Client{
 		Timeout: 2 * time.Second,
 		Transport: &http.Transport{
-			DialContext: smtpDialContext,
+			DialContext:       smtpDialContext,
+			DisableKeepAlives: true,
+			IdleConnTimeout:   10 * time.Second,
 		},
 		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
 			return http.ErrUseLastResponse

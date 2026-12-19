@@ -151,14 +151,18 @@ func DiagnoseNode(ctx context.Context, node *datastore.NodeEnt) *NodeDiagnoseRes
 	}
 
 	// 3. Web Probes (Port 80 HTTP, Port 443 HTTPS)
+	tr := &http.Transport{
+		DisableKeepAlives: true,
+		IdleConnTimeout:   10 * time.Second,
+		TLSClientConfig:   &tls.Config{InsecureSkipVerify: true},
+		DialContext: (&net.Dialer{
+			Timeout: 2 * time.Second,
+		}).DialContext,
+	}
+	defer tr.CloseIdleConnections()
 	client := &http.Client{
-		Timeout: 2 * time.Second,
-		Transport: &http.Transport{
-			TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
-			DialContext: (&net.Dialer{
-				Timeout: 2 * time.Second,
-			}).DialContext,
-		},
+		Timeout:   2 * time.Second,
+		Transport: tr,
 	}
 
 	// HTTP Probe
