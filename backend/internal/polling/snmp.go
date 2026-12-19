@@ -593,8 +593,12 @@ func (p *SNMPPoller) pollTraffic(pe *datastore.PollingEnt, agent *gosnmp.GoSNMP,
 		}
 	}
 
+	return EvaluateSNMPTrafficVariables(pe, lr, rtt, float64(time.Now().UnixNano())), nil
+}
+
+// EvaluateSNMPTrafficVariables computes per-second traffic deltas and rates from sampled SNMP interface counters.
+func EvaluateSNMPTrafficVariables(pe *datastore.PollingEnt, lr map[string]interface{}, rtt time.Duration, now float64) *Result {
 	lr["rtt"] = float64(rtt.Nanoseconds())
-	now := float64(time.Now().UnixNano())
 
 	if pe.Result == nil || pe.Result["lastTime"] == nil {
 		lr["lastTime"] = now
@@ -603,16 +607,23 @@ func (p *SNMPPoller) pollTraffic(pe *datastore.PollingEnt, agent *gosnmp.GoSNMP,
 			RTT:     rtt,
 			Message: fmt.Sprintf("initial traffic baseline sampled for if #%s", pe.Params),
 			Fields:  lr,
-		}, nil
+		}
 	}
 
 	lr["lastTime"] = now
+	deltas := make(map[string]float64, len(lr))
 	for k, v := range lr {
+		if strings.HasSuffix(k, "_Delta") {
+			continue
+		}
 		if vf, ok := v.(float64); ok {
 			if vo, ok := toFloat64(pe.Result[k]); ok {
-				lr[k+"_Delta"] = vf - vo
+				deltas[k+"_Delta"] = vf - vo
 			}
 		}
+	}
+	for k, v := range deltas {
+		lr[k] = v
 	}
 
 	diff := 0.0
@@ -661,7 +672,7 @@ func (p *SNMPPoller) pollTraffic(pe *datastore.PollingEnt, agent *gosnmp.GoSNMP,
 			RTT:     rtt,
 			Message: fmt.Sprintf("traffic if#%s: in=%.1f bps out=%.1f bps", pe.Params, bps, obps),
 			Fields:  lr,
-		}, nil
+		}
 	}
 
 	vm := otto.New()
@@ -673,13 +684,13 @@ func (p *SNMPPoller) pollTraffic(pe *datastore.PollingEnt, agent *gosnmp.GoSNMP,
 	val, err := vm.Run(pe.Script)
 	if err != nil {
 		lr["error"] = err.Error()
-		return &Result{State: StateUnknown, RTT: rtt, Message: fmt.Sprintf("traffic script error: %v", err), Fields: lr}, nil
+		return &Result{State: StateUnknown, RTT: rtt, Message: fmt.Sprintf("traffic script error: %v", err), Fields: lr}
 	}
 	pass, _ := val.ToBoolean()
 	if pass {
-		return &Result{State: StateNormal, RTT: rtt, Message: fmt.Sprintf("traffic passed: in=%.1f bps", bps), Fields: lr}, nil
+		return &Result{State: StateNormal, RTT: rtt, Message: fmt.Sprintf("traffic passed: in=%.1f bps", bps), Fields: lr}
 	}
-	return &Result{State: failureState(pe.Level), RTT: rtt, Message: fmt.Sprintf("traffic threshold exceeded: in=%.1f bps", bps), Fields: lr}, nil
+	return &Result{State: failureState(pe.Level), RTT: rtt, Message: fmt.Sprintf("traffic threshold exceeded: in=%.1f bps", bps), Fields: lr}
 }
 
 // 8. script mode (provides snmpGet)

@@ -1,6 +1,8 @@
 package polling_test
 
 import (
+	"math"
+	"strings"
 	"testing"
 	"time"
 
@@ -119,5 +121,67 @@ func TestEvaluateSNMPGetVariables_PSMode(t *testing.T) {
 	res4 := polling.EvaluateSNMPGetVariables(pe2, vars4, 5*time.Millisecond, 2e9) // wall clock only +1s, but sysUpTimeInstance +60s
 	if got, ok := res4.Fields["ifHCInOctets.1_PS"].(float64); !ok || got != 100000 {
 		t.Fatalf("expected ifHCInOctets.1_PS=100000 using sysUpTimeInstance_Delta, got %v", res4.Fields["ifHCInOctets.1_PS"])
+	}
+}
+
+func TestEvaluateSNMPTrafficVariables_NoDoubleDelta(t *testing.T) {
+	pe := &datastore.PollingEnt{
+		Mode:    "traffic",
+		Params:  "10121",
+		PollInt: 60,
+	}
+
+	// 1st poll: baseline
+	lr1 := map[string]interface{}{
+		"ifInOctets.10121":    float64(6043759367114),
+		"ifOutOctets.10121":   float64(249287250819098),
+		"ifInUcastPkts.10121": float64(45212100000),
+		"ifOutUcastPkts.10121": float64(166646720000),
+		"sysUpTime":           float64(413649260),
+	}
+	res1 := polling.EvaluateSNMPTrafficVariables(pe, lr1, 10*time.Millisecond, 1e18)
+	if res1.State != polling.StateUnknown {
+		t.Fatalf("expected StateUnknown on baseline traffic sample, got %s", res1.State)
+	}
+
+	// 2nd poll: +6102 ticks (61.02s), +1,304,527 in bytes, +614,966,003 out bytes
+	pe.Result = res1.Fields
+	lr2 := map[string]interface{}{
+		"ifInOctets.10121":    float64(6043760671641),
+		"ifOutOctets.10121":   float64(249287865785101),
+		"ifInUcastPkts.10121": float64(45212114676),
+		"ifOutUcastPkts.10121": float64(166647128246),
+		"sysUpTime":           float64(413655362),
+	}
+	res2 := polling.EvaluateSNMPTrafficVariables(pe, lr2, 12*time.Millisecond, 1e18+61.02e9)
+	if res2.State != polling.StateNormal {
+		t.Fatalf("expected StateNormal on 2nd traffic sample, got %s", res2.State)
+	}
+	gotInBps, _ := res2.Fields["bps"].(float64)
+	gotOutBps, _ := res2.Fields["obps"].(float64)
+	if math.Abs(gotInBps-171029.43) > 0.1 {
+		t.Fatalf("expected bps≈171029.43, got %v", gotInBps)
+	}
+	if math.Abs(gotOutBps-80624844.71) > 0.1 {
+		t.Fatalf("expected obps≈80624844.71, got %v", gotOutBps)
+	}
+
+	// 3rd poll (repeated many times to catch map-iteration-order bugs): must never create *_Delta_Delta keys
+	pe.Result = res2.Fields
+	for i := 0; i < 20; i++ {
+		lr3 := map[string]interface{}{
+			"ifInOctets.10121":    float64(6043761976168 + i*1000),
+			"ifOutOctets.10121":   float64(249288480751104 + i*1000),
+			"ifInUcastPkts.10121": float64(45212129352 + i*10),
+			"ifOutUcastPkts.10121": float64(166647536492 + i*10),
+			"sysUpTime":           float64(413661464 + i*100),
+		}
+		res3 := polling.EvaluateSNMPTrafficVariables(pe, lr3, 15*time.Millisecond, 1e18+122.04e9+float64(i)*1e9)
+		for k := range res3.Fields {
+			if strings.Contains(k, "_Delta_Delta") {
+				t.Fatalf("unexpected double-delta key %q in traffic result", k)
+			}
+		}
+		pe.Result = res3.Fields
 	}
 }

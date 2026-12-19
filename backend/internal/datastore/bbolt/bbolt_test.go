@@ -923,8 +923,8 @@ func TestStore_DeferredPersistenceAndLineState(t *testing.T) {
 	if gotLine.State1 != "high" || gotLine.State2 != "high" || gotLine.Width != 5 {
 		t.Fatalf("expected dynamically populated line State1=high, State2=high, Width=5, got %+v", gotLine)
 	}
-	if gotLine.Info != "Uplink" || gotLine.PollingInfo != "312.5 MBPS" || gotLine.Bps != 2500000000 {
-		t.Fatalf("expected preserved Info=Uplink and PollingInfo=312.5 MBPS, got Info=%q PollingInfo=%q Bps=%v", gotLine.Info, gotLine.PollingInfo, gotLine.Bps)
+	if gotLine.Info != "Uplink" || gotLine.PollingInfo != "2.5 Gbps" || gotLine.Bps != 2500000000 {
+		t.Fatalf("expected preserved Info=Uplink and PollingInfo='2.5 Gbps', got Info=%q PollingInfo=%q Bps=%v", gotLine.Info, gotLine.PollingInfo, gotLine.Bps)
 	}
 
 	// Verify PING RTT polling info population
@@ -983,8 +983,9 @@ func TestStore_DeferredPersistenceAndLineState(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetLine linePS: %v", err)
 	}
-	if gotPSLine.PollingInfo != "17.1 MBPS" || gotPSLine.FlowDir != -1 {
-		t.Fatalf("expected PollingInfo='17.1 MBPS' and FlowDir=-1 (n2->n1), got PollingInfo=%q FlowDir=%d", gotPSLine.PollingInfo, gotPSLine.FlowDir)
+	expectedPSBps := float64(17127412+4073135) * 8.0
+	if gotPSLine.PollingInfo != "137.0 Mbps / 32.6 Mbps" || gotPSLine.Width != 5 || gotPSLine.Bps != expectedPSBps || gotPSLine.FlowDir != -1 {
+		t.Fatalf("expected PollingInfo='137.0 Mbps / 32.6 Mbps' Width=5 Bps=%v FlowDir=-1 (n2->n1), got PollingInfo=%q Width=%d Bps=%v FlowDir=%d", expectedPSBps, gotPSLine.PollingInfo, gotPSLine.Width, gotPSLine.Bps, gotPSLine.FlowDir)
 	}
 	// Flip polling node to n2: inbound to n2 flows n1->n2 (+1)
 	pPS.NodeID = n2.ID
@@ -997,6 +998,57 @@ func TestStore_DeferredPersistenceAndLineState(t *testing.T) {
 	}
 	if gotPSLine2.FlowDir != 1 {
 		t.Fatalf("expected FlowDir=1 (n1->n2) when polling is on NodeID2, got %d", gotPSLine2.FlowDir)
+	}
+
+	// Verify asymmetric outbound-heavy traffic mode (small In, large Out) reflects both directions and uses total Bps for width/speed
+	pTraffic := &datastore.PollingEnt{
+		Name:   "SwitchPort10121",
+		NodeID: n1.ID,
+		Type:   "snmp",
+		Mode:   "traffic",
+		State:  "normal",
+		Result: map[string]interface{}{
+			"bps":  float64(171029.4329727958),
+			"obps": float64(80624844.70665355),
+			"rtt":  float64(95662362),
+		},
+	}
+	if err := s1.SavePolling(ctx, pTraffic); err != nil {
+		t.Fatalf("SavePolling pTraffic: %v", err)
+	}
+	lineTraffic := &datastore.LineEnt{
+		NodeID1:   n1.ID,
+		NodeID2:   n2.ID,
+		PollingID: pTraffic.ID,
+		Width:     2,
+	}
+	if err := s1.SaveLine(ctx, lineTraffic); err != nil {
+		t.Fatalf("SaveLine lineTraffic: %v", err)
+	}
+	gotTrafficLine, err := s1.GetLine(ctx, lineTraffic.ID)
+	if err != nil {
+		t.Fatalf("GetLine lineTraffic: %v", err)
+	}
+	expectedTrafficBps := 171029.4329727958 + 80624844.70665355
+	if gotTrafficLine.PollingInfo != "171.0 Kbps / 80.6 Mbps" || gotTrafficLine.Width != 5 || gotTrafficLine.Bps != expectedTrafficBps || gotTrafficLine.FlowDir != 1 {
+		t.Fatalf("expected PollingInfo='171.0 Kbps / 80.6 Mbps' Width=5 Bps=%v FlowDir=1 (n1->n2), got PollingInfo=%q Width=%d Bps=%v FlowDir=%d", expectedTrafficBps, gotTrafficLine.PollingInfo, gotTrafficLine.Width, gotTrafficLine.Bps, gotTrafficLine.FlowDir)
+	}
+
+	// Verify idle bidirectional traffic shows 0 bps / 0 bps instead of falling back to SNMP RTT
+	pTraffic.Result = map[string]interface{}{
+		"bps":  float64(0),
+		"obps": float64(0),
+		"rtt":  float64(8500000),
+	}
+	if err := s1.UpdatePollingState(ctx, pTraffic); err != nil {
+		t.Fatalf("UpdatePollingState pTraffic idle: %v", err)
+	}
+	gotIdleTrafficLine, err := s1.GetLine(ctx, lineTraffic.ID)
+	if err != nil {
+		t.Fatalf("GetLine lineTraffic idle: %v", err)
+	}
+	if gotIdleTrafficLine.PollingInfo != "0 bps / 0 bps" || gotIdleTrafficLine.Width != 2 || gotIdleTrafficLine.Bps != 0 {
+		t.Fatalf("expected idle PollingInfo='0 bps / 0 bps' Width=2 Bps=0, got PollingInfo=%q Width=%d Bps=%v", gotIdleTrafficLine.PollingInfo, gotIdleTrafficLine.Width, gotIdleTrafficLine.Bps)
 	}
 
 	// Deferred ARP, LogReport, and EventLog writes

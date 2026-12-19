@@ -1220,29 +1220,28 @@ func toFloat64Value(val any) (float64, bool) {
 	}
 }
 
-func extractLineTrafficRates(p *datastore.PollingEnt) (bps float64, obps float64, ok bool) {
+func extractLineTrafficRates(p *datastore.PollingEnt) (inBps float64, outBps float64, hasIn bool, hasOut bool) {
 	if p == nil || p.Result == nil {
-		return 0, 0, false
+		return 0, 0, false, false
 	}
 	if val, exists := p.Result["bps"]; exists {
 		if b, isNum := toFloat64Value(val); isNum && b >= 0 {
-			bps = b
-			ok = true
+			inBps = b
+			hasIn = true
 		}
 	}
 	if val, exists := p.Result["obps"]; exists {
 		if ob, isNum := toFloat64Value(val); isNum && ob >= 0 {
-			obps = ob
-			ok = true
+			outBps = ob
+			hasOut = true
 		}
 	}
-	if ok {
-		return bps, obps, true
+	if hasIn || hasOut {
+		return inBps, outBps, hasIn, hasOut
 	}
 
 	// Fallback for SNMP "ps" mode polling (e.g., ifHCInOctets*_PS / ifHCOutOctets*_PS in bytes/sec)
 	var inPS, outPS float64
-	var hasIn, hasOut bool
 	for k, v := range p.Result {
 		if !strings.HasSuffix(k, "_PS") {
 			continue
@@ -1264,17 +1263,30 @@ func extractLineTrafficRates(p *datastore.PollingEnt) (bps float64, obps float64
 		}
 	}
 	if hasIn || hasOut {
-		return inPS * 8.0, outPS * 8.0, true
+		return inPS * 8.0, outPS * 8.0, hasIn, hasOut
 	}
-	return 0, 0, false
+	return 0, 0, false, false
+}
+
+func formatBps(bps float64) string {
+	switch {
+	case bps >= 1e9:
+		return fmt.Sprintf("%.1f Gbps", bps/1e9)
+	case bps >= 1e6:
+		return fmt.Sprintf("%.1f Mbps", bps/1e6)
+	case bps >= 1e3:
+		return fmt.Sprintf("%.1f Kbps", bps/1e3)
+	default:
+		return fmt.Sprintf("%.0f bps", bps)
+	}
 }
 
 func calcLineFlowDir(line *datastore.LineEnt, p *datastore.PollingEnt) int {
 	if line == nil || p == nil || p.NodeID == "" {
 		return 1
 	}
-	bps, obps, ok := extractLineTrafficRates(p)
-	if !ok {
+	bps, obps, hasIn, hasOut := extractLineTrafficRates(p)
+	if !hasIn && !hasOut {
 		return 1
 	}
 	if p.NodeID == line.NodeID1 {
@@ -1299,32 +1311,28 @@ func formatLinePollingInfo(p *datastore.PollingEnt) (string, int, float64) {
 		return "", 0, 0
 	}
 	if p.Result != nil {
-		if inBps, outBps, ok := extractLineTrafficRates(p); ok {
-			bps := inBps
-			if bps <= 0 {
-				bps = outBps
-			}
-			if bps > 0 {
-				w := int(uint64(bps) / (1000 * 1000 * 10))
-				if w > 5 {
+		if inBps, outBps, hasIn, hasOut := extractLineTrafficRates(p); hasIn || hasOut {
+			totalBps := inBps + outBps
+			w := 0
+			if totalBps > 0 {
+				if totalBps >= 5e7 {
 					w = 5
-				}
-				if w < 1 {
-					w = 1
-				}
-				bytesPerSec := bps / 8.0
-				var info string
-				if bytesPerSec >= 1e9 {
-					info = fmt.Sprintf("%.1f GBPS", bytesPerSec/1e9)
-				} else if bytesPerSec >= 1e6 {
-					info = fmt.Sprintf("%.1f MBPS", bytesPerSec/1e6)
-				} else if bytesPerSec >= 1e3 {
-					info = fmt.Sprintf("%.1f KBPS", bytesPerSec/1e3)
 				} else {
-					info = fmt.Sprintf("%.0f BPS", bytesPerSec)
+					w = int(totalBps / 1e7)
+					if w < 1 {
+						w = 1
+					}
 				}
-				return info, w, bps
 			}
+			var info string
+			if hasIn && hasOut {
+				info = fmt.Sprintf("%s / %s", formatBps(inBps), formatBps(outBps))
+			} else if hasIn {
+				info = formatBps(inBps)
+			} else {
+				info = formatBps(outBps)
+			}
+			return info, w, totalBps
 		}
 		if val, ok := p.Result["rtt"]; ok {
 			if rttNs, ok := toFloat64Value(val); ok && rttNs > 0 {
@@ -1396,6 +1404,7 @@ func (s *Store) SaveLine(_ context.Context, line *datastore.LineEnt) error {
 	}
 	line.PollingInfo = ""
 	line.Bps = 0
+	line.FlowDir = 0
 	data, err := json.Marshal(line)
 	if err != nil {
 		return fmt.Errorf("marshal line: %w", err)
