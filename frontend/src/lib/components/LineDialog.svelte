@@ -194,14 +194,23 @@
     const payload: LineEnt = {
       ...(line || { id: "" }),
       node_id1: nodeId1,
+      NodeID1: nodeId1,
       node_id2: nodeId2,
+      NodeID2: nodeId2,
       polling_id1: pollingId1,
+      PollingID1: pollingId1,
       polling_id2: pollingId2,
+      PollingID2: pollingId2,
       polling_id: pollingId,
+      PollingID: pollingId,
       info,
+      Info: info,
       port,
+      Port: port,
       width: Number(width) || 2,
+      Width: Number(width) || 2,
       state: lineState,
+      State: lineState,
     };
 
     isSubmitting = true;

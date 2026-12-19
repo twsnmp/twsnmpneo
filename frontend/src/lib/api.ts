@@ -1251,16 +1251,16 @@ export async function saveLine(line: Partial<LineEnt>): Promise<LineEnt> {
   const payload = {
     ID: line.id || line.ID || '',
     NodeID1: line.node_id1 || line.NodeID1 || '',
-    PollingID1: line.polling_id1 || line.PollingID1 || '',
-    State1: line.state1 || line.State1 || '',
+    PollingID1: line.polling_id1 ?? line.PollingID1 ?? '',
+    State1: line.state1 ?? line.State1 ?? '',
     NodeID2: line.node_id2 || line.NodeID2 || '',
-    PollingID2: line.polling_id2 || line.PollingID2 || '',
-    State2: line.state2 || line.State2 || '',
-    PollingID: line.polling_id || line.PollingID || '',
+    PollingID2: line.polling_id2 ?? line.PollingID2 ?? '',
+    State2: line.state2 ?? line.State2 ?? '',
+    PollingID: line.polling_id ?? line.PollingID ?? '',
     State: line.state || line.State || 'normal',
     Width: typeof line.width === 'number' ? line.width : (typeof line.Width === 'number' ? line.Width : 2),
-    Info: line.info || line.Info || '',
-    Port: line.port || line.Port || '',
+    Info: line.info ?? line.Info ?? '',
+    Port: line.port ?? line.Port ?? '',
   };
   const res = await apiFetch(`${API_BASE}/lines`, {
     method: 'POST',
