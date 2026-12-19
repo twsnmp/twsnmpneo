@@ -16,6 +16,8 @@
     setShowNodeInfo,
     getEditDrawItems,
     setEditDrawItems,
+    isMapInteracting,
+    getMapMutationGen,
   } from "../map/map";
   import NodeDialog from "../components/NodeDialog.svelte";
   import NetworkDialog from "../components/NetworkDialog.svelte";
@@ -187,8 +189,102 @@
   let formatPosY = $state(0);
 
   let refreshTimer: any = null;
+  let refreshCount = 0;
+  let isDestroyed = false;
   let isReloading = false;
   let pendingReload = false;
+
+  const hasOpenEditDialog = (): boolean =>
+    showNodeDialog ||
+    showNetworkDialog ||
+    showDrawItemDialog ||
+    showLineDialog ||
+    showNetworkLinesDialog ||
+    showFindNeighborDialog ||
+    showDiscoverDialog ||
+    showGridDialog ||
+    showPollingDialog ||
+    showTemplateDialog ||
+    showContextMenu;
+
+  const scheduleNextRefresh = (overrideDelayMs?: number) => {
+    if (isDestroyed) return;
+    if (refreshTimer) {
+      clearTimeout(refreshTimer);
+      refreshTimer = null;
+    }
+    let t = 10;
+    if (refreshCount > 6) {
+      t = 60;
+    } else if (refreshCount === 0) {
+      t = 2;
+    }
+    const delayMs = overrideDelayMs ?? t * 1000;
+    refreshTimer = setTimeout(() => {
+      void refreshMap();
+    }, delayMs);
+  };
+
+  const refreshMap = async () => {
+    if (isDestroyed) return;
+    if (isMapInteracting() || hasOpenEditDialog()) {
+      scheduleNextRefresh(2000);
+      return;
+    }
+    if (isReloading) {
+      pendingReload = true;
+      scheduleNextRefresh();
+      return;
+    }
+    isReloading = true;
+    refreshCount++;
+    const startGen = getMapMutationGen();
+    try {
+      const [el, pl, n, l, di, net] = await Promise.all([
+        fetchEventLogs({ limit: 100 }),
+        fetchPollings(),
+        fetchNodes(),
+        fetchLines(),
+        fetchDrawItems(),
+        fetchNetworks(),
+      ]);
+      if (isDestroyed || startGen !== getMapMutationGen() || isMapInteracting()) {
+        return;
+      }
+      eventLogs = el;
+      pollings = pl;
+      nodes = n;
+      lines = l;
+      drawItems = di;
+      networks = net;
+      const cur = detailNode;
+      if (cur) {
+        const curId = cur.id || (cur as any).ID;
+        const updated = n.find(
+          (item) => (item.id || (item as any).ID) === curId
+        );
+        if (updated) {
+          detailNode = updated;
+        }
+      }
+      await updateMAP({
+        nodes: n,
+        lines: l,
+        drawItems: di,
+        networks: net,
+        skipStatic: true,
+      });
+    } catch (e) {
+      console.error("Polling error:", e);
+    } finally {
+      isReloading = false;
+      if (pendingReload) {
+        pendingReload = false;
+        void reloadAllData();
+      }
+      scheduleNextRefresh();
+    }
+  };
 
   const reloadAllData = async () => {
     if (isReloading) {
@@ -353,57 +449,17 @@
 
     await reloadAllData();
 
-    // Periodic refresh every 5 seconds
-    refreshTimer = setInterval(async () => {
-      if (isReloading) return;
-      isReloading = true;
-      try {
-        const [el, pl, n, l, di, net] = await Promise.all([
-          fetchEventLogs({ limit: 100 }),
-          fetchPollings(),
-          fetchNodes(),
-          fetchLines(),
-          fetchDrawItems(),
-          fetchNetworks(),
-        ]);
-        eventLogs = el;
-        pollings = pl;
-        nodes = n;
-        lines = l;
-        drawItems = di;
-        networks = net;
-        const cur = detailNode;
-        if (cur) {
-          const curId = cur.id || (cur as any).ID;
-          const updated = n.find(
-            (item) => (item.id || (item as any).ID) === curId
-          );
-          if (updated) {
-            detailNode = updated;
-          }
-        }
-        await updateMAP({
-          nodes: n,
-          lines: l,
-          drawItems: di,
-          networks: net,
-          skipStatic: true,
-        });
-      } catch (e) {
-        console.error("Polling error:", e);
-      } finally {
-        isReloading = false;
-        if (pendingReload) {
-          pendingReload = false;
-          void reloadAllData();
-        }
-      }
-    }, 5000);
+    // Progressive backoff refresh (2s -> 10s -> 60s), skipping during drag/save/dialog
+    scheduleNextRefresh();
   });
 
   onDestroy(() => {
+    isDestroyed = true;
     window.removeEventListener("twsnmp:reload-map", onReloadMapEvent);
-    if (refreshTimer) clearInterval(refreshTimer);
+    if (refreshTimer) {
+      clearTimeout(refreshTimer);
+      refreshTimer = null;
+    }
     if (toastTimer) clearTimeout(toastTimer);
     resetMap();
   });

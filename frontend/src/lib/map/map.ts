@@ -92,6 +92,79 @@ const isDark = (): boolean => {
 
 let mapInitGen = 0;
 
+let mapInteracting = false;
+let mapMutationGen = 0;
+let pendingPositionSaves = 0;
+const activeDraggedNodes = new Set<string>();
+const activeDraggedItems = new Set<string>();
+let activeDraggedNetwork = "";
+const savingNodePositions = new Map<string, { x: number; y: number; token: number }>();
+const savingItemPositions = new Map<string, { x: number; y: number; token: number }>();
+const savingNetworkPositions = new Map<string, { x: number; y: number; token: number }>();
+
+export const isMapInteracting = (): boolean => {
+  return mapInteracting || pendingPositionSaves > 0;
+};
+
+export const getMapMutationGen = (): number => {
+  return mapMutationGen;
+};
+
+const trackNodePositionsSave = (list: { ID: string; X: number; Y: number }[]): Promise<any> => {
+  const token = ++mapMutationGen;
+  pendingPositionSaves++;
+  list.forEach((p) => {
+    if (p.ID) {
+      savingNodePositions.set(p.ID, { x: p.X, y: p.Y, token });
+    }
+  });
+  return updateNodePositions(list)
+    .catch(console.error)
+    .finally(() => {
+      pendingPositionSaves = Math.max(0, pendingPositionSaves - 1);
+      list.forEach((p) => {
+        const cur = savingNodePositions.get(p.ID);
+        if (cur && cur.token === token) {
+          savingNodePositions.delete(p.ID);
+        }
+      });
+    });
+};
+
+const trackDrawItemSave = (id: string, item: any): Promise<any> => {
+  const token = ++mapMutationGen;
+  pendingPositionSaves++;
+  const ix = item.x ?? item.X ?? 0;
+  const iy = item.y ?? item.Y ?? 0;
+  savingItemPositions.set(id, { x: ix, y: iy, token });
+  return saveDrawItem(item)
+    .catch(console.error)
+    .finally(() => {
+      pendingPositionSaves = Math.max(0, pendingPositionSaves - 1);
+      const cur = savingItemPositions.get(id);
+      if (cur && cur.token === token) {
+        savingItemPositions.delete(id);
+      }
+    });
+};
+
+const trackNetworkSave = (id: string, net: any): Promise<any> => {
+  const token = ++mapMutationGen;
+  pendingPositionSaves++;
+  const nx = net.x ?? net.X ?? 0;
+  const ny = net.y ?? net.Y ?? 0;
+  savingNetworkPositions.set(id, { x: nx, y: ny, token });
+  return saveNetwork(net)
+    .catch(console.error)
+    .finally(() => {
+      pendingPositionSaves = Math.max(0, pendingPositionSaves - 1);
+      const cur = savingNetworkPositions.get(id);
+      if (cur && cur.token === token) {
+        savingNetworkPositions.delete(id);
+      }
+    });
+};
+
 export const initMAP = async (div: HTMLElement, cb: any) => {
   const gen = ++mapInitGen;
   try {
@@ -142,6 +215,14 @@ export const resetMap = () => {
   portImage = undefined;
   imageMap.clear();
   loadingImages.clear();
+  mapInteracting = false;
+  pendingPositionSaves = 0;
+  activeDraggedNodes.clear();
+  activeDraggedItems.clear();
+  activeDraggedNetwork = "";
+  savingNodePositions.clear();
+  savingItemPositions.clear();
+  savingNetworkPositions.clear();
 };
 
 let publicPreloadedData: any = null;
@@ -835,10 +916,32 @@ export const updateMAP = async (preloaded?: MapPreloadedData) => {
   }
 
   try {
+    const prevNodes = nodes;
+    const prevItems = items;
+    const prevNetworks = networks;
+
     nodes = {};
     nodeList.forEach((n) => {
       const id = n.id || (n as any).ID || '';
       if (id) {
+        if (activeDraggedNodes.has(id) && prevNodes[id]) {
+          const px = prevNodes[id].x ?? (prevNodes[id] as any).X;
+          const py = prevNodes[id].y ?? (prevNodes[id] as any).Y;
+          if (typeof px === "number" && typeof py === "number") {
+            n.x = px;
+            (n as any).X = px;
+            n.y = py;
+            (n as any).Y = py;
+          }
+        } else {
+          const saved = savingNodePositions.get(id);
+          if (saved) {
+            n.x = saved.x;
+            (n as any).X = saved.x;
+            n.y = saved.y;
+            (n as any).Y = saved.y;
+          }
+        }
         checkNodePos(n);
         nodes[id] = n;
       }
@@ -850,6 +953,24 @@ export const updateMAP = async (preloaded?: MapPreloadedData) => {
     itemList.forEach((item) => {
       const id = item.id || (item as any).ID || '';
       if (id) {
+        if (activeDraggedItems.has(id) && prevItems[id]) {
+          const px = prevItems[id].x ?? (prevItems[id] as any).X;
+          const py = prevItems[id].y ?? (prevItems[id] as any).Y;
+          if (typeof px === "number" && typeof py === "number") {
+            item.x = px;
+            (item as any).X = px;
+            item.y = py;
+            (item as any).Y = py;
+          }
+        } else {
+          const saved = savingItemPositions.get(id);
+          if (saved) {
+            item.x = saved.x;
+            (item as any).X = saved.x;
+            item.y = saved.y;
+            (item as any).Y = saved.y;
+          }
+        }
         checkItemPos(item);
         items[id] = item;
       }
@@ -859,6 +980,24 @@ export const updateMAP = async (preloaded?: MapPreloadedData) => {
     netList.forEach((net) => {
       const id = net.id || (net as any).ID || '';
       if (id) {
+        if (activeDraggedNetwork === id && prevNetworks[id]) {
+          const px = prevNetworks[id].x ?? (prevNetworks[id] as any).X;
+          const py = prevNetworks[id].y ?? (prevNetworks[id] as any).Y;
+          if (typeof px === "number" && typeof py === "number") {
+            net.x = px;
+            (net as any).X = px;
+            net.y = py;
+            (net as any).Y = py;
+          }
+        } else {
+          const saved = savingNetworkPositions.get(id);
+          if (saved) {
+            net.x = saved.x;
+            (net as any).X = saved.x;
+            net.y = saved.y;
+            (net as any).Y = saved.y;
+          }
+        }
         checkNetworkPos(net);
         networks[id] = net;
       }
@@ -1119,7 +1258,7 @@ export const grid = async (g: number, test: boolean) => {
     });
   }
   if (!test && list.length > 0) {
-    await updateNodePositions(list).catch(console.error);
+    await trackNodePositionsSave(list);
   }
   mapRedraw = true;
 };
@@ -1157,7 +1296,7 @@ export const horizontal = async (selected: string[]) => {
     }
   }
   if (list.length > 0) {
-    await updateNodePositions(list).catch(console.error);
+    await trackNodePositionsSave(list);
   }
   mapRedraw = true;
 };
@@ -1195,7 +1334,7 @@ export const vertical = async (selected: string[]) => {
     }
   }
   if (list.length > 0) {
-    await updateNodePositions(list).catch(console.error);
+    await trackNodePositionsSave(list);
   }
   mapRedraw = true;
 };
@@ -1234,7 +1373,7 @@ export const circle = async (selected: string[]) => {
     }
   }
   if (list.length > 0) {
-    await updateNodePositions(list).catch(console.error);
+    await trackNodePositionsSave(list);
   }
   mapRedraw = true;
 };
@@ -2190,6 +2329,7 @@ const mapMain = (p5: P5) => {
         if (!draggedNodes.includes(id)) {
           draggedNodes.push(id);
         }
+        activeDraggedNodes.add(id);
       }
     });
 
@@ -2202,6 +2342,7 @@ const mapMain = (p5: P5) => {
           if (!draggedItems.includes(id)) {
             draggedItems.push(id);
           }
+          activeDraggedItems.add(id);
         }
       });
     }
@@ -2211,6 +2352,7 @@ const mapMain = (p5: P5) => {
       networks[selectedNetwork].y = (networks[selectedNetwork].y ?? (networks[selectedNetwork] as any).Y ?? 0) + dy;
       checkNetworkPos(networks[selectedNetwork]);
       draggedNetwork = selectedNetwork;
+      activeDraggedNetwork = selectedNetwork;
     }
     mapRedraw = true;
   };
@@ -2394,6 +2536,8 @@ const mapMain = (p5: P5) => {
       return false;
     }
     clickInCanvas = true;
+    mapInteracting = true;
+    mapMutationGen++;
     mapRedraw = true;
 
     if (checkLine(e)) {
@@ -2494,6 +2638,7 @@ const mapMain = (p5: P5) => {
         selectedNetwork !== ""
       ) {
         dragMode = 2; // Move mode
+        mapMutationGen++;
       } else {
         dragMode = 1; // Select box mode
       }
@@ -2514,6 +2659,7 @@ const mapMain = (p5: P5) => {
   p5.mouseReleased = (e?: MouseEvent) => {
     if (readOnly) {
       clickInCanvas = false;
+      mapInteracting = false;
       dragMode = 0;
       selectedNodes.length = 0;
       selectedDrawItems.length = 0;
@@ -2526,6 +2672,7 @@ const mapMain = (p5: P5) => {
     mapRedraw = true;
 
     if (!clickInCanvas) {
+      mapInteracting = false;
       selectedNodes.length = 0;
       selectedDrawItems.length = 0;
       selectedNetwork = "";
@@ -2533,6 +2680,7 @@ const mapMain = (p5: P5) => {
     }
 
     clickInCanvas = false;
+    mapInteracting = false;
 
     if (dragMode === 0) {
       return false;
@@ -2562,25 +2710,28 @@ const mapMain = (p5: P5) => {
           }
         });
         if (list.length > 0 && !authStore.isReadonly) {
-          updateNodePositions(list).catch(console.error);
+          void trackNodePositionsSave(list);
         }
         draggedNodes.length = 0;
+        activeDraggedNodes.clear();
       }
       if (draggedItems.length > 0) {
         if (!authStore.isReadonly) {
           draggedItems.forEach((id) => {
             if (items[id]) {
-              saveDrawItem(items[id]).catch(console.error);
+              void trackDrawItemSave(id, items[id]);
             }
           });
         }
         draggedItems.length = 0;
+        activeDraggedItems.clear();
       }
       if (draggedNetwork !== "" && networks[draggedNetwork]) {
         if (!authStore.isReadonly) {
-          saveNetwork(networks[draggedNetwork]).catch(console.error);
+          void trackNetworkSave(draggedNetwork, networks[draggedNetwork]);
         }
         draggedNetwork = "";
+        activeDraggedNetwork = "";
       }
       dragMode = 0;
     }
