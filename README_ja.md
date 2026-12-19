@@ -44,7 +44,8 @@
 - **公開ダッシュボード & 外部埋め込み (Public Dashboard)**: トークン認証による安全な公開画面（`/dashboard/:key`）。複数アイテム（マップ、ポーリング）の自動ローテーション、5段階状態（HIGH/LOW/WARN/REPAIR/NORMAL）の均等グリッドKPIカード、ヘッダー言語切替ボタンによる日英バイリンガル対応（i18n）、TVドラマ風緊急警報画面（Drama Alert Overlay）と電子警告音、および Wiki/社内ポータル向け iframe 埋め込みに対応。
 
 ### 2. Apache Parquet による大容量・超高速ログストレージ
-- **Syslog、SNMP TRAP、NetFlow v5/v9/IPFIX、sFlow v5、ARP Watch、OpenTelemetry、MQTT、ポーリング時系列ログ**を列指向圧縮フォーマット（Parquet）で効率的に保存。
+- **Syslog、SNMP TRAP、NetFlow v5/v9/IPFIX、sFlow v5、ARP Watch、WAF、OpenTelemetry、MQTT、ポーリング時系列ログ**を列指向圧縮フォーマット（Parquet）で効率的に保存。
+- **カテゴリ別最適化ログレポート & Syslog AI/Sigma 分析**: Syslog、SNMP TRAP、NetFlow、sFlow（Flow/Counter）、ARP Watch、WAF の各ログ種別に最適化された専用レポートモーダル（3D表示、FFT周期解析、GeoIPマップ、共通 AI 診断タブ）を搭載。さらに Syslog レポートでは **TF-IDF / 単語数ベクトル化 + `tensai` 機械学習（Isolation Forest / LOF / kNN / Z-Score）による異常ログ検知** および **組み込み Sigma ルールパック（Linux / Windows / Network / Web / Wazuh 互換等）による脅威・コンプライアンス自動検知・相関評価** を実行できます。
 - 1万件単位の高速クエリ、複合条件フィルタ、および容量・日数指定による安全な自動ローテーション。
 - **独立したログ保持期間ポリシー**: bbolt（イベントログ）とParquet（受信ログ）の保存日数を個別に設定し、バックグラウンドで安全に自動パージ。
 - **高速検索 & Parquet コンパクション**: bbolt のインメモリキャッシュ＆遅延バッチフラッシュ、Parquet のタイムスタンプ高速フィルタリング、行数キャッシュによる並列件数スキャン、およびバックグラウンドファイル自動結合（コンパクション）による高速化。
@@ -84,7 +85,7 @@
 
 ### 6. 高可用性（Active-Standby HA）& 組み込み Coraza WAF
 - **Active-Standby 冗長化 (HA)**: OS 非依存の内蔵 HA クラスタ機能。HMAC-SHA256 署名付きピアハートビート＆データレプリケーション（`bbolt` スナップショット、Parquet ログ、`images/`、`extmibs/`）、スプリットブレインを防ぐ Witness 監視、ノンプリエンプティブ復帰、認証不要の LB ヘルスチェック（`GET /api/health?ha=active`）、Web UI からの計画切り替え、およびピア認証/ハートビートエラーの詳細診断表示に対応。詳細は **[冗長化ガイド](https://twsnmp.github.io/twsnmpneo/ha_ja.html)** を参照してください。
-- **組み込み Coraza WAF & 分析・ポーリング**: Pure-Go 版 **OWASP Coraza v3** + **CRS v4** を内蔵（`off` / `detection` / `on` モード切替、`TWSNMP Preset` による誤検知低減、`TrustedProxies` による IP スプーフィング対策）。検知ログを Apache Parquet に永続化し、専用の WAF 分析ビュー（検知チャート、ブロック上位ルール・攻撃元 IP、1クリックルール無効化）および内蔵 `waf` ポーリング（`stats` / `log` モード）による AI 異常検知に対応。詳細は **[組み込み WAF ガイド](https://twsnmp.github.io/twsnmpneo/waf_ja.html)** を参照してください。
+- **組み込み Coraza WAF & 分析・ポーリング**: Pure-Go 版 **OWASP Coraza v3** + **CRS v4** を内蔵（`off` / `detection` / `on` モード切替、`TWSNMP Preset` による誤検知低減、`TrustedProxies` による IP スプーフィング対策）。検知ログを Apache Parquet に永続化し、統合ログビュー（WAF タブ）および専用 WAF レポートモーダル（時系列検知チャート、ブロック上位ルール・攻撃元 IP、1クリックルール無効化、AI 診断）と内蔵 `waf` ポーリング（`stats` / `log` モード）による AI 異常検知に対応。詳細は **[組み込み WAF ガイド](https://twsnmp.github.io/twsnmpneo/waf_ja.html)** を参照してください。
 
 ### 7. NetJSON トポロジー・階層型 IPAM・SSH 一括運用 & エンタープライズ監視
 - **NetJSON トポロジー & スナップショット差分比較**: 標準 **NetJSON (`NetworkGraph`)** 形式でのトポロジーエクスポート/インポート（`GET /api/topology`, `POST /api/topology/receive`）、スナップショット保存・差分比較（`GET /api/topology/diff`）、および OpenWISP/OpenWrt 互換 **NetJSON `DeviceMonitoring`** 受信（`POST /api/monitoring/netjson`）に対応。

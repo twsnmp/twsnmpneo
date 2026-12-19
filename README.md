@@ -43,7 +43,8 @@
 - **Public Dashboard & Embed System**: Token-authenticated public view (`/dashboard/:key`) featuring multiple item rotations (topology map, polling metrics), balanced 5-level severity breakdown KPI pills, instant JA/EN locale switcher (i18n), TV drama alert overlay with audio hazard alarm, and iframe embedding (`?embed=true`).
 
 ### 2. Columnar Big Data Storage (Apache Parquet)
-- High-speed compressed storage for **Syslog, SNMP TRAP, NetFlow v5/v9/IPFIX, sFlow v5, ARP Watch, OpenTelemetry, MQTT**, and polling logs.
+- High-speed compressed storage for **Syslog, SNMP TRAP, NetFlow v5/v9/IPFIX, sFlow v5, ARP Watch, WAF, OpenTelemetry, MQTT**, and polling logs.
+- **Per-Category Log Reports & Syslog ML/Sigma Analytics**: Dedicated analytics report modals tailored for Syslog, SNMP TRAP, NetFlow, sFlow (Flow/Counter), ARP Watch, and WAF (featuring 3D charts, FFT periodicity, GeoIP maps, and integrated AI diagnosis). Syslog reports also include **ML anomaly scoring (`tensai` Isolation Forest / LOF / kNN / Z-Score with TF-IDF or word-count vectorization)** and **built-in Sigma rule pack threat & compliance detection** (Linux, Windows, Network, Web, and Wazuh-compatible packs with correlation evaluation).
 - Lightning-fast multi-criteria filtering, pagination, and automated retention/rotation policies.
 - **Independent Log Retention**: Configurable separate retention durations for bbolt event logs and Parquet streaming logs with automated background purging.
 - **High-Speed Search & Parquet Compaction**: In-memory caching and deferred batch flushing for bbolt, timestamp-based fast filtering, parallel count scanning with row cache, and automated background file compaction for Parquet storage.
@@ -83,7 +84,7 @@
 
 ### 6. Active-Standby High Availability & Built-in Coraza WAF
 - **Active-Standby High Availability (HA)**: Cross-platform built-in HA cluster redundancy with HMAC-SHA256 peer heartbeat & replication (`bbolt` snapshots, Parquet logs, `images/`, `extmibs/`), Witness reachability guard against split-brain, non-preemptive recovery, zero-auth LB health check (`GET /api/health?ha=active`), planned switchover, and detailed peer authentication/heartbeat error diagnostics. See the **[High Availability Guide](https://twsnmp.github.io/twsnmpneo/ha.html)**.
-- **Built-in Coraza WAF & Analytics**: Pure-Go **OWASP Coraza v3** + **CRS v4** embedded WAF (`off` / `detection` / `on` modes) with `TWSNMP Preset` false-positive mitigation, `TrustedProxies` anti-spoofing, Apache Parquet log persistence, dedicated WAF Analytics View (charts, top blocked rules/IPs, one-click rule disabling), and built-in `waf` polling (`stats` / `log`) with AI anomaly detection. See the **[Built-in WAF Guide](https://twsnmp.github.io/twsnmpneo/waf.html)**.
+- **Built-in Coraza WAF & Analytics**: Pure-Go **OWASP Coraza v3** + **CRS v4** embedded WAF (`off` / `detection` / `on` modes) with `TWSNMP Preset` false-positive mitigation, `TrustedProxies` anti-spoofing, Apache Parquet log persistence, unified Log Viewer WAF tab & dedicated WAF Report modal (charts, top blocked rules/IPs, one-click rule disabling, AI diagnosis), and built-in `waf` polling (`stats` / `log`) with AI anomaly detection. See the **[Built-in WAF Guide](https://twsnmp.github.io/twsnmpneo/waf.html)**.
 
 ### 7. NetJSON Topology, Managed IPAM, SSH Ops & Enterprise Monitoring
 - **NetJSON Topology & Snapshot Diffing**: Export/import topologies in standard **NetJSON (`NetworkGraph`)** format (`GET /api/topology`, `POST /api/topology/receive`), save topology snapshots, compare structural/state diffs (`GET /api/topology/diff`), and ingest OpenWISP/OpenWrt **NetJSON `DeviceMonitoring`** payloads (`POST /api/monitoring/netjson`).

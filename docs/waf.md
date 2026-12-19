@@ -128,16 +128,18 @@ WAF configuration (`WAFConfEnt`) is stored separately from `MapConfEnt` in bbolt
 
 ## 4. Log Analytics, Polling & AI Anomaly Detection
 
-### Apache Parquet Persistence & WAF Analytics View
+### Apache Parquet Persistence, Unified Log View & WAF Report
 
-![WAF Log Search & Analytics View](./images/en/log_waf.png)
+![WAF Log Search View](./images/en/log_waf.png)
 
 Matched rules are summarized into at most 1 event per request and recorded to:
 
 1. **In-Memory Ring Buffer**: Holds the latest 50 events for instant inspection in the settings modal.
 2. **Apache Parquet (`type: "waf"`)**: Persisted to `<datadir>/logs/waf/*.parquet` instead of bbolt `EventLog`, protected by `RateLimitPerMin` (default `30` writes/min, `0` = unlimited).
 
-The dedicated **WAF Analytics View** provides full-text and field filtering (`action`, `client_ip`, `uri`, `rule_ids`), time-series visualizations, CSV export, and one-click rule disabling.
+In the unified Log Viewer's **WAF** tab, you can search, apply field filters (`action`, `client_ip`, `uri`, `rule_ids`) via the standard filter modal, and export CSVs. Clicking **Report** opens the dedicated **WAF Report Modal**, providing time-series detection charts, rule breakdowns with one-click rule disabling, source IP rankings, and AI diagnosis.
+
+![WAF Report Modal](./images/en/log_report_waf.png)
 
 ### Built-in WAF Polling (`stats` / `log`) & AI Anomaly Detection
 

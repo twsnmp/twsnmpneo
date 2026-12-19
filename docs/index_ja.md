@@ -465,16 +465,22 @@ TWSNMP NEO は、ログストレージに **Apache Parquet** 列指向圧縮フ�
 ![](./images/ja/log_syslog.png)
 
 ### 対応ログ一覧
-- **イベントログ**: システムアラート、ポーリング状態変化、AI原因調査ボタン
-- **Syslog**: UDP/TCP/TLS 受信、ファシリティ・プライオリティ別集計、正規化分析、FFT周期分析
-- **SNMP TRAP**: v1/v2c/v3 受信、OID自動名前解決、3D送信元分析
-- **NetFlow / IPFIX & sFlow**: フローサンプリング、カウンターサンプリング
-- **ARP Watch**: IPとMACアドレスのペア変更履歴・不正接続検知
-- **OpenTelemetry**: 分散トレース & OTel ログ
+- **イベントログ**: システムアラート、ポーリング状態変化、ダウンタイム/SLA・AI診断レポート、AI原因調査ボタン
+- **Syslog**: UDP/TCP/TLS 受信、ファシリティ・プライオリティ別集計、パターン正規化、3Dホスト表示、FFT周期分析に加え、専用レポートモーダルで **ML 異常検知**（TF-IDF/単語数ベクトル化 + `tensai` Isolation Forest / LOF / kNN / Z-Score）および **Sigma ルール検知**（組み込み11カテゴリ・Linux/Windows/Network/Web/Wazuh互換パックによる脅威・コンプライアンス自動判定＆相関評価）を実行可能
+- **SNMP TRAP**: v1/v2c/v3 受信、OID自動名前解決、種別/送信元別集計、3D送信元分析
+- **NetFlow / IPFIX & sFlow**: フローサンプリング（ヒストグラム・トラフィック・Topリスト・3D・通信フロー図・FFT・GeoIPマップ）、sFlow カウンターサンプリング（I/F・CPU・メモリ・ディスク・ネットワーク推移）
+- **ARP Watch**: IPとMACアドレスのペア変更履歴・不正接続検知・IP別/3D分析
+- **OpenTelemetry**: 分散トレース & OTel ログ（行アクション・ワンクリックポーリング作成対応）
 - **MQTT ログ**: IoT トピック受信履歴
-- **WAF ログ & 分析ビュー**: Pure-Go 版 **OWASP Coraza v3** + **CRS v4** の検知ログを Apache Parquet に保存し、専用の WAF タブ（時系列検知チャート、トップブロックルール・攻撃元 IP、1クリックルール無効化）と内蔵 `waf` ポーリング（`stats` / `log` モード）で監視・分析できます。詳細は **[組み込み WAF ガイド](./waf_ja.html)** をご参照ください。
+- **WAF ログ & レポート**: Pure-Go 版 **OWASP Coraza v3** + **CRS v4** の検知ログを Apache Parquet に保存し、統合ログビューの **WAF タブ**（アクション・送信元IP・URI・ルールIDフィルタ）および専用 **WAF レポートモーダル**（時系列検知チャート、ブロック上位ルールと1クリック無効化、攻撃元 IP ランキング、AI診断）で分析できます。内蔵 `waf` ポーリング（`stats` / `log` モード）にも対応。詳細は **[組み込み WAF ガイド](./waf_ja.html)** をご参照ください。
+
+![](./images/ja/log_report_syslog_ml.png)
+
+![](./images/ja/log_report_syslog_sigma.png)
 
 ![](./images/ja/log_waf.png)
+
+![](./images/ja/log_report_waf.png)
 
 ![](./images/ja/log_arp.png)
 

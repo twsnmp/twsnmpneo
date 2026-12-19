@@ -455,16 +455,22 @@ Built on **Apache Parquet** columnar compression, TWSNMP NEO processes massive l
 ![](./images/en/log_syslog.png)
 
 ### Supported Log Types
-- **Event Logs**: System lifecycle events, status changes, and AI Root Cause analysis.
-- **Syslog**: UDP/TCP/TLS reception, severity breakdowns, log normalization, and FFT periodicity analysis.
-- **SNMP TRAP**: v1/v2c/v3 traps with MIB OID name translation.
-- **NetFlow / IPFIX & sFlow**: Flow samples and counter telemetry.
-- **ARP Watch**: Continuous IP-MAC binding change and conflict logs.
-- **OpenTelemetry**: Distributed traces and OTLP log ingestion.
+- **Event Logs**: System lifecycle events, status changes, downtime/SLA & AI report modal, and AI Root Cause analysis.
+- **Syslog**: UDP/TCP/TLS reception, severity breakdowns, log pattern normalization, 3D host distribution, FFT periodicity analysis, plus **ML Anomaly Detection** (TF-IDF / word-count vectorization with `tensai` Isolation Forest, LOF, kNN, Z-Score) and **Sigma Rule Detection** (11 built-in rule packs for Linux, Windows, Network, Web, and Wazuh-compatible compliance/threat correlation) inside the dedicated Syslog Report modal.
+- **SNMP TRAP**: v1/v2c/v3 traps with MIB OID name translation, type/source breakdown, and 3D source visualization.
+- **NetFlow / IPFIX & sFlow**: Flow sampling (histogram, traffic, top lists, 3D view, flow graph, FFT, GeoIP map) and sFlow counter telemetry (I/F BPS/PPS, CPU, Memory, Disk, Network).
+- **ARP Watch**: Continuous IP-MAC binding change/conflict logs and IP/3D analytics.
+- **OpenTelemetry**: Distributed traces and OTLP log ingestion with unified row actions and one-click polling creation.
 - **MQTT Logs**: Real-time IoT message histories.
-- **WAF Logs & Analytics**: Pure-Go **OWASP Coraza v3** + **CRS v4** detections stored in Apache Parquet, with a dedicated WAF Analytics tab (severity charts, top blocked rules & source IPs, and one-click rule disabling) plus built-in `waf` polling (`stats` / `log`). See the **[Built-in WAF Guide](./waf.html)**.
+- **WAF Logs & Report**: Pure-Go **OWASP Coraza v3** + **CRS v4** detections stored in Apache Parquet, integrated into the unified Log Viewer (**WAF** tab with field filtering for `action`, `client_ip`, `uri`, `rule_ids`) and a dedicated **WAF Report Modal** (severity timeline charts, top blocked rules with one-click rule disabling, source IP rankings, and AI diagnosis), alongside built-in `waf` polling (`stats` / `log`). See the **[Built-in WAF Guide](./waf.html)**.
+
+![](./images/en/log_report_syslog_ml.png)
+
+![](./images/en/log_report_syslog_sigma.png)
 
 ![](./images/en/log_waf.png)
+
+![](./images/en/log_report_waf.png)
 
 ![](./images/en/log_arp.png)
 
