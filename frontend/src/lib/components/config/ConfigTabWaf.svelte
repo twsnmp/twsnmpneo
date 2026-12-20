@@ -7,7 +7,6 @@
     saveWAFConfig,
     resetWAFStats,
     type WAFConfEnt,
-    type WAFEventEnt,
     type WAFStatus,
     type UserEnt,
   } from "../../api";
@@ -20,7 +19,6 @@
     RotateCcw,
     AlertTriangle,
     CheckCircle2,
-    Plus,
   } from "@lucide/svelte";
 
   let {
@@ -37,7 +35,6 @@
   let errMsg = $state("");
 
   let status = $state<WAFStatus | null>(null);
-  let events = $state<WAFEventEnt[]>([]);
 
   let mode = $state<"off" | "detection" | "on">("off");
   let paranoiaLevel = $state(1);
@@ -65,7 +62,6 @@
       if (currentUser?.role === "admin") {
         const res = await fetchWAFConfig();
         status = res.status;
-        events = res.events || [];
         const c = res.config;
         mode = c.Mode || "off";
         paranoiaLevel = c.ParanoiaLevel || 1;
@@ -132,20 +128,6 @@
     } catch (e: any) {
       errMsg = e.message || $_("waf.loadError");
     }
-  };
-
-  const addDisabledRuleID = (id: number) => {
-    const existing = splitLinesOrCommas(disabledRuleIDsText).map((s) => Number(s)).filter((n) => !Number.isNaN(n));
-    if (!existing.includes(id)) {
-      existing.push(id);
-      existing.sort((a, b) => a - b);
-      disabledRuleIDsText = existing.join(", ");
-    }
-  };
-
-  const formatTime = (ns: number) => {
-    if (!ns) return "-";
-    return new Date(Math.floor(ns / 1e6)).toLocaleString();
   };
 
   onMount(() => {
@@ -354,69 +336,6 @@
           {$_("waf.btnSave")}
         </button>
       </div>
-    </div>
-
-    <!-- Recent Events Table -->
-    <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950/60 p-4 space-y-3">
-      <div class="flex items-center justify-between">
-        <h4 class="text-xs font-bold text-slate-800 dark:text-slate-200">{$_("waf.recentEvents")}</h4>
-        <span class="text-[11px] text-slate-500 dark:text-slate-400">{events.length}</span>
-      </div>
-
-      {#if events.length === 0}
-        <div class="text-center py-6 text-xs text-slate-500 dark:text-slate-400">{$_("waf.noEvents")}</div>
-      {:else}
-        <div class="overflow-x-auto max-h-64 overflow-y-auto">
-          <table class="w-full text-left border-collapse text-[11px]">
-            <thead class="sticky top-0 bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-400">
-              <tr>
-                <th class="p-2 font-semibold">{$_("waf.colTime")}</th>
-                <th class="p-2 font-semibold">{$_("waf.colAction")}</th>
-                <th class="p-2 font-semibold">{$_("waf.colIP")}</th>
-                <th class="p-2 font-semibold">{$_("waf.colRequest")}</th>
-                <th class="p-2 font-semibold">{$_("waf.colRules")}</th>
-                <th class="p-2 font-semibold">{$_("waf.colMessage")}</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-200 dark:divide-slate-800">
-              {#each events as ev}
-                <tr class="hover:bg-slate-50 dark:hover:bg-slate-900/60">
-                  <td class="p-2 font-mono whitespace-nowrap text-slate-500 dark:text-slate-400">{formatTime(ev.time)}</td>
-                  <td class="p-2">
-                    <span class="px-1.5 py-0.5 rounded font-semibold uppercase text-[10px] {ev.action === 'blocked' ? 'bg-rose-500/20 text-rose-600 dark:text-rose-400' : 'bg-amber-500/20 text-amber-600 dark:text-amber-400'}">
-                      {ev.action}
-                    </span>
-                  </td>
-                  <td class="p-2 font-mono text-slate-700 dark:text-slate-300">
-                    <div>{ev.client_ip}</div>
-                    {#if ev.src_loc}
-                      <div class="text-[10px] font-sans text-slate-400 dark:text-slate-500">{ev.src_loc}</div>
-                    {/if}
-                  </td>
-                  <td class="p-2 font-mono text-slate-800 dark:text-slate-200 max-w-[180px] truncate" title="{ev.method} {ev.uri}">
-                    {ev.method} {ev.uri}
-                  </td>
-                  <td class="p-2">
-                    <div class="flex flex-wrap gap-1">
-                      {#each ev.rule_ids || [] as rid}
-                        <button
-                          type="button"
-                          onclick={() => addDisabledRuleID(rid)}
-                          title={$_("waf.clickToExclude")}
-                          class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 hover:bg-cyan-500/20 text-slate-700 dark:text-slate-300 font-mono text-[10px] cursor-pointer"
-                        >
-                          <Plus class="h-2.5 w-2.5" />{rid}
-                        </button>
-                      {/each}
-                    </div>
-                  </td>
-                  <td class="p-2 text-slate-600 dark:text-slate-400 max-w-[220px] truncate" title={ev.message}>{ev.message}</td>
-                </tr>
-              {/each}
-            </tbody>
-          </table>
-        </div>
-      {/if}
     </div>
   {/if}
 </div>
