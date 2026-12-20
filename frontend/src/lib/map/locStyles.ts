@@ -52,6 +52,8 @@ export const locStylePresets: LocStylePreset[] = [
               "https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png",
             ],
             tileSize: 256,
+            minzoom: 2,
+            maxzoom: 18,
             attribution: "国土地理院 (地理院タイル 淡色地図)",
           },
         },
@@ -60,7 +62,7 @@ export const locStylePresets: LocStylePreset[] = [
             id: "gsi-pale",
             type: "raster",
             source: "gsi-pale",
-            minzoom: 2,
+            minzoom: 0,
             maxzoom: 18,
           },
         ],
@@ -127,6 +129,8 @@ export const locStylePresets: LocStylePreset[] = [
               "https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png",
             ],
             tileSize: 256,
+            minzoom: 2,
+            maxzoom: 18,
             attribution: "国土地理院 (地理院タイル 標準地図)",
           },
         },
@@ -135,7 +139,7 @@ export const locStylePresets: LocStylePreset[] = [
             id: "gsi-std",
             type: "raster",
             source: "gsi-std",
-            minzoom: 2,
+            minzoom: 0,
             maxzoom: 18,
           },
         ],
@@ -158,6 +162,8 @@ export const locStylePresets: LocStylePreset[] = [
               "https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg",
             ],
             tileSize: 256,
+            minzoom: 2,
+            maxzoom: 18,
             attribution: "国土地理院 (地理院タイル 写真)",
           },
         },
@@ -166,7 +172,7 @@ export const locStylePresets: LocStylePreset[] = [
             id: "gsi-photo",
             type: "raster",
             source: "gsi-photo",
-            minzoom: 2,
+            minzoom: 0,
             maxzoom: 18,
           },
         ],
@@ -198,6 +204,28 @@ export const iconSizes = [
 ];
 
 /**
+ * Move raster layer minzoom to its source so MapLibre scales the lowest available
+ * tile instead of hiding the entire layer (showing a blank/black background) when zoomed out.
+ */
+function normalizeRasterMinZoom(style: any): any {
+  if (!style || typeof style !== "object" || !Array.isArray(style.layers)) {
+    return style;
+  }
+  const sources = style.sources && typeof style.sources === "object" ? style.sources : null;
+  for (const layer of style.layers) {
+    if (layer?.type !== "raster" || typeof layer.minzoom !== "number" || layer.minzoom <= 0) {
+      continue;
+    }
+    const source = sources?.[layer.source];
+    if (source && source.type === "raster" && typeof source.minzoom !== "number") {
+      source.minzoom = layer.minzoom;
+    }
+    layer.minzoom = 0;
+  }
+  return style;
+}
+
+/**
  * Parses style string to a MapLibre-compatible style spec or URL.
  */
 export function resolveMapLibreStyle(styleStr?: string): any {
@@ -207,7 +235,7 @@ export function resolveMapLibreStyle(styleStr?: string): any {
   const trimmed = styleStr.trim();
   if (trimmed.startsWith("{")) {
     try {
-      return JSON.parse(trimmed);
+      return normalizeRasterMinZoom(JSON.parse(trimmed));
     } catch (e) {
       console.warn("Failed to parse map style JSON, fallback to OSM:", e);
       return defaultOsmStyle;

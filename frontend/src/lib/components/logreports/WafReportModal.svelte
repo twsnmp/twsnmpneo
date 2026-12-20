@@ -513,15 +513,15 @@
       </div>
     </div>
   {:else if activeTab === "map"}
-    <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950/70 p-4 shadow-sm">
-      <div class="flex items-center justify-between mb-3">
+    <div class="flex h-full min-h-[480px] flex-col rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950/70 p-4 shadow-sm">
+      <div class="flex shrink-0 items-center justify-between mb-3">
         <h3 class="text-xs font-bold text-slate-700 dark:text-slate-200">{$_("logReport.waf.mapTitle")}</h3>
         <div class="flex items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400">
           <span class="flex items-center gap-1"><span class="inline-block h-2.5 w-2.5 rounded-full bg-rose-500"></span>{$_("waf.blocked")}</span>
           <span class="flex items-center gap-1"><span class="inline-block h-2.5 w-2.5 rounded-full bg-amber-500"></span>{$_("waf.detected")}</span>
         </div>
       </div>
-      <div id="wafMapContainer" class="h-[480px] w-full rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800"></div>
+      <div id="wafMapContainer" class="flex-1 min-h-0 w-full rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800"></div>
     </div>
   {:else if activeTab === "ai"}
     <LogReportAITab {buildPrompt} />
