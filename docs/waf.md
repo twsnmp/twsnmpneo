@@ -134,12 +134,16 @@ WAF configuration (`WAFConfEnt`) is stored separately from `MapConfEnt` in bbolt
 
 Matched rules are summarized into at most 1 event per request and recorded to:
 
-1. **In-Memory Ring Buffer**: Holds the latest 50 events for instant inspection in the settings modal.
+1. **In-Memory Ring Buffer**: Holds the latest 50 events (including GeoIP location `src_loc` resolved via `datastore.GetLoc`), exposed via `GET /api/waf/config`.
 2. **Apache Parquet (`type: "waf"`)**: Persisted to `<datadir>/logs/waf/*.parquet` instead of bbolt `EventLog`, protected by `RateLimitPerMin` (default `30` writes/min, `0` = unlimited).
 
-In the unified Log Viewer's **WAF** tab, you can search, apply field filters (`action`, `client_ip`, `uri`, `rule_ids`) via the standard filter modal, and export CSVs. Clicking **Report** opens the dedicated **WAF Report Modal**, providing time-series detection charts, rule breakdowns with one-click rule disabling, source IP rankings, and AI diagnosis.
+In the unified Log Viewer's **WAF** tab, you can search, apply field filters (`action`, `client_ip`, `uri`, `rule_ids`) via the standard filter modal, and export CSVs. Clicking **Report** opens the dedicated **WAF Report Modal**, providing time-series detection charts, rule breakdowns with one-click rule disabling, source IP rankings (with GeoIP location), **Country Summary (GeoIP)** charts/tables, an interactive **GeoIP Map** (MapLibre GL), and AI diagnosis.
 
 ![WAF Report Modal](./images/en/log_report_waf.png)
+
+![WAF Report Modal - Country Summary (GeoIP)](./images/en/log_report_waf_country.png)
+
+![WAF Report Modal - GeoIP Map](./images/en/log_report_waf_map.png)
 
 ### Built-in WAF Polling (`stats` / `log`) & AI Anomaly Detection
 

@@ -462,7 +462,7 @@ Built on **Apache Parquet** columnar compression, TWSNMP NEO processes massive l
 - **ARP Watch**: Continuous IP-MAC binding change/conflict logs and IP/3D analytics.
 - **OpenTelemetry**: Distributed traces and OTLP log ingestion with unified row actions and one-click polling creation.
 - **MQTT Logs**: Real-time IoT message histories.
-- **WAF Logs & Report**: Pure-Go **OWASP Coraza v3** + **CRS v4** detections stored in Apache Parquet, integrated into the unified Log Viewer (**WAF** tab with field filtering for `action`, `client_ip`, `uri`, `rule_ids`) and a dedicated **WAF Report Modal** (severity timeline charts, top blocked rules with one-click rule disabling, source IP rankings, and AI diagnosis), alongside built-in `waf` polling (`stats` / `log`). See the **[Built-in WAF Guide](./waf.html)**.
+- **WAF Logs & Report**: Pure-Go **OWASP Coraza v3** + **CRS v4** detections with GeoIP source location tracking (`src_loc`) stored in Apache Parquet, integrated into the unified Log Viewer (**WAF** tab with field filtering for `action`, `client_ip`, `uri`, `rule_ids`) and a dedicated **WAF Report Modal** (severity timeline charts, top blocked rules with one-click rule disabling, source IP rankings, **Country Summary (GeoIP)** and **GeoIP Map** tabs, and AI diagnosis), alongside built-in `waf` polling (`stats` / `log`). See the **[Built-in WAF Guide](./waf.html)**.
 
 ![](./images/en/log_report_syslog_ml.png)
 
@@ -471,6 +471,10 @@ Built on **Apache Parquet** columnar compression, TWSNMP NEO processes massive l
 ![](./images/en/log_waf.png)
 
 ![](./images/en/log_report_waf.png)
+
+![](./images/en/log_report_waf_country.png)
+
+![](./images/en/log_report_waf_map.png)
 
 ![](./images/en/log_arp.png)
 

@@ -472,7 +472,7 @@ TWSNMP NEO は、ログストレージに **Apache Parquet** 列指向圧縮フ�
 - **ARP Watch**: IPとMACアドレスのペア変更履歴・不正接続検知・IP別/3D分析
 - **OpenTelemetry**: 分散トレース & OTel ログ（行アクション・ワンクリックポーリング作成対応）
 - **MQTT ログ**: IoT トピック受信履歴
-- **WAF ログ & レポート**: Pure-Go 版 **OWASP Coraza v3** + **CRS v4** の検知ログを Apache Parquet に保存し、統合ログビューの **WAF タブ**（アクション・送信元IP・URI・ルールIDフィルタ）および専用 **WAF レポートモーダル**（時系列検知チャート、ブロック上位ルールと1クリック無効化、攻撃元 IP ランキング、AI診断）で分析できます。内蔵 `waf` ポーリング（`stats` / `log` モード）にも対応。詳細は **[組み込み WAF ガイド](./waf_ja.html)** をご参照ください。
+- **WAF ログ & レポート**: Pure-Go 版 **OWASP Coraza v3** + **CRS v4** の検知ログを送信元 IP の GeoIP 位置情報（`src_loc`）付きで Apache Parquet に保存し、統合ログビューの **WAF タブ**（アクション・送信元IP・URI・ルールIDフィルタ）および専用 **WAF レポートモーダル**（時系列検知チャート、ブロック上位ルールと1クリック無効化、攻撃元 IP ランキング、**国別集計 (GeoIP)**・**GeoIP マップ** タブ、AI診断）で分析できます。内蔵 `waf` ポーリング（`stats` / `log` モード）にも対応。詳細は **[組み込み WAF ガイド](./waf_ja.html)** をご参照ください。
 
 ![](./images/ja/log_report_syslog_ml.png)
 
@@ -481,6 +481,10 @@ TWSNMP NEO は、ログストレージに **Apache Parquet** 列指向圧縮フ�
 ![](./images/ja/log_waf.png)
 
 ![](./images/ja/log_report_waf.png)
+
+![](./images/ja/log_report_waf_country.png)
+
+![](./images/ja/log_report_waf_map.png)
 
 ![](./images/ja/log_arp.png)
 

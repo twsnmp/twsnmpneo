@@ -85,7 +85,7 @@
 
 ### 6. 高可用性（Active-Standby HA）& 組み込み Coraza WAF
 - **Active-Standby 冗長化 (HA)**: OS 非依存の内蔵 HA クラスタ機能。HMAC-SHA256 署名付きピアハートビート＆データレプリケーション（`bbolt` スナップショット、Parquet ログ、`images/`、`extmibs/`）、スプリットブレインを防ぐ Witness 監視、ノンプリエンプティブ復帰、認証不要の LB ヘルスチェック（`GET /api/health?ha=active`）、Web UI からの計画切り替え、およびピア認証/ハートビートエラーの詳細診断表示に対応。詳細は **[冗長化ガイド](https://twsnmp.github.io/twsnmpneo/ha_ja.html)** を参照してください。
-- **組み込み Coraza WAF & 分析・ポーリング**: Pure-Go 版 **OWASP Coraza v3** + **CRS v4** を内蔵（`off` / `detection` / `on` モード切替、`TWSNMP Preset` による誤検知低減、`TrustedProxies` による IP スプーフィング対策）。検知ログを Apache Parquet に永続化し、統合ログビュー（WAF タブ）および専用 WAF レポートモーダル（時系列検知チャート、ブロック上位ルール・攻撃元 IP、1クリックルール無効化、AI 診断）と内蔵 `waf` ポーリング（`stats` / `log` モード）による AI 異常検知に対応。詳細は **[組み込み WAF ガイド](https://twsnmp.github.io/twsnmpneo/waf_ja.html)** を参照してください。
+- **組み込み Coraza WAF & 分析・ポーリング**: Pure-Go 版 **OWASP Coraza v3** + **CRS v4** を内蔵（`off` / `detection` / `on` モード切替、`TWSNMP Preset` による誤検知低減、`TrustedProxies` による IP スプーフィング対策、送信元 IP の GeoIP 位置情報 `src_loc` 解決）。検知ログを Apache Parquet に永続化し、統合ログビュー（WAF タブ）および専用 WAF レポートモーダル（時系列検知チャート、ブロック上位ルール・攻撃元 IP・1クリックルール無効化、国別集計 & GeoIP マップタブ、AI 診断）と内蔵 `waf` ポーリング（`stats` / `log` モード）による AI 異常検知に対応。詳細は **[組み込み WAF ガイド](https://twsnmp.github.io/twsnmpneo/waf_ja.html)** を参照してください。
 
 ### 7. NetJSON トポロジー・階層型 IPAM・SSH 一括運用 & エンタープライズ監視
 - **NetJSON トポロジー & スナップショット差分比較**: 標準 **NetJSON (`NetworkGraph`)** 形式でのトポロジーエクスポート/インポート（`GET /api/topology`, `POST /api/topology/receive`）、スナップショット保存・差分比較（`GET /api/topology/diff`）、および OpenWISP/OpenWrt 互換 **NetJSON `DeviceMonitoring`** 受信（`POST /api/monitoring/netjson`）に対応。

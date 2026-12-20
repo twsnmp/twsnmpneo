@@ -135,12 +135,16 @@ WAF 設定（`WAFConfEnt`）は通常のマップ設定（`MapConfEnt`）から�
 
 WAF が攻撃や不審なアクセスを検知・ブロックすると、1 リクエストあたり最大 1 件のイベントに集約され、以下の 2 系統に記録されます。
 
-1. **インメモリリングバッファ**: 最新 50 件を保持し、設定画面から即座に確認できます。
+1. **インメモリリングバッファ**: 最新 50 件（`datastore.GetLoc` で解決した送信元 IP の GeoIP 位置情報 `src_loc` を含む）を保持し、`GET /api/waf/config` から取得できます。
 2. **Apache Parquet ストレージ（`type: "waf"`）**: `<datadir>/logs/waf/*.parquet` に永続化されます（`EventLog` 用 bbolt を圧迫しません）。ログ洪水によるディスク圧迫を防ぐため、`RateLimitPerMin`（既定: 毎分 30 件、`0` で制限なし）によるレート制限を備えています。
 
-統合ログビューの **WAF タブ** では、標準の検索・フィルタモーダル（アクション `blocked` / `detected`、送信元 IP、URI、ルール ID）による絞り込みや CSV エクスポートが可能です。さらに「レポート」ボタンから専用の **WAF レポートモーダル** を開くと、時系列検知チャート、ルール別集計（ワンクリックでの誤検知ルール無効化）、送信元 IP ランキング、および AI 診断を利用できます。
+統合ログビューの **WAF タブ** では、標準の検索・フィルタモーダル（アクション `blocked` / `detected`、送信元 IP、URI、ルール ID）による絞り込みや CSV エクスポートが可能です。さらに「レポート」ボタンから専用の **WAF レポートモーダル** を開くと、時系列検知チャート、ルール別集計（ワンクリックでの誤検知ルール無効化）、GeoIP 位置情報付きの送信元 IP ランキング、**国別集計 (GeoIP)** チャート/テーブル、**GeoIP マップ**（MapLibre GL）、および AI 診断を利用できます。
 
 ![WAF レポートモーダル](./images/ja/log_report_waf.png)
+
+![WAF レポートモーダル - 国別集計 (GeoIP)](./images/ja/log_report_waf_country.png)
+
+![WAF レポートモーダル - GeoIP マップ](./images/ja/log_report_waf_map.png)
 
 ### 組み込み WAF ポーリング（stats / log）と AI 異常検知
 
