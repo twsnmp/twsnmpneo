@@ -2175,7 +2175,14 @@
     "waf": {
       "tabSummary": "概要・推移",
       "tabRules": "ルール分析",
-      "tabIps": "送信元 IP 分析"
+      "tabIps": "送信元 IP 分析",
+      "tabCountries": "国別集計 (GeoIP)",
+      "tabMap": "GeoIP マップ",
+      "chartTopCountries": "送信元国別 検知・ブロック件数 (Top 10)",
+      "colCountry": "国コード",
+      "colUniqueIPs": "ユニーク IP",
+      "colCities": "都市",
+      "mapTitle": "アクセス元 GeoIP マップ"
     }
   },
   "otel": {

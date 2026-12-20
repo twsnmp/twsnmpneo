@@ -147,6 +147,7 @@ export const parseParquetLogs = (
 
     // WAF fields
     const wafClientIp = parsed.client_ip ?? src ?? "";
+    const wafSrcLoc = parsed.src_loc ?? parsed.SrcLoc ?? parsed.srcLoc ?? "";
     const wafMethod = parsed.method ?? "";
     const wafUri = parsed.uri ?? "";
     const wafAction: "blocked" | "detected" = parsed.action === "blocked" ? "blocked" : "detected";
@@ -169,7 +170,7 @@ export const parseParquetLogs = (
       netflowSrc,
       srcAddr: nfSrcAddr,
       srcPort: nfSrcPort,
-      srcLoc: nfSrcLoc,
+      srcLoc: activeTab === "waf" ? wafSrcLoc : nfSrcLoc,
       srcMac: nfSrcMac,
       dstAddr: nfDstAddr,
       dstPort: nfDstPort,
@@ -201,7 +202,7 @@ export const parseParquetLogs = (
       method: activeTab === "waf" ? wafMethod : undefined,
       uri: activeTab === "waf" ? wafUri : undefined,
       rule_ids: activeTab === "waf" ? wafRuleIds : undefined,
-      fullText: `${rawLog} ${src} ${tag} ${host} ${syslogType} ${topic} ${ip} ${nfSrcAddr} ${nfDstAddr} ${sfRemote} ${sfCounterType} ${formattedCounterData} ${wafClientIp} ${wafMethod} ${wafUri} ${wafAction} ${wafRuleIds.join(" ")} ${wafMessage}`,
+      fullText: `${rawLog} ${src} ${tag} ${host} ${syslogType} ${topic} ${ip} ${nfSrcAddr} ${nfDstAddr} ${sfRemote} ${sfCounterType} ${formattedCounterData} ${wafClientIp} ${wafSrcLoc} ${wafMethod} ${wafUri} ${wafAction} ${wafRuleIds.join(" ")} ${wafMessage}`,
     };
   });
 };
@@ -278,6 +279,7 @@ export const getCategoryColumns = (t: (key: string) => string): Record<string, C
     { key: "time", label: t('waf.colTime'), width: "w-44", sortable: true },
     { key: "action", label: t('waf.colAction'), width: "w-24", align: "center", sortable: true },
     { key: "client_ip", label: t('waf.colIP'), width: "w-36", sortable: true },
+    { key: "srcLoc", label: t('log.col.srcLoc'), width: "w-32", sortable: true },
     { key: "request", label: t('waf.colRequest'), width: "w-64", sortable: true },
     { key: "host", label: "Host", width: "w-40", sortable: true },
     { key: "rule_ids", label: t('waf.colRules'), width: "w-36", sortable: false },

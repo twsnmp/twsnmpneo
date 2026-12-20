@@ -1,4 +1,7 @@
 import * as echarts from "echarts";
+import { Map as MapGl, Marker, NavigationControl, Popup } from "maplibre-gl";
+import type { LocConfEnt } from "../api";
+import { resolveMapLibreStyle } from "../map/locStyles";
 import { isDarkMode } from "./utils";
 import { locale } from "svelte-i18n";
 import { get } from "svelte/store";
@@ -6,6 +9,7 @@ import { get } from "svelte/store";
 export interface WAFLogItem {
   time: number; // UnixNano
   client_ip: string;
+  src_loc?: string;
   method: string;
   uri: string;
   host: string;
@@ -15,9 +19,40 @@ export interface WAFLogItem {
   level: string;
 }
 
+export interface ParsedWAFLoc {
+  country: string;
+  city: string;
+  lat: number | null;
+  lng: number | null;
+  label: string;
+}
+
+export function parseWAFGeoLoc(locStr?: string): ParsedWAFLoc {
+  if (!locStr) {
+    return { country: "Unknown", city: "", lat: null, lng: null, label: "-" };
+  }
+  const parts = locStr.split(",");
+  if (parts[0] === "LOCAL" || parts.length < 3) {
+    return { country: "LOCAL", city: "", lat: null, lng: null, label: "LOCAL" };
+  }
+  const country = parts[0].trim() || "Unknown";
+  const latNum = Number(parts[1]);
+  const lngNum = Number(parts[2]);
+  const city = parts.slice(3).join(",").trim();
+  const label = city ? `${country} (${city})` : country;
+  return {
+    country,
+    city,
+    lat: Number.isFinite(latNum) ? latNum : null,
+    lng: Number.isFinite(lngNum) ? lngNum : null,
+    label,
+  };
+}
+
 let timelineChart: echarts.ECharts | null = null;
 let ruleChart: echarts.ECharts | null = null;
 let ipChart: echarts.ECharts | null = null;
+let countryChart: echarts.ECharts | null = null;
 
 function ensureChart(inst: echarts.ECharts | null, el: HTMLElement): echarts.ECharts {
   const dark = isDarkMode();
@@ -182,17 +217,153 @@ export function showWAFIPChart(el: HTMLElement, logs: WAFLogItem[]): void {
   });
 }
 
+export function showWAFCountryChart(el: HTMLElement, logs: WAFLogItem[]): void {
+  countryChart = ensureChart(countryChart, el);
+  const dark = isDarkMode();
+  const isJa = (get(locale) || "ja").startsWith("ja");
+
+  const counts = new Map<string, { blocked: number; detected: number }>();
+  for (const l of logs) {
+    const country = parseWAFGeoLoc(l.src_loc).country;
+    const cur = counts.get(country) || { blocked: 0, detected: 0 };
+    if (l.action === "blocked") cur.blocked++;
+    else cur.detected++;
+    counts.set(country, cur);
+  }
+  const top = Array.from(counts.entries())
+    .sort((a, b) => (b[1].blocked + b[1].detected) - (a[1].blocked + a[1].detected))
+    .slice(0, 10)
+    .reverse();
+
+  countryChart.setOption({
+    backgroundColor: "transparent",
+    tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
+    legend: {
+      top: 0,
+      textStyle: { color: dark ? "#cbd5e1" : "#475569", fontSize: 11 },
+    },
+    grid: { left: 88, right: 20, top: 28, bottom: 20 },
+    xAxis: {
+      type: "value",
+      minInterval: 1,
+      axisLabel: { color: dark ? "#94a3b8" : "#64748b", fontSize: 10 },
+      splitLine: { lineStyle: { color: dark ? "#1e293b" : "#e2e8f0" } },
+    },
+    yAxis: {
+      type: "category",
+      data: top.map((x) => x[0]),
+      axisLabel: { color: dark ? "#cbd5e1" : "#334155", fontSize: 10 },
+    },
+    series: [
+      {
+        name: isJa ? "ブロック (Blocked)" : "Blocked",
+        type: "bar",
+        stack: "total",
+        itemStyle: { color: "#ef4444" },
+        data: top.map((x) => x[1].blocked),
+      },
+      {
+        name: isJa ? "検知のみ (Detected)" : "Detected",
+        type: "bar",
+        stack: "total",
+        itemStyle: { color: "#f59e0b" },
+        data: top.map((x) => x[1].detected),
+      },
+    ],
+  });
+}
+
+function escapeHtml(s: string): string {
+  return s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+export function renderWAFGeoMap(
+  containerId: string,
+  locConf: LocConfEnt | null,
+  logs: WAFLogItem[],
+  prevMap: MapGl | null
+): MapGl | null {
+  const el = document.getElementById(containerId);
+  if (!el || !locConf) return null;
+
+  if (prevMap) {
+    try {
+      prevMap.remove();
+    } catch {
+      // ignore
+    }
+  }
+
+  let center: [number, number] = [139.75, 35.68];
+  if (locConf.Center && locConf.Center.includes(",")) {
+    const parts = locConf.Center.split(",");
+    const lng = Number(parts[0]);
+    const lat = Number(parts[1]);
+    if (Number.isFinite(lng) && Number.isFinite(lat)) {
+      center = [lng, lat];
+    }
+  }
+
+  const map = new MapGl({
+    container: el,
+    style: resolveMapLibreStyle(locConf.Style),
+    center,
+    zoom: locConf.Zoom || 2,
+  });
+  map.addControl(new NavigationControl({ visualizePitch: true }));
+
+  const locMap = new Map<
+    string,
+    { parsed: ParsedWAFLoc; ips: Set<string>; total: number; blocked: number; detected: number }
+  >();
+
+  for (const l of logs || []) {
+    const rawLoc = l.src_loc || "";
+    if (!rawLoc || rawLoc.startsWith("LOCAL") || rawLoc.startsWith(",0")) continue;
+    const parsed = parseWAFGeoLoc(rawLoc);
+    if (parsed.lat === null || parsed.lng === null) continue;
+    let ent = locMap.get(rawLoc);
+    if (!ent) {
+      ent = { parsed, ips: new Set(), total: 0, blocked: 0, detected: 0 };
+      locMap.set(rawLoc, ent);
+    }
+    if (l.client_ip) ent.ips.add(l.client_ip);
+    ent.total++;
+    if (l.action === "blocked") ent.blocked++;
+    else ent.detected++;
+  }
+
+  locMap.forEach((ent) => {
+    if (ent.parsed.lat === null || ent.parsed.lng === null) return;
+    const ipList = Array.from(ent.ips).slice(0, 8).map(escapeHtml).join("<br/>");
+    const html = `<strong>${escapeHtml(ent.parsed.label)}</strong><br/>Total: ${ent.total} (Blocked: ${ent.blocked}, Detected: ${ent.detected})${ipList ? `<br/>${ipList}` : ""}`;
+    new Marker({ color: ent.blocked > 0 ? "#ef4444" : "#f59e0b" })
+      .setLngLat([ent.parsed.lng, ent.parsed.lat])
+      .setPopup(new Popup().setHTML(html))
+      .addTo(map);
+  });
+
+  return map;
+}
+
 export function resizeWAFCharts(): void {
   timelineChart?.resize();
   ruleChart?.resize();
   ipChart?.resize();
+  countryChart?.resize();
 }
 
 export function disposeWAFCharts(): void {
   timelineChart?.dispose();
   ruleChart?.dispose();
   ipChart?.dispose();
+  countryChart?.dispose();
   timelineChart = null;
   ruleChart = null;
   ipChart = null;
+  countryChart = null;
 }

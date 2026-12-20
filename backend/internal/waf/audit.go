@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/corazawaf/coraza/v3/types"
+	"github.com/twsnmp/twsnmpneo/backend/internal/datastore"
 	"github.com/twsnmp/twsnmpneo/backend/internal/datastore/parquet"
 )
 
@@ -20,6 +21,7 @@ const maxRecentEvents = 50
 type WAFEventEnt struct {
 	Time     int64  `json:"time"` // UnixNano
 	ClientIP string `json:"client_ip"`
+	SrcLoc   string `json:"src_loc,omitempty"`
 	Method   string `json:"method"`
 	URI      string `json:"uri"`
 	Host     string `json:"host"`
@@ -122,9 +124,11 @@ func (m *Manager) recordEvent(_ context.Context, clientIP, method, uri, host, ac
 		m.stats.detected.Add(1)
 	}
 
+	srcLoc := datastore.GetLoc(clientIP)
 	ev := WAFEventEnt{
 		Time:     now.UnixNano(),
 		ClientIP: clientIP,
+		SrcLoc:   srcLoc,
 		Method:   method,
 		URI:      uri,
 		Host:     host,
@@ -137,6 +141,7 @@ func (m *Manager) recordEvent(_ context.Context, clientIP, method, uri, host, ac
 	slog.Warn("Coraza WAF event",
 		"action", action,
 		"client_ip", clientIP,
+		"src_loc", srcLoc,
 		"method", method,
 		"uri", uri,
 		"host", host,
@@ -152,6 +157,7 @@ func (m *Manager) recordEvent(_ context.Context, clientIP, method, uri, host, ac
 		payload, err := json.Marshal(map[string]any{
 			"action":    action,
 			"client_ip": clientIP,
+			"src_loc":   srcLoc,
 			"method":    method,
 			"uri":       uri,
 			"host":      host,

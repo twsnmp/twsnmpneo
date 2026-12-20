@@ -2175,7 +2175,14 @@
     "waf": {
       "tabSummary": "Overview & Timeline",
       "tabRules": "Rule Analysis",
-      "tabIps": "Source IP Analysis"
+      "tabIps": "Source IP Analysis",
+      "tabCountries": "Country Summary (GeoIP)",
+      "tabMap": "GeoIP Map",
+      "chartTopCountries": "Top Source Countries (Blocked / Detected)",
+      "colCountry": "Country",
+      "colUniqueIPs": "Unique IPs",
+      "colCities": "Cities",
+      "mapTitle": "Source IP GeoIP Map"
     }
   },
   "otel": {

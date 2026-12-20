@@ -4662,6 +4662,7 @@ export interface WAFConfEnt {
 export interface WAFEventEnt {
   time: number;
   client_ip: string;
+  src_loc?: string;
   method: string;
   uri: string;
   action: "blocked" | "detected";

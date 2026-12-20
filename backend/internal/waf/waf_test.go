@@ -3,6 +3,7 @@ package waf_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -336,5 +337,61 @@ func TestWAF_IPSpoofingPrevention(t *testing.T) {
 	e.ServeHTTP(rec2, req2)
 	if rec2.Code != http.StatusOK {
 		t.Fatalf("expected 200 when TrustedProxies trusts proxy and client is in AllowedIPs, got %d", rec2.Code)
+	}
+}
+
+func TestWAF_GeoIPLocationStored(t *testing.T) {
+	datastore.CloseGeoIP()
+	store, pq, cleanup := setupWAFTestStore(t)
+	defer cleanup()
+
+	mgr, err := waf.NewManager(context.Background(), store, pq)
+	if err != nil {
+		t.Fatalf("NewManager: %v", err)
+	}
+	conf := datastore.DefaultWAFConf()
+	conf.Mode = "on"
+	if err := mgr.ApplyConfig(conf); err != nil {
+		t.Fatalf("ApplyConfig: %v", err)
+	}
+
+	e := echo.New()
+	e.Use(mgr.EchoMiddleware(nil, nil))
+	e.GET("/api/test", func(c echo.Context) error {
+		return c.String(http.StatusOK, "ok")
+	})
+
+	req := httptest.NewRequest(http.MethodGet, "/api/test?q=<script>alert(1)</script>", nil)
+	req.RemoteAddr = "192.168.10.20:12345"
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403, got %d", rec.Code)
+	}
+
+	events := mgr.GetEvents()
+	if len(events) == 0 {
+		t.Fatal("expected at least 1 WAF event")
+	}
+	if events[0].SrcLoc != "LOCAL,0,0," {
+		t.Errorf("expected event SrcLoc='LOCAL,0,0,', got %q", events[0].SrcLoc)
+	}
+
+	if err := pq.Flush(); err != nil {
+		t.Fatalf("pq.Flush: %v", err)
+	}
+	pqLogs, err := pq.Query(context.Background(), parquet.LogFilter{Type: "waf", Limit: 10})
+	if err != nil {
+		t.Fatalf("pq.Query: %v", err)
+	}
+	if len(pqLogs) == 0 {
+		t.Fatal("expected Parquet waf log")
+	}
+	var payload map[string]any
+	if err := json.Unmarshal([]byte(pqLogs[0].Log), &payload); err != nil {
+		t.Fatalf("json.Unmarshal: %v", err)
+	}
+	if got, _ := payload["src_loc"].(string); got != "LOCAL,0,0," {
+		t.Errorf("expected parquet payload src_loc='LOCAL,0,0,', got %q", got)
 	}
 }

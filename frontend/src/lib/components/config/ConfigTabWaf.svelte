@@ -387,7 +387,12 @@
                       {ev.action}
                     </span>
                   </td>
-                  <td class="p-2 font-mono text-slate-700 dark:text-slate-300">{ev.client_ip}</td>
+                  <td class="p-2 font-mono text-slate-700 dark:text-slate-300">
+                    <div>{ev.client_ip}</div>
+                    {#if ev.src_loc}
+                      <div class="text-[10px] font-sans text-slate-400 dark:text-slate-500">{ev.src_loc}</div>
+                    {/if}
+                  </td>
                   <td class="p-2 font-mono text-slate-800 dark:text-slate-200 max-w-[180px] truncate" title="{ev.method} {ev.uri}">
                     {ev.method} {ev.uri}
                   </td>

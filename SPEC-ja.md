@@ -521,7 +521,7 @@ Windows・macOS・Linux・Docker・クラウド環境で OS を問わず動作�
   - `ApplyTWSNMPPreset`（既定 `true`）により、有効な JWT 認証済みリクエストに限り運用系 API（`/api/ai/`, `/api/pollings`, `/api/logs/`, `/api/otel/`, `/api/tools/`, `/api/mib/`, `/api/conf/`, `/api/system/backup`, `/api/import/`, `/api/mcp`, `multipart/form-data`）のボディ検査をスキップし、数値 IP の Host ヘッダを検知する CRS ルール `920350` を除外。
 * **IP 偽装防止と Parquet ログ検索・分析画面 (`WAFView.svelte`)**:
   - `TrustedProxies`（CIDR リスト）に一致するプロキシ経由時のみ `X-Forwarded-For` / `X-Real-IP` を信頼し、未設定時は常に `RemoteAddr` を採用。
-  - 1 リクエスト最大 1 件に集約してメモリ内リングバッファ（最大 50 件）へ記録するとともに、`EventLog`（bbolt）ではなく **Apache Parquet（`type: "waf"`）** へ永続化し、専用の検索・分析画面（`WAFView.svelte`）で可視化・検索・CSV 出力が可能。
+  - 1 リクエスト最大 1 件に集約してメモリ内リングバッファ（最大 50 件）へ記録し、新規イベント記録時に `datastore.GetLoc` でアクセス元 IP の GeoIP 位置情報（`src_loc`）を解決したうえで `EventLog`（bbolt）ではなく **Apache Parquet（`type: "waf"`）** へ永続化し、統合ログビューおよび専用レポートモーダル（`WafReportModal.svelte`：国別集計・GeoIP マップタブを含む）で可視化・検索・CSV 出力が可能。
   - 組み込み WAF 専用ポーリング（`type: "waf"`、`stats` / `log` モード）および日英テンプレートを備え、検知数・ブロック数・稼働状態の監視、アラート通知、AI 異常検知と連携可能。
 
 ---
