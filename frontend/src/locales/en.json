@@ -3693,10 +3693,7 @@
   "waf": {
     "title": "Built-in Coraza WAF",
     "subtitle": "Protect the Web/API server using OWASP CRS v4.",
-    "btnReload": "Reload",
     "btnSave": "Save WAF Settings",
-    "btnResetStats": "Reset Stats",
-    "statusMode": "Engine Mode",
     "checked": "Checked",
     "detected": "Detected",
     "blocked": "Blocked",

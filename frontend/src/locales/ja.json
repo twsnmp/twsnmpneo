@@ -3692,10 +3692,7 @@
   "waf": {
     "title": "組み込み Coraza WAF",
     "subtitle": "OWASP CRS v4 を用いて Web/API サーバーを保護します。",
-    "btnReload": "再読込",
     "btnSave": "WAF設定を保存",
-    "btnResetStats": "統計をリセット",
-    "statusMode": "稼働モード",
     "checked": "検査数",
     "detected": "検知数",
     "blocked": "ブロック数",

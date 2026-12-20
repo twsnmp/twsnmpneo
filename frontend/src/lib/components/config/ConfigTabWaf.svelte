@@ -3,20 +3,13 @@
   import { _ } from "svelte-i18n";
   import {
     fetchWAFConfig,
-    fetchWAFStatus,
     saveWAFConfig,
-    resetWAFStats,
     type WAFConfEnt,
-    type WAFStatus,
     type UserEnt,
   } from "../../api";
   import {
     Save,
-    RefreshCw,
     Shield,
-    ShieldAlert,
-    ShieldCheck,
-    RotateCcw,
     AlertTriangle,
     CheckCircle2,
   } from "@lucide/svelte";
@@ -29,12 +22,9 @@
     onSaved?: () => void;
   } = $props();
 
-  let loading = $state(false);
   let saving = $state(false);
   let msg = $state("");
   let errMsg = $state("");
-
-  let status = $state<WAFStatus | null>(null);
 
   let mode = $state<"off" | "detection" | "on">("off");
   let paranoiaLevel = $state(1);
@@ -56,12 +46,10 @@
       .filter((s) => s.length > 0);
 
   export const loadWAF = async () => {
-    loading = true;
     errMsg = "";
     try {
       if (currentUser?.role === "admin") {
         const res = await fetchWAFConfig();
-        status = res.status;
         const c = res.config;
         mode = c.Mode || "off";
         paranoiaLevel = c.ParanoiaLevel || 1;
@@ -73,13 +61,9 @@
         allowedIPsText = (c.AllowedIPs || []).join("\n");
         excludedPathsText = (c.ExcludedPaths || []).join("\n");
         disabledRuleIDsText = (c.DisabledRuleIDs || []).join(", ");
-      } else {
-        status = await fetchWAFStatus();
       }
     } catch (e: any) {
       errMsg = e.message || $_("waf.loadError");
-    } finally {
-      loading = false;
     }
   };
 
@@ -108,8 +92,7 @@
         DisabledRuleIDs: ruleIds,
         RateLimitPerMin: Math.max(0, Number(rateLimitPerMin) || 0),
       };
-      const res = await saveWAFConfig(payload);
-      status = res.waf_status;
+      await saveWAFConfig(payload);
       msg = $_("waf.saved");
       if (onSaved) onSaved();
     } catch (e: any) {
@@ -119,40 +102,18 @@
     }
   };
 
-  const handleResetStats = async () => {
-    errMsg = "";
-    msg = "";
-    try {
-      await resetWAFStats();
-      await loadWAF();
-    } catch (e: any) {
-      errMsg = e.message || $_("waf.loadError");
-    }
-  };
-
   onMount(() => {
     loadWAF();
   });
 </script>
 
 <div class="space-y-5">
-  <div class="flex items-center justify-between">
-    <div>
-      <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-        <Shield class="h-4 w-4 text-cyan-600 dark:text-cyan-400" />
-        {$_("waf.title")}
-      </h3>
-      <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{$_("waf.subtitle")}</p>
-    </div>
-    <button
-      type="button"
-      onclick={loadWAF}
-      disabled={loading}
-      class="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer"
-    >
-      <RefreshCw class="h-3.5 w-3.5 {loading ? 'animate-spin' : ''}" />
-      {$_("waf.btnReload")}
-    </button>
+  <div>
+    <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+      <Shield class="h-4 w-4 text-cyan-600 dark:text-cyan-400" />
+      {$_("waf.title")}
+    </h3>
+    <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{$_("waf.subtitle")}</p>
   </div>
 
   {#if msg}
@@ -165,38 +126,6 @@
     <div class="flex items-center gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-700 dark:text-rose-300">
       <AlertTriangle class="h-4 w-4 shrink-0" />
       <span>{errMsg}</span>
-    </div>
-  {/if}
-
-  {#if status}
-    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-      <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950/60 p-3">
-        <div class="text-[10px] text-slate-500 dark:text-slate-400">{$_("waf.statusMode")}</div>
-        <div class="mt-1 font-bold text-xs uppercase flex items-center gap-1.5">
-          {#if status.mode === "on"}
-            <ShieldCheck class="h-3.5 w-3.5 text-emerald-500" />
-            <span class="text-emerald-600 dark:text-emerald-400">ON</span>
-          {:else if status.mode === "detection"}
-            <ShieldAlert class="h-3.5 w-3.5 text-amber-500" />
-            <span class="text-amber-600 dark:text-amber-400">DETECTION</span>
-          {:else}
-            <Shield class="h-3.5 w-3.5 text-slate-400" />
-            <span class="text-slate-500">OFF</span>
-          {/if}
-        </div>
-      </div>
-      <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950/60 p-3">
-        <div class="text-[10px] text-slate-500 dark:text-slate-400">{$_("waf.checked")}</div>
-        <div class="mt-1 font-mono font-bold text-sm text-slate-900 dark:text-slate-100">{status.checked}</div>
-      </div>
-      <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950/60 p-3">
-        <div class="text-[10px] text-slate-500 dark:text-slate-400">{$_("waf.detected")}</div>
-        <div class="mt-1 font-mono font-bold text-sm text-amber-600 dark:text-amber-400">{status.detected}</div>
-      </div>
-      <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950/60 p-3">
-        <div class="text-[10px] text-slate-500 dark:text-slate-400">{$_("waf.blocked")}</div>
-        <div class="mt-1 font-mono font-bold text-sm text-rose-600 dark:text-rose-400">{status.blocked}</div>
-      </div>
     </div>
   {/if}
 
@@ -316,16 +245,7 @@
         </div>
       </div>
 
-      <div class="flex items-center justify-between pt-2 border-t border-slate-200 dark:border-slate-800">
-        <button
-          type="button"
-          onclick={handleResetStats}
-          class="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-        >
-          <RotateCcw class="h-3.5 w-3.5" />
-          {$_("waf.btnResetStats")}
-        </button>
-
+      <div class="flex items-center justify-end pt-2 border-t border-slate-200 dark:border-slate-800">
         <button
           type="button"
           onclick={handleSave}
