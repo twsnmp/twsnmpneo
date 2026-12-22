@@ -21,6 +21,7 @@
   import { getStateColor, getStateName, getStateLabel, getStatusBadgeClass } from "../../common";
   import { isDarkMode } from "../../charts/utils";
   import type { PollingEnt, NodeEnt } from "../../api";
+  import { formatPollingLastVal } from "../../pollingMetric";
 
   let {
     searchQuery = "",
@@ -516,7 +517,7 @@
                 </span>
               </td>
               <td class="py-1 px-2 font-mono text-cyan-600 dark:text-cyan-400 text-[11px]">
-                {p.last_val !== undefined && p.last_val !== null ? p.last_val : "-"}
+                {formatPollingLastVal(p)}
               </td>
               <td class="py-1 px-2 text-right whitespace-nowrap">
                 <button

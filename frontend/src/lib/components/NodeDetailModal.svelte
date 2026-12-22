@@ -12,6 +12,7 @@
     diagnoseNodeAI,
     sendWol,
   } from "../api";
+  import { formatPollingLastVal } from "../pollingMetric";
   import type {
     NodeEnt,
     PollingEnt,
@@ -410,8 +411,6 @@
     let rttMs: string | null = null;
     if (typeof res.rtt === "number" && res.rtt > 0) {
       rttMs = (res.rtt / 1e6).toFixed(2);
-    } else if (typeof p.last_val === "number" && p.last_val > 0) {
-      rttMs = (p.last_val / 1e6).toFixed(2);
     }
 
     const errorMsg = res.error || (!isNormal && res.state ? res.message : "");
@@ -1593,7 +1592,7 @@
                             {getLogModeName((p as PollingEnt).log_mode ?? (p as any).LogMode, $_)}
                           </span>
                         </td>
-                        <td class="py-1 px-2 text-blue-600 dark:text-cyan-400 font-semibold whitespace-nowrap text-[11px]">{(p as PollingEnt).last_val ?? "-"}</td>
+                        <td class="py-1 px-2 text-blue-600 dark:text-cyan-400 font-semibold whitespace-nowrap text-[11px]">{formatPollingLastVal(p as PollingEnt)}</td>
                         <td class="py-1 px-2 text-slate-500 text-[11px] whitespace-nowrap">{(p as PollingEnt).last_time ? formatTimeStr((p as PollingEnt).last_time) : "-"}</td>
                         <td class="py-1 px-2 whitespace-nowrap text-right">
                           <div class="inline-flex items-center gap-1">

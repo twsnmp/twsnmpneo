@@ -1,6 +1,7 @@
 import { get } from 'svelte/store';
 import { _, locale } from 'svelte-i18n';
 import { normalizeIconValue } from './common';
+import { resolvePollingLastVal } from './pollingMetric';
 
 export interface NodeEnt {
   id: string;
@@ -961,25 +962,14 @@ export function normalizePolling(raw: any): PollingEnt {
   const last_time = raw.last_time || raw.LastTime || 0;
   const fail_time = raw.fail_time ?? raw.FailTime ?? 0;
 
-  let last_val = raw.last_val !== undefined ? raw.last_val : (raw.LastVal !== undefined ? raw.LastVal : undefined);
   const result = raw.Result || raw.result;
-  if (last_val === undefined && result && typeof result === 'object') {
-    if (result.rtt !== undefined) {
-      const num = Number(result.rtt);
-      if (!isNaN(num)) {
-        last_val = num > 1000 ? num / 1000000 : num;
-      }
-    } else if (result.bps !== undefined) {
-      const num = Number(result.bps);
-      if (!isNaN(num)) last_val = num;
-    } else if (result.cpu !== undefined) {
-      const num = Number(result.cpu);
-      if (!isNaN(num)) last_val = num;
-    } else if (result.val !== undefined) {
-      const num = Number(result.val);
-      if (!isNaN(num)) last_val = num;
-    }
-  }
+  const last_val = resolvePollingLastVal({
+    type,
+    mode,
+    last_val: raw.last_val,
+    LastVal: raw.LastVal,
+    result,
+  });
 
   return {
     ...raw,

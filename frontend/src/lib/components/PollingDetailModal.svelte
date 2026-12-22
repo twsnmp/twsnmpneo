@@ -25,6 +25,7 @@
     type PollingTimeAnalyzeResp,
     type AIResultEnt,
   } from "../api";
+  import { formatPollingLastVal } from "../pollingMetric";
   import { showConfirm, showAlert } from "../stores/modalStore";
   import ReportAIExplainModal from "./ReportAIExplainModal.svelte";
   import CorrelationModal from "./CorrelationModal.svelte";
@@ -1160,7 +1161,7 @@
                 {$_("nodeDetail.colLastVal")}
               </span>
               <span class="text-base font-bold font-mono text-blue-600 dark:text-cyan-400">
-                {activePolling.last_val !== undefined && activePolling.last_val !== null ? activePolling.last_val : "-"}
+                {formatPollingLastVal(activePolling)}
               </span>
             </div>
             <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 p-3 shadow-sm">

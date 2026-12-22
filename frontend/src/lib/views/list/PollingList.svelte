@@ -21,6 +21,7 @@
     SlidersHorizontal,
   } from "@lucide/svelte";
   import { deletePolling, type PollingEnt, type NodeEnt } from "../../api";
+  import { formatPollingLastVal } from "../../pollingMetric";
   import { showConfirm } from "../../stores/modalStore";
   import {
     getStateColor,
@@ -489,11 +490,7 @@
               </td>
               <td class="py-1 px-2 text-cyan-600 dark:text-cyan-400 font-sans font-medium">{getNodeName(p.node_id || (p as any).NodeID, nodes)}</td>
               <td class="py-1 px-2 text-emerald-600 dark:text-emerald-400 font-semibold">
-                {#if p.last_val !== undefined}
-                  {['ping', 'tcp', 'http', 'https', 'dns', 'ntp'].includes((p.type || '').toLowerCase()) ? p.last_val.toFixed(2) + " ms" : p.last_val.toFixed(2)}
-                {:else}
-                  -
-                {/if}
+                {formatPollingLastVal(p)}
               </td>
               <td class="py-1 px-2 text-slate-600 dark:text-slate-400 text-[11px]">
                 {formatTimeStr(p.last_time)}
