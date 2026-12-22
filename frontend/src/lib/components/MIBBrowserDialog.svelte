@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { copyTextToClipboard } from "../common";
   import { untrack } from "svelte";
   import { _, locale } from "svelte-i18n";
   import {
@@ -238,12 +239,10 @@
 
   const handleCopyAIExplain = async () => {
     if (!aiExplainResult) return;
-    try {
-      await navigator.clipboard.writeText(aiExplainResult);
+    const ok = await copyTextToClipboard(aiExplainResult);
+    if (ok) {
       aiExplainCopied = true;
       setTimeout(() => (aiExplainCopied = false), 2000);
-    } catch (e) {
-      console.error(e);
     }
   };
 
@@ -453,9 +452,11 @@
       list.forEach((r) => {
         lines.push(tableData.columns.map((col) => r[col] ?? "").join("\t"));
       });
-      await navigator.clipboard.writeText(lines.join("\n"));
-      copied = true;
-      setTimeout(() => (copied = false), 2000);
+      const ok = await copyTextToClipboard(lines.join("\n"));
+      if (ok) {
+        copied = true;
+        setTimeout(() => (copied = false), 2000);
+      }
       return;
     }
 
@@ -467,9 +468,11 @@
     list.forEach((r) => {
       lines.push(`${r.name || r.oid}\t${r.oid}\t${r.type}\t${r.value}`);
     });
-    await navigator.clipboard.writeText(lines.join("\n"));
-    copied = true;
-    setTimeout(() => (copied = false), 2000);
+    const ok = await copyTextToClipboard(lines.join("\n"));
+    if (ok) {
+      copied = true;
+      setTimeout(() => (copied = false), 2000);
+    }
   };
 
   const exportCSV = () => {

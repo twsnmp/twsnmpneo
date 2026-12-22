@@ -9,7 +9,7 @@
     type UpdateStatus,
   } from "../api";
   import { showConfirm, showAlert } from "../stores/modalStore";
-  import { formatVersion } from "../common";
+  import { formatVersion, copyTextToClipboard } from "../common";
   import {
     Download,
     RefreshCw,
@@ -48,26 +48,22 @@
   const brewCommand = "brew upgrade twsnmp/tap/twsnmpneo";
 
   const copyCommand = async () => {
-    try {
-      await navigator.clipboard.writeText(dockerCommand);
+    const ok = await copyTextToClipboard(dockerCommand);
+    if (ok) {
       copied = true;
       setTimeout(() => {
         copied = false;
       }, 2000);
-    } catch {
-      // fallback
     }
   };
 
   const copyBrewCommand = async () => {
-    try {
-      await navigator.clipboard.writeText(brewCommand);
+    const ok = await copyTextToClipboard(brewCommand);
+    if (ok) {
       brewCopied = true;
       setTimeout(() => {
         brewCopied = false;
       }, 2000);
-    } catch {
-      // fallback
     }
   };
 

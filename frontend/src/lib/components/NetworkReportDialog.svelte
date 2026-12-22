@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { copyTextToClipboard } from "../common";
   import { untrack } from "svelte";
   import { _ } from "svelte-i18n";
   import {
@@ -444,12 +445,10 @@
 
   const handleCopyIP = async () => {
     if (!networkIP) return;
-    try {
-      await navigator.clipboard.writeText(networkIP);
+    const ok = await copyTextToClipboard(networkIP);
+    if (ok) {
       copiedIP = true;
       setTimeout(() => (copiedIP = false), 1800);
-    } catch {
-      // ignore clipboard errors
     }
   };
 

@@ -15,7 +15,7 @@
   import { showConfirm } from "../stores/modalStore";
   import { authStore } from "../stores/authStore.svelte";
   import { _ } from "svelte-i18n";
-  import { renderBytes, renderTime, getStateColor } from "../common";
+  import { renderBytes, renderTime, getStateColor, copyTextToClipboard } from "../common";
   import { showLogCountChart, resizeLogCountChart, disposeLogCountChart } from "../charts/logcount";
   import {
     showMqttOverviewStatePie,
@@ -319,32 +319,34 @@
     expandedRows = newSet;
   };
 
-  const copyTopic = (topic: string, id: string) => {
+  const copyTopic = async (topic: string, id: string) => {
     if (!topic) return;
-    navigator.clipboard.writeText(topic);
-    copiedTopicId = id;
-    setTimeout(() => {
-      if (copiedTopicId === id) copiedTopicId = null;
-    }, 1500);
+    const ok = await copyTextToClipboard(topic);
+    if (ok) {
+      copiedTopicId = id;
+      setTimeout(() => {
+        if (copiedTopicId === id) copiedTopicId = null;
+      }, 1500);
+    }
   };
 
   const copyPayload = async (raw: string, id: string) => {
     if (!raw) return;
+    let textToCopy = raw;
     try {
-      let textToCopy = raw;
-      try {
-        const parsed = JSON.parse(raw);
-        textToCopy = JSON.stringify(parsed, null, 2);
-      } catch {
-        // use raw string if not JSON
-      }
-      await navigator.clipboard.writeText(textToCopy);
+      const parsed = JSON.parse(raw);
+      textToCopy = JSON.stringify(parsed, null, 2);
+    } catch {
+      // use raw string if not JSON
+    }
+    const ok = await copyTextToClipboard(textToCopy);
+    if (ok) {
       copiedPayloadId = id;
       setTimeout(() => {
         if (copiedPayloadId === id) copiedPayloadId = null;
       }, 1500);
-    } catch (e) {
-      console.error("Failed to copy payload:", e);
+    } else {
+      console.error("Failed to copy payload");
     }
   };
 

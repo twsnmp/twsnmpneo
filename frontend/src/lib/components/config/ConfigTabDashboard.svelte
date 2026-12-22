@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { copyTextToClipboard } from "../../common";
   import { onMount } from "svelte";
   import {
     fetchNodes,
@@ -89,24 +90,24 @@
 
   const copyUrl = async () => {
     if (!dashboardUrl) return;
-    try {
-      await navigator.clipboard.writeText(dashboardUrl);
+    const ok = await copyTextToClipboard(dashboardUrl);
+    if (ok) {
       copiedUrl = true;
       setTimeout(() => (copiedUrl = false), 2000);
       onSuccess?.($_('config.dashboardUrlCopied') || "公開ダッシュボードのURLをコピーしました。");
-    } catch {
+    } else {
       onError?.($_('config.dashboardCopyFailed') || "URLのコピーに失敗しました。");
     }
   };
 
   const copyIframe = async () => {
     if (!iframeCode) return;
-    try {
-      await navigator.clipboard.writeText(iframeCode);
+    const ok = await copyTextToClipboard(iframeCode);
+    if (ok) {
       copiedIframe = true;
       setTimeout(() => (copiedIframe = false), 2000);
       onSuccess?.($_('config.dashboardIframeCopied') || "埋め込み用 iframe タグをコピーしました。");
-    } catch {
+    } else {
       onError?.($_('config.dashboardTagCopyFailed') || "タグのコピーに失敗しました。");
     }
   };

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { copyTextToClipboard } from "../common";
   import { _, locale } from "svelte-i18n";
   import {
     Sparkles,
@@ -84,12 +85,10 @@
 
   const handleCopyExplanation = async () => {
     if (!aiResult) return;
-    try {
-      await navigator.clipboard.writeText(aiResult);
+    const ok = await copyTextToClipboard(aiResult);
+    if (ok) {
       copied = true;
       setTimeout(() => (copied = false), 2000);
-    } catch (e) {
-      console.error(e);
     }
   };
 

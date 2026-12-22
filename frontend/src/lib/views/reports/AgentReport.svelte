@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { copyTextToClipboard } from "../../common";
   import { onMount, tick } from "svelte";
   import { _, locale } from "svelte-i18n";
   import * as echarts from "echarts";
@@ -471,13 +472,13 @@
   const copyHash = async (id: string, hash: string, e: Event) => {
     e.stopPropagation();
     if (!hash) return;
-    try {
-      await navigator.clipboard.writeText(hash);
+    const ok = await copyTextToClipboard(hash);
+    if (ok) {
       copiedHashId = id;
       setTimeout(() => {
         if (copiedHashId === id) copiedHashId = null;
       }, 1500);
-    } catch (_) {}
+    }
   };
 
   // KPIs

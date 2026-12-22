@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack, onDestroy } from "svelte";
   import { initVPanel, setVPanel, deleteVPanel } from "../map/vpanel";
-  import { getStateColor, getStateLabel, getStateSeverityScore, getStatusBadgeClass, formatTimeStr, getLogModeName, getLogModeBadgeClass } from "../common";
+  import { getStateColor, getStateLabel, getStateSeverityScore, getStatusBadgeClass, formatTimeStr, getLogModeName, getLogModeBadgeClass, copyTextToClipboard } from "../common";
   import {
     fetchPollings,
     deletePolling,
@@ -677,12 +677,10 @@
 
   const handleAICopy = async () => {
     if (!aiDiagnoseResult) return;
-    try {
-      await navigator.clipboard.writeText(aiDiagnoseResult);
+    const ok = await copyTextToClipboard(aiDiagnoseResult);
+    if (ok) {
       aiCopied = true;
       setTimeout(() => (aiCopied = false), 2000);
-    } catch (e) {
-      console.error(e);
     }
   };
 
@@ -867,8 +865,8 @@
   };
 
   const copyToClipboard = async (text: string, type: "ip" | "mac") => {
-    try {
-      await navigator.clipboard.writeText(text);
+    const ok = await copyTextToClipboard(text);
+    if (ok) {
       if (type === "ip") {
         copiedIP = true;
         setTimeout(() => (copiedIP = false), 2000);
@@ -876,8 +874,8 @@
         copiedMAC = true;
         setTimeout(() => (copiedMAC = false), 2000);
       }
-    } catch (e) {
-      console.error("Failed to copy:", e);
+    } else {
+      console.error("Failed to copy");
     }
   };
 

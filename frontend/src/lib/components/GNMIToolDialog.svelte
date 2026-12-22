@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { copyTextToClipboard } from "../common";
   import { untrack } from "svelte";
   import { _ } from "svelte-i18n";
   import {
@@ -191,9 +192,11 @@
     list.forEach((r) => {
       lines.push(`${r.Path}\t${r.Index || ""}\t${r.Value}`);
     });
-    await navigator.clipboard.writeText(lines.join("\n"));
-    copied = true;
-    setTimeout(() => (copied = false), 2000);
+    const ok = await copyTextToClipboard(lines.join("\n"));
+    if (ok) {
+      copied = true;
+      setTimeout(() => (copied = false), 2000);
+    }
   };
 
   const exportCSV = () => {

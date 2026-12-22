@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { copyTextToClipboard } from "../../common";
   import { onMount } from "svelte";
   import { KeyRound, Copy, Check, RefreshCw, Plus, Trash2 } from "@lucide/svelte";
   import { _ } from "svelte-i18n";
@@ -51,11 +52,11 @@
 
   const handleCopyPubKey = async () => {
     if (!systemPublicKey) return;
-    try {
-      await navigator.clipboard.writeText(systemPublicKey);
+    const ok = await copyTextToClipboard(systemPublicKey);
+    if (ok) {
       keyCopied = true;
       setTimeout(() => (keyCopied = false), 2000);
-    } catch {}
+    }
   };
 
   const handleRegenerateKey = async () => {

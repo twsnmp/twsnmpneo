@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { copyTextToClipboard } from "../common";
   import { tick, untrack } from "svelte";
   import { _ } from "svelte-i18n";
   import { execPing, explainPing, type PingResult, type NodeEnt, type NetworkEnt } from "../api";
@@ -178,12 +179,10 @@
 
   const handleCopyAIDiagnosis = async () => {
     if (!aiResult) return;
-    try {
-      await navigator.clipboard.writeText(aiResult);
+    const ok = await copyTextToClipboard(aiResult);
+    if (ok) {
       aiCopied = true;
       setTimeout(() => (aiCopied = false), 2000);
-    } catch (e) {
-      console.error(e);
     }
   };
 

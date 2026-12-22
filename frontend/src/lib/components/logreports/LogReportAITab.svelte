@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { copyTextToClipboard } from "../../common";
   import { Check, Copy, Languages, Sparkles } from "@lucide/svelte";
   import { _, locale } from "svelte-i18n";
   import { askAI } from "../../api";
@@ -36,12 +37,10 @@
 
   const handleCopy = async () => {
     if (!aiSummary) return;
-    try {
-      await navigator.clipboard.writeText(aiSummary);
+    const ok = await copyTextToClipboard(aiSummary);
+    if (ok) {
       copied = true;
       setTimeout(() => (copied = false), 2000);
-    } catch {
-      // ignore
     }
   };
 </script>

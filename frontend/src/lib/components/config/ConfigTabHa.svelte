@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { copyTextToClipboard } from "../../common";
   import { onMount } from "svelte";
   import { _ } from "svelte-i18n";
   import {
@@ -107,27 +108,23 @@
 
   const handleCopySecret = async () => {
     if (!secret) return;
-    try {
-      await navigator.clipboard.writeText(secret);
+    const ok = await copyTextToClipboard(secret);
+    if (ok) {
       copiedSecret = true;
       setTimeout(() => (copiedSecret = false), 2000);
-    } catch {
-      // ignore
     }
   };
 
   const healthCheckPath = "/api/health?ha=active";
   const handleCopyHealthUrl = async () => {
-    try {
-      const full =
-        typeof window !== "undefined"
-          ? `${window.location.origin}${healthCheckPath}`
-          : healthCheckPath;
-      await navigator.clipboard.writeText(full);
+    const full =
+      typeof window !== "undefined"
+        ? `${window.location.origin}${healthCheckPath}`
+        : healthCheckPath;
+    const ok = await copyTextToClipboard(full);
+    if (ok) {
       copiedHealth = true;
       setTimeout(() => (copiedHealth = false), 2000);
-    } catch {
-      // ignore
     }
   };
 

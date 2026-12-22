@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { copyTextToClipboard } from "../common";
   import { tick } from "svelte";
   import {
     Activity,
@@ -148,14 +149,14 @@
 
   const handleCopy = async () => {
     if (!aiSummary) return;
-    try {
-      await navigator.clipboard.writeText(aiSummary);
+    const ok = await copyTextToClipboard(aiSummary);
+    if (ok) {
       copied = true;
       setTimeout(() => {
         copied = false;
       }, 2000);
-    } catch (e) {
-      console.error("Failed to copy AI summary:", e);
+    } else {
+      console.error("Failed to copy AI summary");
     }
   };
 
