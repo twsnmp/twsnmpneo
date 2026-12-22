@@ -204,9 +204,6 @@ func (s *SyslogServer) handleLogParts(sl format.LogParts) {
 	}
 
 	timeNano := time.Now().UnixNano()
-	if ts, ok := sl["timestamp"].(time.Time); ok && !ts.IsZero() {
-		timeNano = ts.UnixNano()
-	}
 
 	if s.logStore != nil {
 		rawJSON, err := json.Marshal(sl)

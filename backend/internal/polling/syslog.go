@@ -51,7 +51,11 @@ func (p *SyslogPoller) Poll(ctx context.Context, pe *datastore.PollingEnt, node 
 }
 
 func (p *SyslogPoller) pollCount(ctx context.Context, pe *datastore.PollingEnt, node *datastore.NodeEnt, start time.Time) (*Result, error) {
-	st := time.Now().Add(-time.Duration(pe.PollInt) * time.Second).UnixNano()
+	pollSec := pe.PollInt
+	if pollSec <= 0 {
+		pollSec = 60
+	}
+	st := time.Now().Add(-time.Duration(pollSec) * time.Second).UnixNano()
 	if pe.Result != nil {
 		if lt, ok := pe.Result["lastTime"].(float64); ok && int64(lt) > 0 {
 			st = int64(lt)
@@ -59,10 +63,7 @@ func (p *SyslogPoller) pollCount(ctx context.Context, pe *datastore.PollingEnt, 
 	}
 	et := time.Now().UnixNano()
 
-	host := pe.Params
-	if host == "" && node != nil {
-		host = node.IP
-	}
+	host := strings.TrimSpace(pe.Params)
 
 	var reg *regexp.Regexp
 	if pe.Filter != "" {
@@ -194,7 +195,11 @@ func (p *SyslogPoller) pollCount(ctx context.Context, pe *datastore.PollingEnt, 
 }
 
 func (p *SyslogPoller) pollPri(ctx context.Context, pe *datastore.PollingEnt, node *datastore.NodeEnt, start time.Time) (*Result, error) {
-	st := time.Now().Add(-time.Duration(pe.PollInt) * time.Second).UnixNano()
+	pollSec := pe.PollInt
+	if pollSec <= 0 {
+		pollSec = 60
+	}
+	st := time.Now().Add(-time.Duration(pollSec) * time.Second).UnixNano()
 	if pe.Result != nil {
 		if lt, ok := pe.Result["lastTime"].(float64); ok && int64(lt) > 0 {
 			st = int64(lt)
@@ -202,10 +207,7 @@ func (p *SyslogPoller) pollPri(ctx context.Context, pe *datastore.PollingEnt, no
 	}
 	et := time.Now().UnixNano()
 
-	host := pe.Params
-	if host == "" && node != nil {
-		host = node.IP
-	}
+	host := strings.TrimSpace(pe.Params)
 
 	var reg *regexp.Regexp
 	if pe.Filter != "" {
@@ -223,13 +225,23 @@ func (p *SyslogPoller) pollPri(ctx context.Context, pe *datastore.PollingEnt, no
 		Facility int    `json:"facility"`
 		Severity int    `json:"severity"`
 		Tag      string `json:"tag"`
+		AppName  string `json:"app_name"`
+		Content  string `json:"content"`
 		Message  string `json:"message"`
 	}
 
 	for _, rec := range logs {
 		var sl miniSyslog
 		_ = json.Unmarshal([]byte(rec.Log), &sl)
-		msg := sl.Tag + " " + sl.Message
+		tag := sl.Tag
+		if tag == "" {
+			tag = sl.AppName
+		}
+		body := sl.Content
+		if body == "" {
+			body = sl.Message
+		}
+		msg := tag + " " + body
 		if reg != nil && !reg.MatchString(msg) {
 			continue
 		}
@@ -275,7 +287,11 @@ func (p *SyslogPoller) pollPri(ctx context.Context, pe *datastore.PollingEnt, no
 }
 
 func (p *SyslogPoller) pollStats(ctx context.Context, pe *datastore.PollingEnt, node *datastore.NodeEnt, start time.Time) (*Result, error) {
-	st := time.Now().Add(-time.Duration(pe.PollInt) * time.Second).UnixNano()
+	pollSec := pe.PollInt
+	if pollSec <= 0 {
+		pollSec = 60
+	}
+	st := time.Now().Add(-time.Duration(pollSec) * time.Second).UnixNano()
 	if pe.Result != nil {
 		if lt, ok := pe.Result["lastTime"].(float64); ok && int64(lt) > 0 {
 			st = int64(lt)
@@ -283,10 +299,7 @@ func (p *SyslogPoller) pollStats(ctx context.Context, pe *datastore.PollingEnt, 
 	}
 	et := time.Now().UnixNano()
 
-	host := pe.Params
-	if host == "" && node != nil {
-		host = node.IP
-	}
+	host := strings.TrimSpace(pe.Params)
 
 	logs := p.querySyslog(ctx, st, et, host)
 	fields := map[string]interface{}{}
@@ -324,7 +337,11 @@ func (p *SyslogPoller) pollStats(ctx context.Context, pe *datastore.PollingEnt, 
 }
 
 func (p *SyslogPoller) pollSigma(ctx context.Context, pe *datastore.PollingEnt, node *datastore.NodeEnt, start time.Time) (*Result, error) {
-	st := time.Now().Add(-time.Duration(pe.PollInt) * time.Second).UnixNano()
+	pollSec := pe.PollInt
+	if pollSec <= 0 {
+		pollSec = 60
+	}
+	st := time.Now().Add(-time.Duration(pollSec) * time.Second).UnixNano()
 	if pe.Result != nil {
 		if lt, ok := pe.Result["lastTime"].(float64); ok && int64(lt) > 0 {
 			st = int64(lt)
@@ -332,10 +349,7 @@ func (p *SyslogPoller) pollSigma(ctx context.Context, pe *datastore.PollingEnt, 
 	}
 	et := time.Now().UnixNano()
 
-	host := pe.Params
-	if host == "" && node != nil {
-		host = node.IP
-	}
+	host := strings.TrimSpace(pe.Params)
 
 	logs := p.querySyslog(ctx, st, et, host)
 
@@ -443,7 +457,11 @@ func (p *SyslogPoller) pollSigma(ctx context.Context, pe *datastore.PollingEnt, 
 }
 
 func (p *SyslogPoller) pollTwAgent(ctx context.Context, pe *datastore.PollingEnt, node *datastore.NodeEnt, start time.Time) (*Result, error) {
-	st := time.Now().Add(-time.Duration(pe.PollInt) * time.Second).UnixNano()
+	pollSec := pe.PollInt
+	if pollSec <= 0 {
+		pollSec = 60
+	}
+	st := time.Now().Add(-time.Duration(pollSec) * time.Second).UnixNano()
 	if pe.Result != nil {
 		if lt, ok := pe.Result["lastTime"].(float64); ok && int64(lt) > 0 {
 			st = int64(lt)
@@ -451,7 +469,7 @@ func (p *SyslogPoller) pollTwAgent(ctx context.Context, pe *datastore.PollingEnt
 	}
 	et := time.Now().UnixNano()
 
-	host := pe.Params
+	host := strings.TrimSpace(pe.Params)
 	if host == "" && node != nil {
 		host = node.IP
 	}

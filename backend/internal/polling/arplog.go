@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -37,7 +38,11 @@ func (p *ArpLogPoller) Poll(ctx context.Context, pe *datastore.PollingEnt, node 
 		}, nil
 	}
 	start := time.Now()
-	st := time.Now().Add(-time.Duration(pe.PollInt) * time.Second).UnixNano()
+	pollSec := pe.PollInt
+	if pollSec <= 0 {
+		pollSec = 60
+	}
+	st := time.Now().Add(-time.Duration(pollSec) * time.Second).UnixNano()
 	if pe.Result != nil {
 		if lt, ok := pe.Result["lastTime"].(float64); ok && int64(lt) > 0 {
 			st = int64(lt)
@@ -45,12 +50,20 @@ func (p *ArpLogPoller) Poll(ctx context.Context, pe *datastore.PollingEnt, node 
 	}
 	et := time.Now().UnixNano()
 
-	filter := pe.Filter
+	filter := strings.TrimSpace(pe.Filter)
+	var reg *regexp.Regexp
+	if filter != "" {
+		r, err := regexp.Compile(filter)
+		if err != nil {
+			return &Result{State: StateUnknown, Message: fmt.Sprintf("invalid arplog filter regex: %v", err)}, nil
+		}
+		reg = r
+	}
 
 	var logs []*parquet.ParquetLogRecord
 	if p.logStore != nil {
 		l, _ := p.logStore.Query(ctx, parquet.LogFilter{
-			Type:      "arpwatch",
+			Type:      "arplog",
 			StartTime: st,
 			EndTime:   et,
 			Limit:     5000,
@@ -60,30 +73,43 @@ func (p *ArpLogPoller) Poll(ctx context.Context, pe *datastore.PollingEnt, node 
 
 	count := 0
 	type miniArp struct {
-		IP    string `json:"ip"`
-		MAC   string `json:"mac"`
-		State string `json:"state"`
+		IP     string `json:"IP"`
+		MAC    string `json:"mac"`
+		NewMAC string `json:"NewMAC"`
+		OldMAC string `json:"OldMAC"`
+		State  string `json:"State"`
 	}
 
 	ipMap := make(map[string]int)
 	macMap := make(map[string]int)
 	stateMap := make(map[string]int)
+	patternMap := make(map[string]int)
 
 	for _, rec := range logs {
 		var ae miniArp
 		_ = json.Unmarshal([]byte(rec.Log), &ae)
+		mac := ae.NewMAC
+		if mac == "" {
+			mac = ae.MAC
+		}
 		if filter != "" && ae.State != filter {
-			continue
+			line := strings.Join([]string{ae.State, ae.IP, mac, ae.OldMAC}, ",")
+			if reg == nil || !reg.MatchString(line) {
+				continue
+			}
 		}
 		count++
 		if ae.IP != "" {
 			ipMap[ae.IP]++
 		}
-		if ae.MAC != "" {
-			macMap[ae.MAC]++
+		if mac != "" {
+			macMap[mac]++
 		}
 		if ae.State != "" {
 			stateMap[ae.State]++
+		}
+		if ae.IP != "" || mac != "" {
+			patternMap[ae.IP+mac]++
 		}
 	}
 
@@ -92,7 +118,7 @@ func (p *ArpLogPoller) Poll(ctx context.Context, pe *datastore.PollingEnt, node 
 		"IPs":      float64(len(ipMap)),
 		"MACs":     float64(len(macMap)),
 		"states":   float64(len(stateMap)),
-		"pattern":  float64(len(ipMap) + len(macMap)),
+		"pattern":  float64(len(patternMap)),
 		"lastTime": float64(et),
 		"rtt":      float64(time.Since(start).Nanoseconds()),
 	}

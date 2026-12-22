@@ -52,8 +52,8 @@ func (p *SnmpTrapPoller) Poll(ctx context.Context, pe *datastore.PollingEnt, nod
 	}
 	et := time.Now().UnixNano()
 
-	host := pe.Params
-	if host == "" && node != nil {
+	host := strings.TrimSpace(pe.Params)
+	if host == "" && mode == "twagent" && node != nil {
 		host = node.IP
 	}
 
@@ -79,7 +79,9 @@ func (p *SnmpTrapPoller) Poll(ctx context.Context, pe *datastore.PollingEnt, nod
 	}
 
 	count := 0
-	typeMap := make(map[string]int)
+	fromMap := make(map[string]int)
+	trapTypeMap := make(map[string]int)
+	typeFromMap := make(map[string]int)
 	var threatCount, compCount, fimCount, scaCount, resourceCount, heartbeatCount float64
 	lastMsg := ""
 	lastVars := make(map[string]string)
@@ -98,14 +100,23 @@ func (p *SnmpTrapPoller) Poll(ctx context.Context, pe *datastore.PollingEnt, nod
 			continue
 		}
 		count++
-		typeMap[rec.Src]++
+		fromMap[rec.Src]++
 		lastMsg = msg
 
 		var tr trapRecJSON
 		if err := json.Unmarshal([]byte(msg), &tr); err == nil {
-			if tr.TrapType != "" {
-				lastTrapType = tr.TrapType
+			tt := tr.TrapType
+			if tt != "" {
+				lastTrapType = tt
+			} else {
+				tt = "unknown"
 			}
+			fa := tr.FromAddress
+			if fa == "" {
+				fa = rec.Src
+			}
+			trapTypeMap[tt]++
+			typeFromMap[tt+":"+fa]++
 			vbMap := ParseTrapVariables(tr.Variables)
 			for k, v := range vbMap {
 				lastVars[k] = v
@@ -139,7 +150,10 @@ func (p *SnmpTrapPoller) Poll(ctx context.Context, pe *datastore.PollingEnt, nod
 		"count":          float64(count),
 		"lastTime":       float64(et),
 		"rtt":            float64(time.Since(start).Nanoseconds()),
-		"sources":        float64(len(typeMap)),
+		"sources":        float64(len(fromMap)),
+		"froms":          float64(len(fromMap)),
+		"types":          float64(len(trapTypeMap)),
+		"typeFroms":      float64(len(typeFromMap)),
 		"threatCount":    threatCount,
 		"compCount":      compCount,
 		"fimCount":       fimCount,

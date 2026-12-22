@@ -780,11 +780,7 @@ func (s *Store) Query(ctx context.Context, filter LogFilter) ([]*ParquetLogRecor
 			return false
 		}
 		if filter.Src != "" {
-			if regexSrc != nil {
-				if !regexSrc.MatchString(rec.Src) {
-					return false
-				}
-			} else if !containsFold(rec.Src, filter.Src) {
+			if !containsFold(rec.Src, filter.Src) && (regexSrc == nil || !regexSrc.MatchString(rec.Src)) {
 				return false
 			}
 		}
