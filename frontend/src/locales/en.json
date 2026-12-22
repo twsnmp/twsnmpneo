@@ -1109,6 +1109,8 @@
     "unspecified": "(Unspecified)",
     "attrTitle": "Line Attributes & Info",
     "infoPolling": "Info Display Polling",
+    "infoPollingSearchPlaceholder": "Filter by polling name or type...",
+    "infoPollingNoMatch": "No matching pollings",
     "info": "Display Info / Notes",
     "infoPlaceholder": "e.g., 1000Mbps, VLAN 10",
     "width": "Line Width (1~5)",

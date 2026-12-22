@@ -1109,6 +1109,8 @@
     "unspecified": "(指定なし)",
     "attrTitle": "ライン属性 & 情報",
     "infoPolling": "情報表示ポーリング",
+    "infoPollingSearchPlaceholder": "ポーリング名・種別で絞り込み...",
+    "infoPollingNoMatch": "一致するポーリングがありません",
     "info": "表示情報 / メモ",
     "infoPlaceholder": "1000Mbps, VLAN 10 など",
     "width": "線の太さ (1〜5)",

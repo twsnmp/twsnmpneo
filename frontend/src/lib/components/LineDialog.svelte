@@ -3,7 +3,7 @@
   import { saveLine, deleteLine, type LineEnt, type NodeEnt, type NetworkEnt, type PollingEnt } from "../api";
   import { showConfirm } from "../stores/modalStore";
   import { _ } from "svelte-i18n";
-  import { X, Save, GitCommitHorizontal, Trash2, Network, Link, Unlink, Server, Laptop, Activity } from "@lucide/svelte";
+  import { X, Save, GitCommitHorizontal, Trash2, Network, Link, Unlink, Server, Laptop, Activity, Search } from "@lucide/svelte";
 
   let {
     show = $bindable(false),
@@ -28,6 +28,7 @@
   let pollingId1 = $state("");
   let pollingId2 = $state("");
   let pollingId = $state("");
+  let infoPollingFilter = $state("");
   let info = $state("");
   let port = $state("");
   let width = $state(2);
@@ -69,67 +70,88 @@
     }))
   );
 
+  const compareByName = (a: string, b: string) =>
+    a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
+
+  const sortPollings = (list: PollingEnt[]) =>
+    [...list].sort((a, b) => {
+      const nameCmp = compareByName(a.name || (a as any).Name || "", b.name || (b as any).Name || "");
+      if (nameCmp !== 0) return nameCmp;
+      return compareByName(a.type || (a as any).Type || "", b.type || (b as any).Type || "");
+    });
+
   // Available ports or pollings for target 1
   let options1 = $derived.by(() => {
     if (isNet1 && target1) {
       const net = target1 as NetworkEnt;
-      return (net.ports || []).map((p) => ({
-        id: p.id || (p as any).ID,
-        label: `${$_('line.connectPort')}: ${p.name || (p as any).Name}`,
-      }));
+      return [...(net.ports || [])]
+        .sort((a, b) => compareByName(a.name || (a as any).Name || "", b.name || (b as any).Name || ""))
+        .map((p) => ({
+          id: p.id || (p as any).ID,
+          label: `${$_('line.connectPort')}: ${p.name || (p as any).Name}`,
+        }));
     }
-    return pollings
-      .filter((p: PollingEnt) => (p.node_id || (p as any).NodeID) === nodeId1)
-      .map((p: PollingEnt) => ({
-        id: p.id || (p as any).ID,
-        label: `${p.name || (p as any).Name} (${p.type || (p as any).Type})`,
-      }));
+    return sortPollings(
+      pollings.filter((p: PollingEnt) => (p.node_id || (p as any).NodeID) === nodeId1)
+    ).map((p: PollingEnt) => ({
+      id: p.id || (p as any).ID,
+      label: `${p.name || (p as any).Name} (${p.type || (p as any).Type})`,
+    }));
   });
 
   // Available ports or pollings for target 2
   let options2 = $derived.by(() => {
     if (isNet2 && target2) {
       const net = target2 as NetworkEnt;
-      return (net.ports || []).map((p) => ({
-        id: p.id || (p as any).ID,
-        label: `${$_('line.connectPort')}: ${p.name || (p as any).Name}`,
-      }));
+      return [...(net.ports || [])]
+        .sort((a, b) => compareByName(a.name || (a as any).Name || "", b.name || (b as any).Name || ""))
+        .map((p) => ({
+          id: p.id || (p as any).ID,
+          label: `${$_('line.connectPort')}: ${p.name || (p as any).Name}`,
+        }));
     }
-    return pollings
-      .filter((p: PollingEnt) => (p.node_id || (p as any).NodeID) === nodeId2)
-      .map((p: PollingEnt) => ({
-        id: p.id || (p as any).ID,
-        label: `${p.name || (p as any).Name} (${p.type || (p as any).Type})`,
-      }));
+    return sortPollings(
+      pollings.filter((p: PollingEnt) => (p.node_id || (p as any).NodeID) === nodeId2)
+    ).map((p: PollingEnt) => ({
+      id: p.id || (p as any).ID,
+      label: `${p.name || (p as any).Name} (${p.type || (p as any).Type})`,
+    }));
   });
 
-  // Pollings available for general Info Polling, grouped by endpoint
+  // Pollings available for general Info Polling, sorted by name and grouped by endpoint
   let infoPollingGroups = $derived.by(() => {
     const groups: { groupLabel: string; shortName: string; options: { id: string; label: string }[] }[] = [];
+    const query = infoPollingFilter.trim().toLowerCase();
+
+    const buildOptions = (targetNodeId: string, targetName: string) =>
+      sortPollings(
+        pollings.filter((p: PollingEnt) => (p.node_id || (p as any).NodeID) === targetNodeId)
+      )
+        .map((p: PollingEnt) => {
+          const id = p.id || (p as any).ID;
+          const label = `[${targetName}] ${p.name || (p as any).Name} (${p.type || (p as any).Type})`;
+          return { id, label };
+        })
+        .filter((opt) => !query || opt.id === pollingId || opt.label.toLowerCase().includes(query));
+
     if (nodeId1 && !isNet1) {
-      const opts = pollings
-        .filter((p: PollingEnt) => (p.node_id || (p as any).NodeID) === nodeId1)
-        .map((p: PollingEnt) => ({
-          id: p.id || (p as any).ID,
-          label: `[${target1Name}] ${p.name || (p as any).Name} (${p.type || (p as any).Type})`,
-        }));
+      const opts = buildOptions(nodeId1, target1Name);
       if (opts.length > 0) {
         groups.push({ groupLabel: `${$_('line.node1')}: ${target1Name}`, shortName: target1Name, options: opts });
       }
     }
     if (nodeId2 && !isNet2 && nodeId2 !== nodeId1) {
-      const opts = pollings
-        .filter((p: PollingEnt) => (p.node_id || (p as any).NodeID) === nodeId2)
-        .map((p: PollingEnt) => ({
-          id: p.id || (p as any).ID,
-          label: `[${target2Name}] ${p.name || (p as any).Name} (${p.type || (p as any).Type})`,
-        }));
+      const opts = buildOptions(nodeId2, target2Name);
       if (opts.length > 0) {
         groups.push({ groupLabel: `${$_('line.node2')}: ${target2Name}`, shortName: target2Name, options: opts });
       }
     }
     return groups;
   });
+
+  let infoPollingMatchCount = $derived(
+    infoPollingGroups.reduce((sum, g) => sum + g.options.length, 0)
+  );
 
   let previewText = $derived.by(() => {
     const savedPollingId = line?.polling_id || (line as any)?.PollingID || "";
@@ -155,6 +177,7 @@
       untrack(() => {
         saveError = "";
         isSubmitting = false;
+        infoPollingFilter = "";
         if (line) {
           nodeId1 = line.node_id1 || (line as any).NodeID1 || "";
           nodeId2 = line.node_id2 || (line as any).NodeID2 || "";
@@ -415,12 +438,35 @@
           <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
             <div>
               <label for="line-info-polling" class="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">{$_('line.infoPolling')}</label>
+              <div class="relative mb-1.5">
+                <Search class="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                <input
+                  id="line-info-polling-filter"
+                  type="text"
+                  bind:value={infoPollingFilter}
+                  placeholder={$_('line.infoPollingSearchPlaceholder')}
+                  class="w-full rounded-xl border border-slate-300 dark:border-slate-800 bg-white dark:bg-slate-950 pl-8 pr-7 py-1.5 text-[11px] text-slate-800 dark:text-slate-200 focus:border-cyan-500 focus:outline-none transition-colors"
+                />
+                {#if infoPollingFilter}
+                  <button
+                    type="button"
+                    aria-label={$_('common.clear')}
+                    onclick={() => (infoPollingFilter = "")}
+                    class="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                  >
+                    <X class="h-3 w-3" />
+                  </button>
+                {/if}
+              </div>
               <select
                 id="line-info-polling"
                 bind:value={pollingId}
                 class="w-full rounded-xl border border-slate-300 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 py-2 text-xs font-medium text-slate-800 dark:text-slate-200 focus:border-cyan-500 focus:outline-none transition-colors"
               >
                 <option value="">{$_('line.unspecified')}</option>
+                {#if infoPollingFilter.trim() && infoPollingMatchCount === 0}
+                  <option value="" disabled>{$_('line.infoPollingNoMatch')}</option>
+                {/if}
                 {#each infoPollingGroups as grp}
                   <optgroup label={grp.groupLabel}>
                     {#each grp.options as opt}
