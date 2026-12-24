@@ -32,13 +32,13 @@ func (p *SyslogPoller) Poll(ctx context.Context, pe *datastore.PollingEnt, node 
 	mode := strings.ToLower(pe.Mode)
 	switch mode {
 	case "", "count":
-		return p.pollCount(ctx, pe, node, start)
+		return p.pollCount(ctx, pe, start)
 	case "pri":
-		return p.pollPri(ctx, pe, node, start)
+		return p.pollPri(ctx, pe, start)
 	case "stats":
-		return p.pollStats(ctx, pe, node, start)
+		return p.pollStats(ctx, pe, start)
 	case "sigma":
-		return p.pollSigma(ctx, pe, node, start)
+		return p.pollSigma(ctx, pe, start)
 	case "twagent":
 		return p.pollTwAgent(ctx, pe, node, start)
 	default:
@@ -50,7 +50,7 @@ func (p *SyslogPoller) Poll(ctx context.Context, pe *datastore.PollingEnt, node 
 	}
 }
 
-func (p *SyslogPoller) pollCount(ctx context.Context, pe *datastore.PollingEnt, node *datastore.NodeEnt, start time.Time) (*Result, error) {
+func (p *SyslogPoller) pollCount(ctx context.Context, pe *datastore.PollingEnt, start time.Time) (*Result, error) {
 	pollSec := pe.PollInt
 	if pollSec <= 0 {
 		pollSec = 60
@@ -194,7 +194,7 @@ func (p *SyslogPoller) pollCount(ctx context.Context, pe *datastore.PollingEnt, 
 	return &Result{State: failureState(pe.Level), RTT: time.Since(start), Message: fmt.Sprintf("syslog count: %d, threshold breached", count), Fields: fields}, nil
 }
 
-func (p *SyslogPoller) pollPri(ctx context.Context, pe *datastore.PollingEnt, node *datastore.NodeEnt, start time.Time) (*Result, error) {
+func (p *SyslogPoller) pollPri(ctx context.Context, pe *datastore.PollingEnt, start time.Time) (*Result, error) {
 	pollSec := pe.PollInt
 	if pollSec <= 0 {
 		pollSec = 60
@@ -286,7 +286,7 @@ func (p *SyslogPoller) pollPri(ctx context.Context, pe *datastore.PollingEnt, no
 	return &Result{State: failureState(pe.Level), RTT: time.Since(start), Message: "syslog pri threshold breached", Fields: fields}, nil
 }
 
-func (p *SyslogPoller) pollStats(ctx context.Context, pe *datastore.PollingEnt, node *datastore.NodeEnt, start time.Time) (*Result, error) {
+func (p *SyslogPoller) pollStats(ctx context.Context, pe *datastore.PollingEnt, start time.Time) (*Result, error) {
 	pollSec := pe.PollInt
 	if pollSec <= 0 {
 		pollSec = 60
@@ -336,7 +336,7 @@ func (p *SyslogPoller) pollStats(ctx context.Context, pe *datastore.PollingEnt, 
 	return &Result{State: failureState(pe.Level), RTT: time.Since(start), Message: "syslog stats threshold breached", Fields: fields}, nil
 }
 
-func (p *SyslogPoller) pollSigma(ctx context.Context, pe *datastore.PollingEnt, node *datastore.NodeEnt, start time.Time) (*Result, error) {
+func (p *SyslogPoller) pollSigma(ctx context.Context, pe *datastore.PollingEnt, start time.Time) (*Result, error) {
 	pollSec := pe.PollInt
 	if pollSec <= 0 {
 		pollSec = 60

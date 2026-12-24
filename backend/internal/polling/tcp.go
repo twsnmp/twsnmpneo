@@ -191,7 +191,7 @@ func (p *TCPPoller) pollTLS(pe *datastore.PollingEnt, node *datastore.NodeEnt) (
 
 	// mode: "cert" dedicated certificate report and expiration monitor
 	if mode == "cert" {
-		return p.pollTLSCert(pe, node, target, host, d)
+		return p.pollTLSCert(pe, target, host, d)
 	}
 
 	var rtt time.Duration
@@ -278,7 +278,7 @@ func (p *TCPPoller) pollTLS(pe *datastore.PollingEnt, node *datastore.NodeEnt) (
 
 // pollTLSCert gathers complete TLS certificate details for the server certificate report
 // and evaluates state according to the user-configured polling Level.
-func (p *TCPPoller) pollTLSCert(pe *datastore.PollingEnt, node *datastore.NodeEnt, target, host string, d *net.Dialer) (*Result, error) {
+func (p *TCPPoller) pollTLSCert(pe *datastore.PollingEnt, target, host string, d *net.Dialer) (*Result, error) {
 	failLevel := StateHigh
 	if pe.Level != "" && pe.Level != "off" {
 		failLevel = pe.Level

@@ -101,33 +101,6 @@ func encryptPAPPassword(password, secret string, reqAuth []byte) []byte {
 	return out
 }
 
-func buildRADIUSPacket(code byte, id byte, secret string, attrs [][]byte) ([]byte, []byte, error) {
-	reqAuth := make([]byte, 16)
-	if _, err := rand.Read(reqAuth); err != nil {
-		return nil, nil, err
-	}
-
-	var body bytes.Buffer
-	for _, a := range attrs {
-		body.Write(a)
-	}
-	// Reserve 18-byte Message-Authenticator (Type 80, Len 18, 16 zero bytes)
-	msgAuthOffset := 20 + body.Len()
-	body.Write(encodeRADIUSAttr(radiusAttrMessageAuthenticator, make([]byte, 16)))
-
-	pkt := make([]byte, 20+body.Len())
-	pkt[0] = code
-	pkt[1] = id
-	binary.BigEndian.PutUint16(pkt[2:4], uint16(len(pkt)))
-	copy(pkt[4:20], reqAuth)
-	copy(pkt[20:], body.Bytes())
-
-	mac := hmac.New(md5.New, []byte(secret))
-	mac.Write(pkt)
-	copy(pkt[msgAuthOffset+2:msgAuthOffset+18], mac.Sum(nil))
-	return pkt, reqAuth, nil
-}
-
 func verifyRADIUSResponse(resp []byte, reqAuth []byte, secret string) bool {
 	if len(resp) < 20 {
 		return false
