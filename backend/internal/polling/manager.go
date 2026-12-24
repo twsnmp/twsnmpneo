@@ -398,7 +398,7 @@ func (m *Manager) ExecuteOne(ctx context.Context, orig *datastore.PollingEnt) (*
 		})
 	}
 
-	if orig != nil && (m.store == nil || orig.ID == "") {
+	if m.store == nil || orig.ID == "" {
 		orig.State = p.State
 		orig.FailTime = p.FailTime
 		orig.LastTime = p.LastTime

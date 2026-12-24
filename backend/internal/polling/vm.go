@@ -108,7 +108,7 @@ func SetupOttoVM(pe *datastore.PollingEnt, vm *otto.Otto, fields map[string]inte
 	})
 
 	// Historical values: inject previous Result keys as <key>_last
-	if pe.Result != nil && len(pe.Result) > 0 {
+	if len(pe.Result) > 0 {
 		for k, v := range pe.Result {
 			if k != "error" && k != "_level" {
 				_ = vm.Set(k+"_last", v)
