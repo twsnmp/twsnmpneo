@@ -492,3 +492,115 @@ func TestManager_PortConflictDetection_MoreReceivers(t *testing.T) {
 		t.Fatal("manager did not stop in time")
 	}
 }
+
+func TestManager_HostNodeResolver_IndependentOfArpWatch(t *testing.T) {
+	origLookup := lookupHostFunc
+	t.Cleanup(func() { lookupHostFunc = origLookup })
+
+	var lookupCalls int
+	lookupHostFunc = func(ctx context.Context, host string) ([]string, error) {
+		lookupCalls++
+		switch host {
+		case "change.example.com":
+			return []string{"2001:db8::1", "203.0.113.10"}, nil
+		case "same.example.com":
+			return []string{"203.0.113.20", "203.0.113.21"}, nil
+		default:
+			return nil, context.DeadlineExceeded
+		}
+	}
+
+	tmpDir := t.TempDir()
+	bStore, err := bbolt.New(filepath.Join(tmpDir, "test.db"))
+	if err != nil {
+		t.Fatalf("bbolt.New: %v", err)
+	}
+	defer bStore.Close()
+
+	ctx := context.Background()
+	_ = bStore.SaveNode(ctx, &datastore.NodeEnt{
+		ID:       "host-change",
+		Name:     "change.example.com",
+		IP:       "203.0.113.1",
+		AddrMode: "host",
+	})
+	_ = bStore.SaveNode(ctx, &datastore.NodeEnt{
+		ID:       "host-same",
+		Name:     "same.example.com",
+		IP:       "203.0.113.21",
+		AddrMode: "host",
+	})
+	_ = bStore.SaveNode(ctx, &datastore.NodeEnt{
+		ID:       "ip-node",
+		Name:     "change.example.com",
+		IP:       "192.0.2.1",
+		AddrMode: "ip",
+	})
+	_ = bStore.SaveNode(ctx, &datastore.NodeEnt{
+		ID:       "mac-node",
+		Name:     "change.example.com",
+		IP:       "192.0.2.2",
+		MAC:      "00:11:22:33:44:55",
+		AddrMode: "mac",
+	})
+
+	mgr := NewManager(Config{
+		Store:              bStore,
+		EnableArpWatch:     false,
+		HasExplicitEnables: true,
+	})
+
+	// Standby mode should skip host resolution entirely
+	mgr.standby.Store(true)
+	mgr.checkHostModeNodes(ctx)
+	if lookupCalls != 0 {
+		t.Fatalf("expected 0 lookups in standby mode, got %d", lookupCalls)
+	}
+
+	// Active mode with EnableArpWatch=false should resolve only AddrMode=="host" nodes
+	mgr.standby.Store(false)
+	mgr.checkHostModeNodes(ctx)
+	if lookupCalls != 2 {
+		t.Fatalf("expected 2 lookups for host nodes, got %d", lookupCalls)
+	}
+
+	changed, err := bStore.GetNode(ctx, "host-change")
+	if err != nil || changed.IP != "203.0.113.10" {
+		t.Fatalf("expected host-change IP 203.0.113.10, got %+v (err=%v)", changed, err)
+	}
+	same, err := bStore.GetNode(ctx, "host-same")
+	if err != nil || same.IP != "203.0.113.21" {
+		t.Fatalf("expected host-same IP unchanged at 203.0.113.21, got %+v (err=%v)", same, err)
+	}
+	ipNode, err := bStore.GetNode(ctx, "ip-node")
+	if err != nil || ipNode.IP != "192.0.2.1" {
+		t.Fatalf("expected ip-node IP unchanged at 192.0.2.1, got %+v (err=%v)", ipNode, err)
+	}
+	macNode, err := bStore.GetNode(ctx, "mac-node")
+	if err != nil || macNode.IP != "192.0.2.2" {
+		t.Fatalf("expected mac-node IP unchanged at 192.0.2.2, got %+v (err=%v)", macNode, err)
+	}
+
+	events, err := bStore.QueryEventLogs(ctx, datastore.EventLogFilter{
+		Type:  "system",
+		Level: "warn",
+		Limit: 10,
+	})
+	if err != nil {
+		t.Fatalf("QueryEventLogs: %v", err)
+	}
+	if len(events) != 1 || events[0].NodeID != "host-change" {
+		t.Fatalf("expected 1 warn event for host-change, got %+v", events)
+	}
+
+	// ArpWatchServer.checkNodeMAC must not invoke DNS lookup for host-mode nodes
+	lookupCalls = 0
+	arpSrv := NewArpWatchServer(ArpWatchConfig{
+		Store:   bStore,
+		Enabled: true,
+	})
+	arpSrv.checkNodeMAC(ctx)
+	if lookupCalls != 0 {
+		t.Fatalf("expected ArpWatchServer.checkNodeMAC to skip host lookups, got %d", lookupCalls)
+	}
+}

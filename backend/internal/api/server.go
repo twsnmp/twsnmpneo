@@ -4770,7 +4770,7 @@ func ResolveNameToOID(name string) string {
 
 func resolveHostToIPv4(ctx context.Context, host string) string {
 	r := &net.Resolver{}
-	timeoutCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	timeoutCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	ips, err := r.LookupHost(timeoutCtx, host)
 	if err != nil {

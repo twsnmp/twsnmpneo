@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -189,6 +191,9 @@ func (m *Manager) Start(ctx context.Context) error {
 
 	// Periodic sensor state & rate evaluator (every 1 minute)
 	go m.startSensorEvaluator(ctx)
+
+	// Periodic fixed-hostname ("host") node IP resolver (every 1 minute, independent of ARP Watch)
+	go m.startHostNodeResolver(ctx)
 
 	<-ctx.Done()
 	slog.Info("Stopping Protocol Receivers...")
@@ -651,6 +656,88 @@ func (m *Manager) stopArpWatchLocked() {
 	if m.arpWatch != nil {
 		m.arpWatch.cfg.Enabled = false
 	}
+}
+
+const hostResolveTimeout = 5 * time.Second
+
+var lookupHostFunc = func(ctx context.Context, host string) ([]string, error) {
+	r := &net.Resolver{}
+	resolveCtx, cancel := context.WithTimeout(ctx, hostResolveTimeout)
+	defer cancel()
+	return r.LookupHost(resolveCtx, host)
+}
+
+func (m *Manager) startHostNodeResolver(ctx context.Context) {
+	ticker := time.NewTicker(1 * time.Minute)
+	defer ticker.Stop()
+
+	if m.cfg.Store != nil && !m.standby.Load() {
+		m.checkHostModeNodes(ctx)
+	}
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if m.cfg.Store != nil && !m.standby.Load() {
+				m.checkHostModeNodes(ctx)
+			}
+		}
+	}
+}
+
+func (m *Manager) checkHostModeNodes(ctx context.Context) {
+	if m.cfg.Store == nil || m.standby.Load() {
+		return
+	}
+	nodes, err := m.cfg.Store.ListNodes(ctx)
+	if err != nil {
+		return
+	}
+	for _, n := range nodes {
+		if n.AddrMode == "host" {
+			checkFixHostMode(ctx, m.cfg.Store, n)
+		}
+	}
+}
+
+func checkFixHostMode(ctx context.Context, store datastore.DataStore, n *datastore.NodeEnt) {
+	targetHost := strings.TrimSpace(n.Name)
+	if targetHost == "" {
+		return
+	}
+	ips, err := lookupHostFunc(ctx, targetHost)
+	if err != nil {
+		return
+	}
+	hitIP := ""
+	for _, ip := range ips {
+		if n.IP == ip {
+			return
+		}
+		if strings.Contains(ip, ":") || hitIP != "" {
+			continue
+		}
+		nIP := net.ParseIP(ip)
+		if nIP != nil && (nIP.IsGlobalUnicast() || nIP.IsLoopback()) {
+			hitIP = ip
+		}
+	}
+	if hitIP == "" {
+		return
+	}
+	oldIP := n.IP
+	n.IP = hitIP
+	_ = store.SaveNode(ctx, n)
+	_ = store.AddEventLog(ctx, &datastore.EventLogEnt{
+		Time:     time.Now().UnixNano(),
+		Type:     "system",
+		Level:    "warn",
+		NodeID:   n.ID,
+		NodeName: n.Name,
+		Event:    fmt.Sprintf(i18n.Trans("Fixed host name node '%s' Change IP from '%s' to '%s'"), n.Name, oldIP, hitIP),
+	})
 }
 
 func (m *Manager) startSensorEvaluator(ctx context.Context) {

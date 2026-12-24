@@ -708,7 +708,9 @@ func (s *ArpWatchServer) writeParquetLog(ent *datastore.ArpLogEnt) {
 	})
 }
 
-// checkNodeMAC populates or updates IP/MAC address for managed nodes according to their AddrMode.
+// checkNodeMAC populates or updates IP/MAC address for managed nodes using the ARP table.
+// Fixed-hostname ("host") nodes are resolved independently by Manager.startHostNodeResolver
+// so they continue updating even when ARP Watch is disabled.
 func (s *ArpWatchServer) checkNodeMAC(ctx context.Context) {
 	if s.cfg.Store == nil {
 		return
@@ -721,54 +723,13 @@ func (s *ArpWatchServer) checkNodeMAC(ctx context.Context) {
 	for _, n := range nodes {
 		switch n.AddrMode {
 		case "host":
-			s.checkFixHostMode(ctx, n)
+			continue
 		case "mac":
 			s.checkFixMACMode(ctx, n)
 		default:
 			s.checkFixIPMode(ctx, n)
 		}
 	}
-}
-
-func (s *ArpWatchServer) checkFixHostMode(ctx context.Context, n *datastore.NodeEnt) {
-	targetHost := strings.TrimSpace(n.Name)
-	if targetHost == "" {
-		return
-	}
-	r := &net.Resolver{}
-	resolveCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-	defer cancel()
-	ips, err := r.LookupHost(resolveCtx, targetHost)
-	if err != nil {
-		return
-	}
-	hitIP := ""
-	for _, ip := range ips {
-		if n.IP == ip {
-			return
-		}
-		if strings.Contains(ip, ":") || hitIP != "" {
-			continue
-		}
-		nIP := net.ParseIP(ip)
-		if nIP != nil && (nIP.IsGlobalUnicast() || nIP.IsLoopback()) {
-			hitIP = ip
-		}
-	}
-	if hitIP == "" {
-		return
-	}
-	oldIP := n.IP
-	n.IP = hitIP
-	_ = s.cfg.Store.SaveNode(ctx, n)
-	_ = s.cfg.Store.AddEventLog(ctx, &datastore.EventLogEnt{
-		Time:     time.Now().UnixNano(),
-		Type:     "system",
-		Level:    "warn",
-		NodeID:   n.ID,
-		NodeName: n.Name,
-		Event:    fmt.Sprintf(i18n.Trans("Fixed host name node '%s' Change IP from '%s' to '%s'"), n.Name, oldIP, hitIP),
-	})
 }
 
 func (s *ArpWatchServer) checkFixMACMode(ctx context.Context, n *datastore.NodeEnt) {
