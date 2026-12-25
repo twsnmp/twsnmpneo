@@ -807,3 +807,67 @@ func TestStore_DeletePollingLogs(t *testing.T) {
 		t.Errorf("expected 4 logs retained for poll-keep (3 disk + 1 buffer), got %d", len(keepLogs))
 	}
 }
+
+func TestStore_ConcurrentFlushAndQuery(t *testing.T) {
+	dir, err := os.MkdirTemp("", "twsnmpneo-parquet-concurrent-*")
+	if err != nil {
+		t.Fatalf("create temp dir: %v", err)
+	}
+	defer os.RemoveAll(dir)
+
+	store, err := parquet.New(parquet.Config{
+		Dir:            dir,
+		BufferSize:     1000,
+		BufferInterval: time.Hour,
+	})
+	if err != nil {
+		t.Fatalf("create parquet store: %v", err)
+	}
+	defer store.Close()
+
+	ctx := context.Background()
+	baseTime := time.Now().UnixNano()
+	totalWritten := 0
+
+	for iter := 0; iter < 10; iter++ {
+		for i := 0; i < 5; i++ {
+			totalWritten++
+			if err := store.WriteLog(&parquet.ParquetLogRecord{
+				Time: baseTime + int64(totalWritten)*1000,
+				Type: "polling",
+				Src:  "poll-concurrent",
+				Log:  `{"State":"normal","Result":{"rtt":1000000}}`,
+			}); err != nil {
+				t.Fatalf("WriteLog: %v", err)
+			}
+		}
+
+		expected := totalWritten
+		flushDone := make(chan error, 1)
+		go func() {
+			flushDone <- store.Flush()
+		}()
+
+		for q := 0; q < 20; q++ {
+			logs, _, err := store.QueryPollingLogs(ctx, "poll-concurrent", 0, 0, 1000)
+			if err != nil {
+				t.Fatalf("QueryPollingLogs iter=%d q=%d: %v", iter, q, err)
+			}
+			if len(logs) != expected {
+				t.Fatalf("iter=%d q=%d: expected %d polling logs during concurrent flush, got %d", iter, q, expected, len(logs))
+			}
+
+			counts, err := store.CountByType(ctx)
+			if err != nil {
+				t.Fatalf("CountByType iter=%d q=%d: %v", iter, q, err)
+			}
+			if counts["polling"] != int64(expected) {
+				t.Fatalf("iter=%d q=%d: expected CountByType[polling]=%d during concurrent flush, got %d", iter, q, expected, counts["polling"])
+			}
+		}
+
+		if err := <-flushDone; err != nil {
+			t.Fatalf("Flush iter=%d: %v", iter, err)
+		}
+	}
+}

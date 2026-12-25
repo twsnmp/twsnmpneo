@@ -60,6 +60,11 @@ type cachedDiskCountEntry struct {
 	expiresAt time.Time
 }
 
+type flushingBatch struct {
+	fileName string
+	records  []*ParquetLogRecord
+}
+
 const maxCompactedRecordsPerFile = 500000
 const maxCompactedFileSizeBytes = 16 * 1024 * 1024
 
@@ -69,9 +74,10 @@ type Store struct {
 	bufferSize     int
 	bufferInterval time.Duration
 
-	mu          sync.Mutex
-	typeBuffers map[string][]*ParquetLogRecord
-	bufferCount int
+	mu              sync.Mutex
+	typeBuffers     map[string][]*ParquetLogRecord
+	flushingBuffers map[string]flushingBatch
+	bufferCount     int
 
 	compactMu sync.Mutex
 	scanMu    sync.Mutex
@@ -111,6 +117,7 @@ func New(cfg Config) (*Store, error) {
 		bufferSize:      bufSize,
 		bufferInterval:  bufInterval,
 		typeBuffers:     make(map[string][]*ParquetLogRecord),
+		flushingBuffers: make(map[string]flushingBatch),
 		pollingLogCache: make(map[string]cachedPollingEntry),
 		diskCountCache:  make(map[string]cachedDiskCountEntry),
 		fileRowsCache:   make(map[string]int64),
@@ -192,6 +199,12 @@ func (s *Store) Flush() error {
 	defer s.scanMu.Unlock()
 
 	st := time.Now()
+	type flushTarget struct {
+		logType  string
+		fileName string
+		records  []*ParquetLogRecord
+	}
+
 	s.mu.Lock()
 	if s.bufferCount == 0 {
 		s.mu.Unlock()
@@ -200,6 +213,24 @@ func (s *Store) Flush() error {
 	toFlush := s.typeBuffers
 	s.typeBuffers = make(map[string][]*ParquetLogRecord)
 	s.bufferCount = 0
+
+	var targets []flushTarget
+	now := time.Now()
+	for logType, records := range toFlush {
+		if len(records) == 0 {
+			continue
+		}
+		fileName := newParquetFileName(logType, now)
+		s.flushingBuffers[logType] = flushingBatch{
+			fileName: fileName,
+			records:  records,
+		}
+		targets = append(targets, flushTarget{
+			logType:  logType,
+			fileName: fileName,
+			records:  records,
+		})
+	}
 	s.mu.Unlock()
 
 	sc := 0
@@ -210,18 +241,9 @@ func (s *Store) Flush() error {
 	wc := 0
 	oc := 0
 
-	type flushTarget struct {
-		logType string
-		records []*ParquetLogRecord
-	}
-	var targets []flushTarget
-
-	for logType, records := range toFlush {
-		count := len(records)
-		if count == 0 {
-			continue
-		}
-		switch logType {
+	for _, tgt := range targets {
+		count := len(tgt.records)
+		switch tgt.logType {
 		case "syslog":
 			sc += count
 		case "netflow":
@@ -237,7 +259,6 @@ func (s *Store) Flush() error {
 		default:
 			oc += count
 		}
-		targets = append(targets, flushTarget{logType: logType, records: records})
 	}
 
 	var wg sync.WaitGroup
@@ -248,8 +269,11 @@ func (s *Store) Flush() error {
 		wg.Add(1)
 		go func(t flushTarget) {
 			defer wg.Done()
-			if err := s.writeParquetFile(t.logType, t.records); err != nil {
+			if err := s.writeParquetFile(t.logType, t.fileName, t.records); err != nil {
 				slog.Error("Failed to flush parquet file", "type", t.logType, "error", err)
+				s.mu.Lock()
+				delete(s.flushingBuffers, t.logType)
+				s.mu.Unlock()
 				errMu.Lock()
 				if firstErr == nil {
 					firstErr = err
@@ -257,7 +281,9 @@ func (s *Store) Flush() error {
 				errMu.Unlock()
 			} else {
 				count := len(t.records)
+				s.mu.Lock()
 				s.cacheMu.Lock()
+				delete(s.flushingBuffers, t.logType)
 				if s.totalCountLoaded {
 					s.totalCountCache[t.logType] += int64(count)
 				}
@@ -268,6 +294,7 @@ func (s *Store) Flush() error {
 					}
 				}
 				s.cacheMu.Unlock()
+				s.mu.Unlock()
 			}
 		}(tgt)
 	}
@@ -277,27 +304,29 @@ func (s *Store) Flush() error {
 	return firstErr
 }
 
-func (s *Store) writeParquetFile(logType string, records []*ParquetLogRecord) error {
+func newParquetFileName(logType string, now time.Time) string {
+	randBytes := make([]byte, 4)
+	_, _ = rand.Read(randBytes)
+	return fmt.Sprintf("%s_%s_%s.parquet",
+		logType,
+		now.Format("20060102150405"),
+		hex.EncodeToString(randBytes),
+	)
+}
+
+func (s *Store) writeParquetFile(logType, fileName string, records []*ParquetLogRecord) error {
 	typeDir := filepath.Join(s.dir, logType)
 	if err := os.MkdirAll(typeDir, 0755); err != nil {
 		return fmt.Errorf("create type dir: %w", err)
 	}
 
-	now := time.Now()
-	randBytes := make([]byte, 4)
-	_, _ = rand.Read(randBytes)
-	fileName := fmt.Sprintf("%s_%s_%s.parquet",
-		logType,
-		now.Format("20060102150405"),
-		hex.EncodeToString(randBytes),
-	)
 	filePath := filepath.Join(typeDir, fileName)
+	tmpPath := filePath + ".tmp"
 
-	f, err := os.OpenFile(filePath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
+	f, err := os.OpenFile(tmpPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
 	if err != nil {
 		return fmt.Errorf("create parquet file: %w", err)
 	}
-	defer f.Close()
 
 	writer := parquet.NewGenericWriter[ParquetLogRecord](f)
 
@@ -309,10 +338,22 @@ func (s *Store) writeParquetFile(logType string, records []*ParquetLogRecord) er
 	_, err = writer.Write(valRecords)
 	if err != nil {
 		_ = writer.Close()
+		_ = f.Close()
+		_ = os.Remove(tmpPath)
 		return fmt.Errorf("write parquet data: %w", err)
 	}
 	if err := writer.Close(); err != nil {
+		_ = f.Close()
+		_ = os.Remove(tmpPath)
 		return fmt.Errorf("close parquet writer: %w", err)
+	}
+	if err := f.Close(); err != nil {
+		_ = os.Remove(tmpPath)
+		return fmt.Errorf("close parquet file: %w", err)
+	}
+	if err := os.Rename(tmpPath, filePath); err != nil {
+		_ = os.Remove(tmpPath)
+		return fmt.Errorf("rename parquet file: %w", err)
 	}
 
 	s.cacheMu.Lock()
@@ -472,29 +513,47 @@ func (s *Store) CountByType(ctx context.Context) (map[string]int64, error) {
 		return nil, err
 	}
 
+	s.mu.Lock()
 	s.cacheMu.RLock()
 	loaded := s.totalCountLoaded
-	counts := make(map[string]int64, len(s.totalCountCache))
 	if loaded {
+		counts := make(map[string]int64, len(s.totalCountCache))
 		for k, v := range s.totalCountCache {
 			counts[k] = v
 		}
+		for logType, buf := range s.typeBuffers {
+			if len(buf) > 0 {
+				counts[logType] += int64(len(buf))
+			}
+		}
+		for logType, batch := range s.flushingBuffers {
+			if len(batch.records) > 0 {
+				counts[logType] += int64(len(batch.records))
+			}
+		}
+		s.cacheMu.RUnlock()
+		s.mu.Unlock()
+		return counts, nil
 	}
 	s.cacheMu.RUnlock()
+	s.mu.Unlock()
 
-	if !loaded {
-		diskCounts, err := s.scanTotalCounts(ctx)
-		if err != nil {
-			return nil, err
-		}
-		counts = diskCounts
+	diskCounts, err := s.scanTotalCounts(ctx)
+	if err != nil {
+		return nil, err
 	}
+	counts := diskCounts
 
 	// Add un-flushed in-memory records
 	s.mu.Lock()
 	for logType, buf := range s.typeBuffers {
 		if len(buf) > 0 {
 			counts[logType] += int64(len(buf))
+		}
+	}
+	for logType, batch := range s.flushingBuffers {
+		if len(batch.records) > 0 {
+			counts[logType] += int64(len(batch.records))
 		}
 	}
 	s.mu.Unlock()
@@ -518,6 +577,7 @@ func (s *Store) CountRecentLogs(ctx context.Context, d time.Duration, targetType
 	}
 
 	// 1. Count from in-memory buffers (chronological, scan backwards)
+	skipFiles := make(map[string]bool)
 	s.mu.Lock()
 	for logType, buf := range s.typeBuffers {
 		if len(targetSet) > 0 && !targetSet[logType] {
@@ -526,6 +586,23 @@ func (s *Store) CountRecentLogs(ctx context.Context, d time.Duration, targetType
 		c := 0
 		for i := len(buf) - 1; i >= 0; i-- {
 			if buf[i].Time >= cutoffNano {
+				c++
+			} else {
+				break
+			}
+		}
+		if c > 0 {
+			counts[logType] += c
+		}
+	}
+	for logType, batch := range s.flushingBuffers {
+		if len(targetSet) > 0 && !targetSet[logType] {
+			continue
+		}
+		skipFiles[batch.fileName] = true
+		c := 0
+		for i := len(batch.records) - 1; i >= 0; i-- {
+			if batch.records[i].Time >= cutoffNano {
 				c++
 			} else {
 				break
@@ -581,15 +658,22 @@ func (s *Store) CountRecentLogs(ctx context.Context, d time.Duration, targetType
 		}
 
 		var files []string
+		skippedFlushing := false
 		for _, fe := range fileEntries {
 			if !fe.IsDir() && strings.HasSuffix(fe.Name(), ".parquet") {
+				if skipFiles[fe.Name()] {
+					skippedFlushing = true
+					continue
+				}
 				files = append(files, fe.Name())
 			}
 		}
 		if len(files) == 0 {
-			s.cacheMu.Lock()
-			s.diskCountCache[cacheKey] = cachedDiskCountEntry{count: 0, expiresAt: now.Add(5 * time.Minute)}
-			s.cacheMu.Unlock()
+			if !skippedFlushing {
+				s.cacheMu.Lock()
+				s.diskCountCache[cacheKey] = cachedDiskCountEntry{count: 0, expiresAt: now.Add(5 * time.Minute)}
+				s.cacheMu.Unlock()
+			}
 			continue
 		}
 		sort.Strings(files)
@@ -633,9 +717,11 @@ func (s *Store) CountRecentLogs(ctx context.Context, d time.Duration, targetType
 		if diskCount > 0 {
 			counts[logType] += diskCount
 		}
-		s.cacheMu.Lock()
-		s.diskCountCache[cacheKey] = cachedDiskCountEntry{count: diskCount, expiresAt: now.Add(5 * time.Minute)}
-		s.cacheMu.Unlock()
+		if !skippedFlushing {
+			s.cacheMu.Lock()
+			s.diskCountCache[cacheKey] = cachedDiskCountEntry{count: diskCount, expiresAt: now.Add(5 * time.Minute)}
+			s.cacheMu.Unlock()
+		}
 	}
 
 	return counts
@@ -816,13 +902,23 @@ func (s *Store) Query(ctx context.Context, filter LogFilter) ([]*ParquetLogRecor
 
 	// 1. Scan un-flushed in-memory buffers first (newest records, avoids synchronous disk Flush)
 	var memSnapshot []*ParquetLogRecord
+	skipFiles := make(map[string]bool)
 	s.mu.Lock()
 	if cleanFilterType != "" {
+		if batch, ok := s.flushingBuffers[cleanFilterType]; ok && len(batch.records) > 0 {
+			skipFiles[batch.fileName] = true
+			memSnapshot = append(memSnapshot, batch.records...)
+		}
 		if buf := s.typeBuffers[cleanFilterType]; len(buf) > 0 {
-			memSnapshot = make([]*ParquetLogRecord, len(buf))
-			copy(memSnapshot, buf)
+			memSnapshot = append(memSnapshot, buf...)
 		}
 	} else {
+		for _, batch := range s.flushingBuffers {
+			if len(batch.records) > 0 {
+				skipFiles[batch.fileName] = true
+				memSnapshot = append(memSnapshot, batch.records...)
+			}
+		}
 		for _, buf := range s.typeBuffers {
 			memSnapshot = append(memSnapshot, buf...)
 		}
@@ -852,6 +948,9 @@ func (s *Store) Query(ctx context.Context, filter LogFilter) ([]*ParquetLogRecor
 		}
 		for _, e := range entries {
 			if !e.IsDir() && strings.HasSuffix(e.Name(), ".parquet") {
+				if skipFiles[e.Name()] {
+					continue
+				}
 				files = append(files, filepath.Join(d, e.Name()))
 			}
 		}
@@ -1509,6 +1608,7 @@ func (s *Store) GetRecentPollingLog(ctx context.Context, pollingID string, limit
 	}
 
 	var memResults []*datastore.PollingLogEnt
+	var skipFile string
 
 	// 1. Read un-flushed in-memory buffer (newest logs!)
 	s.mu.Lock()
@@ -1519,6 +1619,20 @@ func (s *Store) GetRecentPollingLog(ctx context.Context, pollingID string, limit
 				memResults = append(memResults, parsePollingLogRecord(rec))
 				if len(memResults) >= limit {
 					break
+				}
+			}
+		}
+	}
+	if batch, ok := s.flushingBuffers["polling"]; ok && len(batch.records) > 0 {
+		skipFile = batch.fileName
+		if len(memResults) < limit {
+			for i := len(batch.records) - 1; i >= 0; i-- {
+				rec := batch.records[i]
+				if rec.Src == pollingID {
+					memResults = append(memResults, parsePollingLogRecord(rec))
+					if len(memResults) >= limit {
+						break
+					}
 				}
 			}
 		}
@@ -1549,6 +1663,9 @@ func (s *Store) GetRecentPollingLog(ctx context.Context, pollingID string, limit
 	files := make([]string, 0)
 	for _, e := range entries {
 		if !e.IsDir() && strings.HasSuffix(e.Name(), ".parquet") {
+			if skipFile != "" && e.Name() == skipFile {
+				continue
+			}
 			files = append(files, filepath.Join(pollingDir, e.Name()))
 		}
 	}
@@ -1755,7 +1872,16 @@ func (s *Store) QueryPollingLogs(ctx context.Context, pollingID string, startTim
 
 	// 1. Collect matching records from un-flushed in-memory buffer without flushing
 	var memResults []*datastore.PollingLogEnt
+	var skipFile string
 	s.mu.Lock()
+	if batch, ok := s.flushingBuffers["polling"]; ok && len(batch.records) > 0 {
+		skipFile = batch.fileName
+		for _, rec := range batch.records {
+			if rec.Src == pollingID && matchTime(rec.Time) {
+				memResults = append(memResults, parsePollingLogRecord(rec))
+			}
+		}
+	}
 	if buf, ok := s.typeBuffers["polling"]; ok && len(buf) > 0 {
 		for _, rec := range buf {
 			if rec.Src == pollingID && matchTime(rec.Time) {
@@ -1779,6 +1905,9 @@ func (s *Store) QueryPollingLogs(ctx context.Context, pollingID string, startTim
 		files := make([]string, 0, len(entries))
 		for _, e := range entries {
 			if !e.IsDir() && strings.HasSuffix(e.Name(), ".parquet") {
+				if skipFile != "" && e.Name() == skipFile {
+					continue
+				}
 				files = append(files, filepath.Join(pollingDir, e.Name()))
 			}
 		}
@@ -1917,7 +2046,16 @@ func (s *Store) GetPollingLogsBatch(ctx context.Context, pollingIDs []string, st
 	}
 
 	// 1. Collect matching records from un-flushed in-memory buffer without flushing
+	var skipFile string
 	s.mu.Lock()
+	if batch, ok := s.flushingBuffers["polling"]; ok && len(batch.records) > 0 {
+		skipFile = batch.fileName
+		for _, rec := range batch.records {
+			if targetMap[rec.Src] && matchTime(rec.Time) {
+				appendLog(rec.Src, parsePollingLogRecord(rec))
+			}
+		}
+	}
 	if buf, ok := s.typeBuffers["polling"]; ok && len(buf) > 0 {
 		for _, rec := range buf {
 			if targetMap[rec.Src] && matchTime(rec.Time) {
@@ -1934,6 +2072,9 @@ func (s *Store) GetPollingLogsBatch(ctx context.Context, pollingIDs []string, st
 		var files []string
 		for _, e := range entries {
 			if e.IsDir() || !strings.HasSuffix(e.Name(), ".parquet") {
+				continue
+			}
+			if skipFile != "" && e.Name() == skipFile {
 				continue
 			}
 			baseName := e.Name()
