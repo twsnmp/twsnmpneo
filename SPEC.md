@@ -459,7 +459,7 @@ The application provides a top navbar (or collapsible sidebar) allowing users to
     - Supports `CSV` (raw logs) and `CSV (Data)` (numeric metrics in display units such as `ms`), manual-trigger AI diagnosis (`POST /api/ai/explain/report` with `report_type: "polling_detail"`), and non-`readonly` log clearing (`DELETE /api/pollings/:id/logs`).
   - **Backend Polling Log & Time-Analysis APIs**:
     - `GET /api/pollings/:id`: Fetch single polling entry.
-    - `GET /api/pollings/:id/logs?start=&end=&limit=`: Non-flushing merge query across Parquet in-memory buffer and disk files (returns `{ logs, truncated }`).
+    - `GET /api/pollings/:id/logs?start=&end=&limit=`: Non-flushing merge query across Parquet in-memory buffer, in-flight flush buffer, and disk files (preventing transient missing or duplicate logs during concurrent flushes; returns `{ logs, truncated }`).
     - `DELETE /api/pollings/:id/logs`: Clears matching polling logs from memory buffer and Parquet files plus `AIResultEnt` (admin/user only; `403 Forbidden` for `readonly`). Deleting a polling (`DELETE /api/pollings/:id`) also cleans up its polling logs and AI results.
     - `GET /api/pollings/:id/time-analyze?start=&end=&limit=`: Server-side time-series resampling, pure-Go LOESS STL decomposition, and `gonum` FFT computation (`TimeAnalyzeResult`).
 

@@ -174,7 +174,9 @@ Switching hubs and networks can also be managed via the dedicated inventory list
 
 ### Connection Lines & Packet Flow Animation
 
-Connect nodes and switch ports via drag-and-drop or Shift+click. When bound to traffic polling metrics, line widths dynamically scale with bandwidth utilization, and packet flow dots animate in real time.
+Shift+click any two endpoints (nodes or networks in any combination) to open `LineDialog` and add a new line, supporting multiple parallel lines between nodes as well as multiple port connections between a network and a node. Clicking directly on a network port pre-selects that port and indicates ports that are already in use. Existing lines can be edited or disconnected via the line right-click context menu, double-clicking a line, the Network Lines dialog, or the Lines inventory table. The Info Polling selector in `LineDialog` supports sorting and incremental search, and when bound to traffic polling metrics, line widths dynamically scale with bandwidth utilization while packet flow dots animate in real time.
+
+![](./images/en/line_dialog.png)
 
 Lines can also be audited and managed in the Lines inventory table (Source, Destination, Width, Info/Port discovery reason, and Connection Health):
 
@@ -487,7 +489,7 @@ Configuration updates dynamically reload and restart target daemons without rest
 
 ### Independent Log Retention Policy & Parquet Compaction
 Database event logs (bbolt) and high-volume streaming logs (Parquet) feature independent retention periods. A background cleaner runs every 10 minutes to automatically purge expired bbolt event records and rotate Parquet files based on both age and disk quotas.
-In addition, in-memory caching (`sync.Map`) with deferred batch flushing, fast timestamp range query pruning, and automated background file compaction (Compact) ensure peak query speeds and low disk fragmentation across years of operation.
+In addition, in-memory caching (`sync.Map`) with deferred batch flushing, flush-safe concurrent queries (merging active and in-flight flush buffers without transient gaps or duplicates), fast timestamp range query pruning, and automated background file compaction (Compact) ensure peak query speeds and low disk fragmentation across years of operation.
 
 ### Probe Tag Auto-Parsing & Cached Reverse DNS
 Automatically recognizes and normalizes syslog probe tags (`twpcap`, `twWifiScan`, `twBlueScan`, `twwinlog`, `twagentneo`, etc.) even when upstream relays embed or prepend tags to hostnames, extracting clean `type=` key-value payloads. In addition, report generation automatically executes reverse DNS lookups for unregistered IP nodes, caching hostnames with a 1-hour TTL for high-performance zero-delay visualization.
@@ -616,7 +618,7 @@ Configure the public dashboard via the "Dashboard" tab in System Configuration: 
 ### Notifications (Email / Webhook)
 
 Receive instant alerts and periodic reports across supported channels:
-- **Email** (SMTP / Google OAuth2 / Microsoft 365 OAuth2): Formatted HTML alert summaries (including direct access links back to TWSNMP NEO) and daily operational reports (including storage footprint analytics for both bbolt and Parquet, alongside grouped warning event summaries `count=N`).
+- **Email** (SMTP / Google OAuth2 / Microsoft 365 OAuth2): Formatted HTML alert summaries (including direct access links back to TWSNMP NEO) and daily operational reports (including storage footprint analytics for both bbolt and Parquet, alongside grouped warning event summaries `count=N`). Stored SMTP passwords are masked in responses and preserved when left blank on save, and non-ASCII local hostnames automatically fall back to an ASCII-safe SMTP HELO/EHLO identifier.
 - **Webhooks**: Real-time event notifications and daily report postings sent directly to your custom webhook endpoints or automation workflows (including storage metrics and grouped warning events).
 - **External Command Execution**: Execute arbitrary OS scripts or commands triggered on fault level state changes.
 
