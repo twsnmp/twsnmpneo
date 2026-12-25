@@ -81,6 +81,10 @@ type Manager struct {
 	standby     atomic.Bool
 	standbyDrop atomic.Bool
 	standbyMode string // "silent_drop" or "close"
+
+	pendingConfMu      sync.Mutex
+	pendingConf        *datastore.MapConfEnt
+	pendingConfRunning bool
 }
 
 // NewManager creates an instance of the receiver manager.
@@ -212,6 +216,43 @@ func (m *Manager) Start(ctx context.Context) error {
 	m.mu.Unlock()
 
 	return nil
+}
+
+// UpdateConfAsync schedules UpdateConf in a serialized background worker (latest-wins)
+// so HTTP handlers saving system configuration do not block on receiver restarts.
+func (m *Manager) UpdateConfAsync(conf *datastore.MapConfEnt) {
+	if m == nil || conf == nil {
+		return
+	}
+	cp := *conf
+	m.pendingConfMu.Lock()
+	m.pendingConf = &cp
+	if m.pendingConfRunning {
+		m.pendingConfMu.Unlock()
+		return
+	}
+	m.pendingConfRunning = true
+	m.pendingConfMu.Unlock()
+
+	go func() {
+		for {
+			m.pendingConfMu.Lock()
+			next := m.pendingConf
+			m.pendingConf = nil
+			if next == nil {
+				m.pendingConfRunning = false
+				m.pendingConfMu.Unlock()
+				return
+			}
+			m.pendingConfMu.Unlock()
+
+			start := time.Now()
+			m.UpdateConf(next)
+			if dur := time.Since(start); dur >= 500*time.Millisecond {
+				slog.Warn("Slow receiver UpdateConf execution", "duration", dur)
+			}
+		}
+	}()
 }
 
 // UpdateConf synchronizes the active running receivers with the new configuration.

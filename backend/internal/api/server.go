@@ -715,6 +715,7 @@ func NewServer(cfg Config) (*Server, error) {
 	})
 
 	apiGroup.POST("/system/backup", func(c echo.Context) error {
+		defer logSlowSaveAPI("POST /api/system/backup", time.Now())
 		if cfg.Store == nil {
 			return c.JSON(http.StatusBadRequest, map[string]string{"error": "datastore not available"})
 		}
@@ -1480,6 +1481,7 @@ func NewServer(cfg Config) (*Server, error) {
 			return c.JSON(http.StatusOK, nodes)
 		})
 		apiGroup.POST("/nodes", func(c echo.Context) error {
+			defer logSlowSaveAPI("POST /api/nodes", time.Now())
 			var n datastore.NodeEnt
 			if err := c.Bind(&n); err != nil {
 				return c.JSON(http.StatusBadRequest, map[string]string{"error": err.Error()})
@@ -2566,6 +2568,7 @@ func NewServer(cfg Config) (*Server, error) {
 		apiGroup.GET("/map/conf", getMapConfHandler)
 		apiGroup.GET("/conf/map", getMapConfHandler)
 		postMapConfHandler := func(c echo.Context) error {
+			defer logSlowSaveAPI("POST /api/map/conf", time.Now())
 			var conf datastore.MapConfEnt
 			if err := c.Bind(&conf); err != nil {
 				return c.JSON(http.StatusBadRequest, map[string]string{"error": err.Error()})
@@ -2577,7 +2580,11 @@ func NewServer(cfg Config) (*Server, error) {
 				cfg.MCPServer.UpdateConf(&conf)
 			}
 			if recvMgr != nil {
-				recvMgr.UpdateConf(&conf)
+				if asyncMgr, ok := recvMgr.(interface{ UpdateConfAsync(*datastore.MapConfEnt) }); ok {
+					asyncMgr.UpdateConfAsync(&conf)
+				} else {
+					recvMgr.UpdateConf(&conf)
+				}
 			}
 			conf.GeoIPInfo = datastore.GetGeoIPInfo()
 			return c.JSON(http.StatusOK, &conf)
@@ -2904,6 +2911,7 @@ func NewServer(cfg Config) (*Server, error) {
 			return c.JSON(http.StatusOK, maskNotifyConf(conf))
 		})
 		apiGroup.POST("/notify/conf", func(c echo.Context) error {
+			defer logSlowSaveAPI("POST /api/notify/conf", time.Now())
 			var conf datastore.NotifyConfEnt
 			if err := c.Bind(&conf); err != nil {
 				return c.JSON(http.StatusBadRequest, map[string]string{"error": err.Error()})
@@ -4792,6 +4800,12 @@ func ResolveNameToOID(name string) string {
 		return ""
 	}
 	return oid
+}
+
+func logSlowSaveAPI(op string, start time.Time) {
+	if dur := time.Since(start); dur >= 500*time.Millisecond {
+		slog.Warn("Slow save API request", "op", op, "duration", dur)
+	}
 }
 
 func resolveHostToIPv4(ctx context.Context, host string) string {

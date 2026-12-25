@@ -103,14 +103,18 @@ type Store struct {
 	logReports   sync.Map // string (kind) -> *sync.Map (id -> []byte)
 
 	// Dirty tracking for deferred batch persistence (twsnmpfc style)
-	dirtyNodes      sync.Map // string (nodeID) -> struct{}
-	dirtyPollings   sync.Map // string (pollingID) -> struct{}
-	dirtyArp        sync.Map // string (IP) -> struct{}
-	dirtyLogReports sync.Map // string (kind) -> *sync.Map (id -> struct{})
-	flushMu         sync.Mutex
-	flushStopOnce   sync.Once
-	flushStopCh     chan struct{}
-	flushDoneCh     chan struct{}
+	dirtyNodes       sync.Map // string (nodeID) -> struct{}
+	dirtyPollings    sync.Map // string (pollingID) -> struct{}
+	dirtyArp         sync.Map // string (IP) -> struct{}
+	dirtyLogReports  sync.Map // string (kind) -> *sync.Map (id -> struct{})
+	dirtyOTelMetrics sync.Map // string (metricKey) -> struct{}
+	dirtyMqttStats   sync.Map // string (statID) -> struct{}
+	dirtySensors     sync.Map // string (sensorID) -> struct{}
+	sensorsMu        sync.Mutex
+	flushMu          sync.Mutex
+	flushStopOnce    sync.Once
+	flushStopCh      chan struct{}
+	flushDoneCh      chan struct{}
 
 	// Event log in-memory cache (sorted oldest -> newest) & async write buffer
 	recentEventsMu  sync.RWMutex
@@ -818,15 +822,54 @@ func (s *Store) FlushAll() {
 		return true
 	})
 
+	var otelMetricPairs []kvPair
+	s.dirtyOTelMetrics.Range(func(k, _ any) bool {
+		key := k.(string)
+		s.dirtyOTelMetrics.Delete(key)
+		if v, ok := s.otelMetrics.Load(key); ok {
+			if data, err := json.Marshal(v.(*datastore.OTelMetricEnt)); err == nil {
+				otelMetricPairs = append(otelMetricPairs, kvPair{id: key, key: []byte(key), val: data})
+			}
+		}
+		return true
+	})
+
+	var mqttStatPairs []kvPair
+	s.dirtyMqttStats.Range(func(k, _ any) bool {
+		id := k.(string)
+		s.dirtyMqttStats.Delete(id)
+		if v, ok := s.mqttStats.Load(id); ok {
+			if data, err := json.Marshal(v.(*datastore.MqttStatEnt)); err == nil {
+				mqttStatPairs = append(mqttStatPairs, kvPair{id: id, key: []byte(id), val: data})
+			}
+		}
+		return true
+	})
+
+	var sensorPairs []kvPair
+	s.dirtySensors.Range(func(k, _ any) bool {
+		id := k.(string)
+		s.dirtySensors.Delete(id)
+		s.sensorsMu.Lock()
+		if v, ok := s.sensors.Load(id); ok {
+			if data, err := json.Marshal(v.(*datastore.SensorEnt)); err == nil {
+				sensorPairs = append(sensorPairs, kvPair{id: id, key: []byte(id), val: data})
+			}
+		}
+		s.sensorsMu.Unlock()
+		return true
+	})
+
 	s.pendingEventsMu.Lock()
 	events := s.pendingEvents
 	s.pendingEvents = nil
 	s.pendingEventsMu.Unlock()
 
-	if len(nodePairs) == 0 && len(pollingPairs) == 0 && len(arpPairs) == 0 && len(reportBatches) == 0 && len(events) == 0 {
+	if len(nodePairs) == 0 && len(pollingPairs) == 0 && len(arpPairs) == 0 && len(reportBatches) == 0 && len(otelMetricPairs) == 0 && len(mqttStatPairs) == 0 && len(sensorPairs) == 0 && len(events) == 0 {
 		return
 	}
 
+	flushStart := time.Now()
 	_ = s.db.Update(func(tx *bbolt.Tx) error {
 		if len(nodePairs) > 0 {
 			if b := tx.Bucket(bucketNodes); b != nil {
@@ -873,6 +916,33 @@ func (s *Store) FlushAll() {
 				}
 			}
 		}
+		if len(otelMetricPairs) > 0 {
+			if b := tx.Bucket(bucketOTelMetric); b != nil {
+				for _, kv := range otelMetricPairs {
+					if _, exists := s.otelMetrics.Load(kv.id); exists {
+						_ = b.Put(kv.key, kv.val)
+					}
+				}
+			}
+		}
+		if len(mqttStatPairs) > 0 {
+			if b := tx.Bucket(bucketMqttStat); b != nil {
+				for _, kv := range mqttStatPairs {
+					if _, exists := s.mqttStats.Load(kv.id); exists {
+						_ = b.Put(kv.key, kv.val)
+					}
+				}
+			}
+		}
+		if len(sensorPairs) > 0 {
+			if b := tx.Bucket(bucketSensor); b != nil {
+				for _, kv := range sensorPairs {
+					if _, exists := s.sensors.Load(kv.id); exists {
+						_ = b.Put(kv.key, kv.val)
+					}
+				}
+			}
+		}
 		if len(events) > 0 {
 			if b := tx.Bucket(bucketEventLog); b != nil {
 				for _, kv := range events {
@@ -882,6 +952,18 @@ func (s *Store) FlushAll() {
 		}
 		return nil
 	})
+	if dur := time.Since(flushStart); dur >= 500*time.Millisecond {
+		slog.Warn("Slow bbolt FlushAll transaction",
+			"duration", dur,
+			"nodes", len(nodePairs),
+			"pollings", len(pollingPairs),
+			"arp", len(arpPairs),
+			"otelMetrics", len(otelMetricPairs),
+			"mqttStats", len(mqttStatPairs),
+			"sensors", len(sensorPairs),
+			"events", len(events),
+		)
+	}
 }
 
 func (s *Store) flushPendingEventLogs() {
@@ -992,15 +1074,23 @@ func (s *Store) SaveNode(_ context.Context, node *datastore.NodeEnt) error {
 		return fmt.Errorf("marshal node: %w", err)
 	}
 
+	start := time.Now()
 	err = s.db.Update(func(tx *bbolt.Tx) error {
 		return tx.Bucket(bucketNodes).Put([]byte(cp.ID), data)
 	})
+	logSlowWrite("SaveNode", start)
 	if err != nil {
 		return err
 	}
 	s.nodes.Store(cp.ID, &cp)
 	s.dirtyNodes.Delete(cp.ID)
 	return nil
+}
+
+func logSlowWrite(op string, start time.Time) {
+	if dur := time.Since(start); dur >= 500*time.Millisecond {
+		slog.Warn("Slow bbolt write transaction", "op", op, "duration", dur)
+	}
 }
 
 func (s *Store) SaveNodes(_ context.Context, nodes []*datastore.NodeEnt) error {
@@ -1741,9 +1831,11 @@ func (s *Store) SaveMapConf(_ context.Context, conf *datastore.MapConfEnt) error
 		return err
 	}
 
+	start := time.Now()
 	err = s.db.Update(func(tx *bbolt.Tx) error {
 		return tx.Bucket(bucketConfig).Put(keyMapConf, data)
 	})
+	logSlowWrite("SaveMapConf", start)
 	if err != nil {
 		return err
 	}
@@ -1769,9 +1861,11 @@ func (s *Store) SaveNotifyConf(_ context.Context, conf *datastore.NotifyConfEnt)
 		return err
 	}
 
+	start := time.Now()
 	err = s.db.Update(func(tx *bbolt.Tx) error {
 		return tx.Bucket(bucketConfig).Put(keyNotifyConf, data)
 	})
+	logSlowWrite("SaveNotifyConf", start)
 	if err != nil {
 		return err
 	}
@@ -1797,9 +1891,11 @@ func (s *Store) SaveLocConf(_ context.Context, conf *datastore.LocConfEnt) error
 		return err
 	}
 
+	start := time.Now()
 	err = s.db.Update(func(tx *bbolt.Tx) error {
 		return tx.Bucket(bucketConfig).Put(keyLocConf, data)
 	})
+	logSlowWrite("SaveLocConf", start)
 	if err != nil {
 		return err
 	}
@@ -1824,9 +1920,11 @@ func (s *Store) SaveBackImage(_ context.Context, bi *datastore.BackImageEnt) err
 	if err != nil {
 		return err
 	}
+	start := time.Now()
 	err = s.db.Update(func(tx *bbolt.Tx) error {
 		return tx.Bucket(bucketConfig).Put(keyBackImage, data)
 	})
+	logSlowWrite("SaveBackImage", start)
 	if err != nil {
 		return err
 	}
@@ -2273,52 +2371,73 @@ func (s *Store) DeleteEventLogs(_ context.Context) error {
 	})
 }
 
-// CleanOldEventLogs deletes event logs older than the specified retention days.
+// CleanOldEventLogs deletes event logs older than the specified retention days
+// in bounded chunks so interactive writes are not blocked by a single long transaction.
 func (s *Store) CleanOldEventLogs(ctx context.Context, days int) (int, error) {
 	if days <= 0 {
 		return 0, nil
 	}
 	s.flushPendingEventLogs()
 
+	const cleanBatchSize = 1000
 	cutoffTime := time.Now().AddDate(0, 0, -days).UnixNano()
 	cutoff := uint64(cutoffTime)
 	deleted := 0
 
 	var remainingCount int64
-	err := s.db.Update(func(tx *bbolt.Tx) error {
-		b := tx.Bucket(bucketEventLog)
-		if b == nil {
-			return nil
+	var err error
+	for {
+		if ctx != nil && ctx.Err() != nil {
+			err = ctx.Err()
+			break
 		}
-		c := b.Cursor()
-		var delKeys [][]byte
-		for k, _ := c.First(); k != nil; k, _ = c.Next() {
-			if ctx != nil && ctx.Err() != nil {
-				return ctx.Err()
+		batchDeleted := 0
+		hasMore := false
+		start := time.Now()
+		err = s.db.Update(func(tx *bbolt.Tx) error {
+			b := tx.Bucket(bucketEventLog)
+			if b == nil {
+				return nil
 			}
-			if len(k) < 8 {
-				continue
+			c := b.Cursor()
+			var delKeys [][]byte
+			for k, _ := c.First(); k != nil; k, _ = c.Next() {
+				if ctx != nil && ctx.Err() != nil {
+					return ctx.Err()
+				}
+				if len(k) < 8 {
+					continue
+				}
+				t := binary.BigEndian.Uint64(k[0:8])
+				if t >= cutoff {
+					break
+				}
+				if len(delKeys) >= cleanBatchSize {
+					hasMore = true
+					break
+				}
+				delKeys = append(delKeys, append([]byte(nil), k...))
 			}
-			t := binary.BigEndian.Uint64(k[0:8])
-			if t >= cutoff {
-				break
-			}
-			delKeys = append(delKeys, append([]byte(nil), k...))
-		}
 
-		for _, k := range delKeys {
-			if err := b.Delete(k); err != nil {
-				return err
+			for _, k := range delKeys {
+				if err := b.Delete(k); err != nil {
+					return err
+				}
+				batchDeleted++
 			}
-			deleted++
+			remainingCount = int64(b.Stats().KeyN) - int64(batchDeleted)
+			if remainingCount < 0 {
+				remainingCount = 0
+			}
+			return nil
+		})
+		logSlowWrite("CleanOldEventLogs", start)
+		deleted += batchDeleted
+		if err != nil || !hasMore || batchDeleted == 0 {
+			break
 		}
-		remainingCount = int64(b.Stats().KeyN) - int64(deleted)
-		if remainingCount < 0 {
-			remainingCount = 0
-		}
-		return nil
-	})
-	if err == nil && deleted > 0 {
+	}
+	if deleted > 0 {
 		s.recentEventsMu.Lock()
 		idx := sort.Search(len(s.recentEvents), func(i int) bool {
 			return s.recentEvents[i].Time >= cutoffTime
@@ -2481,7 +2600,8 @@ func (s *Store) ForEachOTelMetric(fn func(*datastore.OTelMetricEnt) bool) {
 	})
 }
 
-// SaveOTelMetric stores or updates an OTel metric series in memory and bbolt.
+// SaveOTelMetric stores or updates an OTel metric series in memory and marks it dirty
+// for periodic batch persistence via FlushAll to avoid per-metric fsync contention.
 func (s *Store) SaveOTelMetric(_ context.Context, m *datastore.OTelMetricEnt) error {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -2495,18 +2615,8 @@ func (s *Store) SaveOTelMetric(_ context.Context, m *datastore.OTelMetricEnt) er
 	cloned := m.Clone()
 	key := getOTelMetricKey(cloned.Host, cloned.Service, cloned.Scope, cloned.Name)
 	s.otelMetrics.Store(key, cloned)
-
-	return s.db.Update(func(tx *bbolt.Tx) error {
-		b := tx.Bucket(bucketOTelMetric)
-		if b == nil {
-			return nil
-		}
-		data, err := json.Marshal(cloned)
-		if err != nil {
-			return err
-		}
-		return b.Put([]byte(key), data)
-	})
+	s.dirtyOTelMetrics.Store(key, struct{}{})
+	return nil
 }
 
 // DeleteOTelMetric removes a metric series from cache and bbolt.
@@ -2519,6 +2629,7 @@ func (s *Store) DeleteOTelMetric(_ context.Context, host, service, scope, name s
 
 	key := getOTelMetricKey(host, service, scope, name)
 	s.otelMetrics.Delete(key)
+	s.dirtyOTelMetrics.Delete(key)
 
 	return s.db.Update(func(tx *bbolt.Tx) error {
 		b := tx.Bucket(bucketOTelMetric)
@@ -2860,6 +2971,7 @@ func (s *Store) DeleteAllOTelData(_ context.Context) error {
 
 	s.otelMetrics.Range(func(key, _ any) bool {
 		s.otelMetrics.Delete(key)
+		s.dirtyOTelMetrics.Delete(key)
 		return true
 	})
 
@@ -2901,6 +3013,7 @@ func (s *Store) CleanOldOTelData(_ context.Context, retentionHours int) error {
 	})
 	for _, k := range delMetricKeys {
 		s.otelMetrics.Delete(k)
+		s.dirtyOTelMetrics.Delete(k)
 	}
 
 	return s.db.Update(func(tx *bbolt.Tx) error {
@@ -2958,53 +3071,31 @@ func (s *Store) ListMqttStats(_ context.Context) ([]*datastore.MqttStatEnt, erro
 	return ret, nil
 }
 
-// SaveMqttStat stores or updates a single MQTT stat in cache and bbolt.
+// SaveMqttStat stores or updates a single MQTT stat in cache and marks it dirty
+// for periodic batch persistence via FlushAll to avoid per-message fsync contention.
 func (s *Store) SaveMqttStat(_ context.Context, stat *datastore.MqttStatEnt) error {
 	if stat == nil || stat.ID == "" {
 		return fmt.Errorf("invalid mqtt stat")
 	}
-	s.mqttStats.Store(stat.ID, stat)
-
-	data, err := json.Marshal(stat)
-	if err != nil {
-		return err
-	}
-
-	return s.db.Update(func(tx *bbolt.Tx) error {
-		b := tx.Bucket(bucketMqttStat)
-		if b == nil {
-			return fmt.Errorf("bucket not found")
-		}
-		return b.Put([]byte(stat.ID), data)
-	})
+	cp := *stat
+	s.mqttStats.Store(cp.ID, &cp)
+	s.dirtyMqttStats.Store(cp.ID, struct{}{})
+	return nil
 }
 
-// SaveMqttStats batch stores MQTT stats in cache and bbolt.
+// SaveMqttStats batch stores MQTT stats in cache and marks them dirty for FlushAll.
 func (s *Store) SaveMqttStats(_ context.Context, stats []*datastore.MqttStatEnt) error {
 	if len(stats) == 0 {
 		return nil
 	}
 	for _, stat := range stats {
 		if stat != nil && stat.ID != "" {
-			s.mqttStats.Store(stat.ID, stat)
+			cp := *stat
+			s.mqttStats.Store(cp.ID, &cp)
+			s.dirtyMqttStats.Store(cp.ID, struct{}{})
 		}
 	}
-
-	return s.db.Batch(func(tx *bbolt.Tx) error {
-		b := tx.Bucket(bucketMqttStat)
-		if b == nil {
-			return fmt.Errorf("bucket not found")
-		}
-		for _, stat := range stats {
-			if stat != nil && stat.ID != "" {
-				data, err := json.Marshal(stat)
-				if err == nil {
-					_ = b.Put([]byte(stat.ID), data)
-				}
-			}
-		}
-		return nil
-	})
+	return nil
 }
 
 // DeleteMqttStats removes specific MQTT stats by their IDs.
@@ -3014,6 +3105,7 @@ func (s *Store) DeleteMqttStats(_ context.Context, ids []string) error {
 	}
 	for _, id := range ids {
 		s.mqttStats.Delete(id)
+		s.dirtyMqttStats.Delete(id)
 	}
 
 	return s.db.Update(func(tx *bbolt.Tx) error {
@@ -3032,6 +3124,7 @@ func (s *Store) DeleteMqttStats(_ context.Context, ids []string) error {
 func (s *Store) DeleteAllMqttStats(_ context.Context) error {
 	s.mqttStats.Range(func(k, _ any) bool {
 		s.mqttStats.Delete(k)
+		s.dirtyMqttStats.Delete(k)
 		return true
 	})
 
@@ -3065,6 +3158,7 @@ func (s *Store) CleanOldMqttStats(_ context.Context, days int) error {
 
 	for _, id := range delIDs {
 		s.mqttStats.Delete(id)
+		s.dirtyMqttStats.Delete(id)
 	}
 
 	return s.db.Update(func(tx *bbolt.Tx) error {
@@ -3106,8 +3200,8 @@ func (s *Store) SavePKIConf(ctx context.Context, conf *datastore.PKIConfEnt) err
 	if conf == nil {
 		return datastore.ErrInvalidParams
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	if s.closed {
 		return datastore.ErrDBNotOpen
 	}
@@ -3166,8 +3260,8 @@ func (s *Store) SavePKICert(ctx context.Context, cert *datastore.PKICertEnt) err
 	if cert == nil || cert.ID == "" {
 		return datastore.ErrInvalidParams
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	if s.closed {
 		return datastore.ErrDBNotOpen
 	}
@@ -3190,8 +3284,8 @@ func (s *Store) SavePKICert(ctx context.Context, cert *datastore.PKICertEnt) err
 }
 
 func (s *Store) DeletePKICert(ctx context.Context, id string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	if s.closed {
 		return datastore.ErrDBNotOpen
 	}
@@ -3206,12 +3300,15 @@ func (s *Store) DeletePKICert(ctx context.Context, id string) error {
 }
 
 func (s *Store) DeleteAllPKICerts(ctx context.Context) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	if s.closed {
 		return datastore.ErrDBNotOpen
 	}
-	s.pkiCerts = sync.Map{}
+	s.pkiCerts.Range(func(k, _ any) bool {
+		s.pkiCerts.Delete(k)
+		return true
+	})
 	return s.db.Update(func(tx *bbolt.Tx) error {
 		if err := tx.DeleteBucket(bucketCerts); err != nil && err != bbolt.ErrBucketNotFound {
 			return err
@@ -3285,8 +3382,8 @@ func (s *Store) SaveCertMonitor(ctx context.Context, c *datastore.CertMonitorEnt
 	if err != nil {
 		return fmt.Errorf("encode cert monitor: %w", err)
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	if s.closed {
 		return datastore.ErrDBNotOpen
 	}
@@ -3311,8 +3408,8 @@ func (s *Store) DeleteCertMonitor(ctx context.Context, id string) error {
 	if id == "" {
 		return datastore.ErrInvalidID
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	if s.closed {
 		return datastore.ErrDBNotOpen
 	}
@@ -3513,8 +3610,8 @@ func (s *Store) SaveAuthSecret(ctx context.Context, secret []byte) error {
 	if len(secret) == 0 {
 		return datastore.ErrInvalidParams
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	if s.closed {
 		return datastore.ErrDBNotOpen
 	}
@@ -3550,8 +3647,8 @@ func (s *Store) SaveTopologySnapshot(ctx context.Context, snap *datastore.Topolo
 		return fmt.Errorf("marshal topology snapshot: %w", err)
 	}
 
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	if s.closed {
 		return datastore.ErrDBNotOpen
 	}
@@ -3646,8 +3743,8 @@ func (s *Store) DeleteTopologySnapshot(ctx context.Context, id string) error {
 	if id == "" {
 		return datastore.ErrInvalidID
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	if s.closed {
 		return datastore.ErrDBNotOpen
 	}
@@ -3730,8 +3827,8 @@ func (s *Store) SaveIPAMSubnet(_ context.Context, subnet *datastore.IPAMSubnetEn
 	if err != nil {
 		return fmt.Errorf("marshal ipam subnet: %w", err)
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	if s.closed {
 		return datastore.ErrDBNotOpen
 	}
@@ -3748,8 +3845,8 @@ func (s *Store) DeleteIPAMSubnet(_ context.Context, id string) error {
 	if id == "" {
 		return datastore.ErrInvalidID
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	if s.closed {
 		return datastore.ErrDBNotOpen
 	}
@@ -3821,8 +3918,8 @@ func (s *Store) SaveIPAMAddress(_ context.Context, addr *datastore.IPAMAddressEn
 	if err != nil {
 		return fmt.Errorf("marshal ipam address: %w", err)
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	if s.closed {
 		return datastore.ErrDBNotOpen
 	}
@@ -3839,8 +3936,8 @@ func (s *Store) DeleteIPAMAddress(_ context.Context, id string) error {
 	if id == "" {
 		return datastore.ErrInvalidID
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	if s.closed {
 		return datastore.ErrDBNotOpen
 	}
@@ -3923,8 +4020,8 @@ func (s *Store) SaveCredential(_ context.Context, cred *datastore.CredentialEnt)
 	if err != nil {
 		return fmt.Errorf("marshal credential: %w", err)
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	if s.closed {
 		return datastore.ErrDBNotOpen
 	}
@@ -3941,8 +4038,8 @@ func (s *Store) DeleteCredential(_ context.Context, id string) error {
 	if id == "" {
 		return datastore.ErrInvalidID
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	if s.closed {
 		return datastore.ErrDBNotOpen
 	}
@@ -4027,8 +4124,8 @@ func (s *Store) SaveConfigBackup(_ context.Context, bkp *datastore.ConfigBackupE
 	if err != nil {
 		return fmt.Errorf("marshal config backup: %w", err)
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	if s.closed {
 		return datastore.ErrDBNotOpen
 	}
@@ -4065,8 +4162,8 @@ func (s *Store) DeleteConfigBackup(_ context.Context, id string) error {
 	if id == "" {
 		return datastore.ErrInvalidID
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	if s.closed {
 		return datastore.ErrDBNotOpen
 	}
@@ -4132,42 +4229,43 @@ func (s *Store) GetOrCreateSSHKeyPair(_ context.Context) (string, string, error)
 		return rec.PrivatePEM, rec.PublicAuth, nil
 	}
 
-	// Generate and persist a new Ed25519 keypair under write lock
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	// Generate and persist a new Ed25519 keypair serialized via bbolt write transaction
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	if s.closed {
 		return "", "", datastore.ErrDBNotOpen
 	}
-	// Re-check under write lock
-	_ = s.db.View(func(tx *bbolt.Tx) error {
-		if b := tx.Bucket(bucketConfig); b != nil {
-			if v := b.Get(keySSHClientKeypair); v != nil {
-				_ = json.Unmarshal(v, &rec)
-			}
-		}
-		return nil
-	})
-	if rec.PrivatePEM != "" && rec.PublicAuth != "" {
-		return rec.PrivatePEM, rec.PublicAuth, nil
-	}
-	generated, err := generateEd25519SSHKeypair()
-	if err != nil {
-		return "", "", err
-	}
-	data, err := json.Marshal(generated)
-	if err != nil {
-		return "", "", err
-	}
+	var privPEM, pubAuth string
 	if err := s.db.Update(func(tx *bbolt.Tx) error {
 		b, err := tx.CreateBucketIfNotExists(bucketConfig)
 		if err != nil {
 			return err
 		}
-		return b.Put(keySSHClientKeypair, data)
+		if v := b.Get(keySSHClientKeypair); v != nil {
+			if err := json.Unmarshal(v, &rec); err == nil && rec.PrivatePEM != "" && rec.PublicAuth != "" {
+				privPEM = rec.PrivatePEM
+				pubAuth = rec.PublicAuth
+				return nil
+			}
+		}
+		generated, err := generateEd25519SSHKeypair()
+		if err != nil {
+			return err
+		}
+		data, err := json.Marshal(generated)
+		if err != nil {
+			return err
+		}
+		if err := b.Put(keySSHClientKeypair, data); err != nil {
+			return err
+		}
+		privPEM = generated.PrivatePEM
+		pubAuth = generated.PublicAuth
+		return nil
 	}); err != nil {
 		return "", "", err
 	}
-	return generated.PrivatePEM, generated.PublicAuth, nil
+	return privPEM, pubAuth, nil
 }
 
 func (s *Store) RegenerateSSHKeyPair(_ context.Context) (string, error) {
@@ -4179,8 +4277,8 @@ func (s *Store) RegenerateSSHKeyPair(_ context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	if s.closed {
 		return "", datastore.ErrDBNotOpen
 	}
@@ -4241,8 +4339,8 @@ func (s *Store) SaveRADIUSSession(_ context.Context, sess *datastore.RADIUSSessi
 	if err != nil {
 		return fmt.Errorf("marshal radius session: %w", err)
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	if s.closed {
 		return datastore.ErrDBNotOpen
 	}
@@ -4279,8 +4377,8 @@ func (s *Store) DeleteRADIUSSession(_ context.Context, id string) error {
 	if id == "" {
 		return datastore.ErrInvalidID
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	if s.closed {
 		return datastore.ErrDBNotOpen
 	}
@@ -4335,8 +4433,8 @@ func (s *Store) SaveMaintenanceWindow(_ context.Context, w *datastore.Maintenanc
 	if err != nil {
 		return fmt.Errorf("marshal maintenance window: %w", err)
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	if s.closed {
 		return datastore.ErrDBNotOpen
 	}
@@ -4353,8 +4451,8 @@ func (s *Store) DeleteMaintenanceWindow(_ context.Context, id string) error {
 	if id == "" {
 		return datastore.ErrInvalidID
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	if s.closed {
 		return datastore.ErrDBNotOpen
 	}

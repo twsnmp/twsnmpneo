@@ -604,3 +604,44 @@ func TestManager_HostNodeResolver_IndependentOfArpWatch(t *testing.T) {
 		t.Fatalf("expected ArpWatchServer.checkNodeMAC to skip host lookups, got %d", lookupCalls)
 	}
 }
+
+func TestManager_UpdateConfAsync(t *testing.T) {
+	dir := t.TempDir()
+	bStore, err := bbolt.New(filepath.Join(dir, "async_conf.db"))
+	if err != nil {
+		t.Fatalf("bbolt.New: %v", err)
+	}
+	defer bStore.Close()
+
+	mgr := NewManager(Config{
+		Store:              bStore,
+		HasExplicitEnables: true,
+		EnableSyslogd:      false,
+		EnableTrapd:        false,
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() { _ = mgr.Start(ctx) }()
+	time.Sleep(50 * time.Millisecond)
+
+	// Rapid consecutive UpdateConfAsync calls must not block and must apply latest config.
+	start := time.Now()
+	mgr.UpdateConfAsync(&datastore.MapConfEnt{EnableSyslogd: true, OTelRetention: 12})
+	mgr.UpdateConfAsync(&datastore.MapConfEnt{EnableSyslogd: false, OTelRetention: 48})
+	if dur := time.Since(start); dur > 200*time.Millisecond {
+		t.Fatalf("UpdateConfAsync blocked caller for %v", dur)
+	}
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		mgr.mu.Lock()
+		ret := mgr.cfg.OTelRetention
+		en := mgr.cfg.EnableSyslogd
+		mgr.mu.Unlock()
+		if ret == 48 && !en {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("timed out waiting for UpdateConfAsync latest config to apply")
+}

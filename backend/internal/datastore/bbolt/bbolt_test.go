@@ -2,8 +2,10 @@ package bbolt_test
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -1158,6 +1160,167 @@ func TestStore_SecurityDefaults(t *testing.T) {
 	if u2, _ := s2.GetUser(ctx, "admin2"); u2 == nil {
 		t.Errorf("expected 'admin2' user to persist across reopen")
 	}
+}
+
+func TestDeferredBatchPersistOTelMqttAndSensor(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "deferred.db")
+	ctx := context.Background()
+
+	s1, err := bbolt.New(dbPath)
+	if err != nil {
+		t.Fatalf("bbolt.New: %v", err)
+	}
+
+	now := time.Now().UnixNano()
+	if err := s1.SaveOTelMetric(ctx, &datastore.OTelMetricEnt{
+		Host:    "host1",
+		Service: "svc1",
+		Scope:   "scope1",
+		Name:    "cpu.usage",
+		Type:    "Gauge",
+		Count:   3,
+		First:   now,
+		Last:    now,
+	}); err != nil {
+		t.Fatalf("SaveOTelMetric: %v", err)
+	}
+	if err := s1.SaveMqttStat(ctx, &datastore.MqttStatEnt{
+		ID:       "mqtt-1",
+		ClientID: "client1",
+		Topic:    "sensors/temp",
+		Count:    5,
+		First:    now,
+		Last:     now,
+		Value:    "23.5",
+	}); err != nil {
+		t.Fatalf("SaveMqttStat: %v", err)
+	}
+	s1.UpdateSensor("host1", "syslog", "p1", 10)
+
+	// Immediately visible in memory before FlushAll
+	if m, err := s1.GetOTelMetric(ctx, "host1", "svc1", "scope1", "cpu.usage"); err != nil || m == nil || m.Count != 3 {
+		t.Fatalf("expected OTel metric in memory, got %+v err=%v", m, err)
+	}
+	if stats, err := s1.ListMqttStats(ctx); err != nil || len(stats) != 1 || stats[0].Count != 5 {
+		t.Fatalf("expected MQTT stat in memory, got %+v err=%v", stats, err)
+	}
+	if sensors, err := s1.ListSensors(ctx); err != nil || len(sensors) != 1 || sensors[0].Total != 10 {
+		t.Fatalf("expected sensor in memory, got %+v err=%v", sensors, err)
+	}
+
+	// Close flushes dirty caches to disk
+	if err := s1.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+
+	s2, err := bbolt.New(dbPath)
+	if err != nil {
+		t.Fatalf("reopen bbolt.New: %v", err)
+	}
+	defer s2.Close()
+
+	if m, err := s2.GetOTelMetric(ctx, "host1", "svc1", "scope1", "cpu.usage"); err != nil || m == nil || m.Count != 3 {
+		t.Fatalf("expected OTel metric persisted across reopen, got %+v err=%v", m, err)
+	}
+	if stats, err := s2.ListMqttStats(ctx); err != nil || len(stats) != 1 || stats[0].Count != 5 {
+		t.Fatalf("expected MQTT stat persisted across reopen, got %+v err=%v", stats, err)
+	}
+	if sensors, err := s2.ListSensors(ctx); err != nil || len(sensors) != 1 || sensors[0].Total != 10 {
+		t.Fatalf("expected sensor persisted across reopen, got %+v err=%v", sensors, err)
+	}
+}
+
+func TestCleanOldEventLogsChunked(t *testing.T) {
+	store, cleanup := setupTestStore(t)
+	defer cleanup()
+	ctx := context.Background()
+
+	oldTime := time.Now().AddDate(0, 0, -40).UnixNano()
+	recentTime := time.Now().UnixNano()
+
+	const oldCount = 2250
+	const recentCount = 15
+	for i := 0; i < oldCount; i++ {
+		if err := store.AddEventLog(ctx, &datastore.EventLogEnt{
+			Time:  oldTime + int64(i),
+			Type:  "system",
+			Level: "info",
+			Event: fmt.Sprintf("old-%d", i),
+		}); err != nil {
+			t.Fatalf("AddEventLog old %d: %v", i, err)
+		}
+	}
+	for i := 0; i < recentCount; i++ {
+		if err := store.AddEventLog(ctx, &datastore.EventLogEnt{
+			Time:  recentTime + int64(i),
+			Type:  "system",
+			Level: "info",
+			Event: fmt.Sprintf("recent-%d", i),
+		}); err != nil {
+			t.Fatalf("AddEventLog recent %d: %v", i, err)
+		}
+	}
+
+	deleted, err := store.CleanOldEventLogs(ctx, 30)
+	if err != nil {
+		t.Fatalf("CleanOldEventLogs: %v", err)
+	}
+	if deleted != oldCount {
+		t.Fatalf("expected %d deleted, got %d", oldCount, deleted)
+	}
+	remaining, err := store.CountEventLogs(ctx)
+	if err != nil {
+		t.Fatalf("CountEventLogs: %v", err)
+	}
+	if remaining != recentCount {
+		t.Fatalf("expected %d remaining, got %d", recentCount, remaining)
+	}
+}
+
+func TestConcurrentWritesWithBackupAndTelemetry(t *testing.T) {
+	store, cleanup := setupTestStore(t)
+	defer cleanup()
+	ctx := context.Background()
+	backupPath := filepath.Join(t.TempDir(), "snap.db")
+
+	var wg sync.WaitGroup
+	wg.Add(4)
+	go func() {
+		defer wg.Done()
+		now := time.Now().UnixNano()
+		for i := 0; i < 100; i++ {
+			_ = store.SaveOTelMetric(ctx, &datastore.OTelMetricEnt{
+				Host: "h", Service: "s", Scope: "sc", Name: fmt.Sprintf("m-%d", i%10),
+				Type: "Gauge", Count: i + 1, First: now, Last: now,
+			})
+			_ = store.SaveMqttStat(ctx, &datastore.MqttStatEnt{
+				ID: fmt.Sprintf("id-%d", i%10), ClientID: "c", Topic: "t", Count: i + 1, First: now, Last: now,
+			})
+			store.UpdateSensor("h", "syslog", "", 1)
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		for i := 0; i < 20; i++ {
+			_ = store.SaveNode(ctx, &datastore.NodeEnt{ID: fmt.Sprintf("n-%d", i%5), Name: "node", IP: "10.0.0.1"})
+			_ = store.SaveMapConf(ctx, &datastore.MapConfEnt{MapName: fmt.Sprintf("map-%d", i)})
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		for i := 0; i < 10; i++ {
+			_ = store.SaveCertMonitor(ctx, &datastore.CertMonitorEnt{ID: fmt.Sprintf("cm-%d", i%3), Target: "example.com"})
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		for i := 0; i < 3; i++ {
+			_, _ = store.BackupDB(ctx, backupPath, false)
+		}
+	}()
+	wg.Wait()
+	store.FlushAll()
 }
 
 

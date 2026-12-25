@@ -71,6 +71,7 @@ func (s *Store) SaveBackupConf(_ context.Context, conf *datastore.BackupConfEnt)
 		return datastore.ErrDBNotOpen
 	}
 
+	start := time.Now()
 	if err := s.db.Update(func(tx *bbolt.Tx) error {
 		b := tx.Bucket(bucketConfig)
 		if b == nil {
@@ -84,6 +85,7 @@ func (s *Store) SaveBackupConf(_ context.Context, conf *datastore.BackupConfEnt)
 	}); err != nil {
 		return err
 	}
+	logSlowWrite("SaveBackupConf", start)
 
 	s.confMu.Lock()
 	s.backupConf = *conf
@@ -421,6 +423,9 @@ func (s *Store) RestoreDB(backupFile string) error {
 	s.dirtyPollings = sync.Map{}
 	s.dirtyArp = sync.Map{}
 	s.dirtyLogReports = sync.Map{}
+	s.dirtyOTelMetrics = sync.Map{}
+	s.dirtyMqttStats = sync.Map{}
+	s.dirtySensors = sync.Map{}
 	s.recentEventsMu.Lock()
 	s.recentEvents = nil
 	s.recentEventsMu.Unlock()
@@ -497,6 +502,9 @@ func (s *Store) SyncRestoreDB(snapshotFile string) error {
 	s.dirtyPollings = sync.Map{}
 	s.dirtyArp = sync.Map{}
 	s.dirtyLogReports = sync.Map{}
+	s.dirtyOTelMetrics = sync.Map{}
+	s.dirtyMqttStats = sync.Map{}
+	s.dirtySensors = sync.Map{}
 	s.recentEventsMu.Lock()
 	s.recentEvents = nil
 	s.recentEventsMu.Unlock()

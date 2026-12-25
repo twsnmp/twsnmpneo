@@ -34,6 +34,7 @@
   import {
     X,
     Save,
+    Loader2,
     Sliders,
     Bell,
     Brain,
@@ -66,6 +67,7 @@
   } = $props();
 
   let activeTab = $state<"map" | "loc" | "dashboard" | "polling" | "receivers" | "notify" | "ai" | "database" | "mib" | "icons" | "users" | "ha" | "waf" | "ssh">("map");
+  let isSubmitting = $state(false);
 
   $effect(() => {
     if (show && initialTab) {
@@ -330,96 +332,97 @@
   });
 
   const handleSave = async () => {
+    if (isSubmitting) return;
+    isSubmitting = true;
     saveMsg = "";
     saveError = "";
     try {
-      // 1. Save Map & Core Conf
-      await saveMapConf({
-        MapName: mapName,
-        MapSize: Number(mapSize),
-        IconSize: Number(iconSize),
-        PollInt: Number(pollInt),
-        Timeout: Number(timeout),
-        Retry: Number(retry),
-        EventLogDays: Number(eventLogDays),
-        ParquetLogDays: Number(parquetLogDays),
-        LogDays: Number(parquetLogDays),
-        ReportDays: Number(reportDays),
-        ReportLimit: Number(reportLimit),
-        ScoreThreshold: Number(scoreThreshold),
-        FumbleThreshold: Number(fumbleThreshold),
-        SnmpMode: snmpMode,
-        Community: community,
-        SnmpUser: snmpUser,
-        SnmpPassword: snmpPassword,
-        EnableSyslogd: Boolean(enableSyslogd),
-        EnableTrapd: Boolean(enableTrapd),
-        EnableNetflowd: Boolean(enableNetflowd),
-        EnableSFlowd: Boolean(enableSFlowd),
-        EnableArpWatch: Boolean(enableArpWatch),
-        EnableSshd: Boolean(enableSshd),
-        EnableTcpd: Boolean(enableTcpd),
-        EnableOTel: Boolean(enableOTel),
-        EnableMqtt: Boolean(enableMqtt),
-        ArpWatchRange: arpWatchRange,
-        ArpTimeout: Number(arpTimeout),
-        LLMProvider: llmProvider,
-        LLMBaseURL: llmProvider === "none" || llmProvider === "tensai" ? "" : llmBaseUrl.trim(),
-        LLMModel: llmModel,
-        LLMAPIKey: llmApiKey,
-        EnableMCP: Boolean(enableMCP),
-        MCPMode: mcpMode,
-        MCPFrom: mcpFrom,
-        LogFormat: logFormat,
-        EnablePublicDashboard: Boolean(enablePublicDashboard),
-        PublicDashboardKey: publicDashboardKey,
-        PublicDashboardItems: publicDashboardItems,
-        PublicDashboardAlert: publicDashboardAlert,
-      });
-
-      // 2. Save Notify Conf
-      const savedNotify = await saveNotifyConf({
-        Provider: notifyProvider,
-        Level: notifyLevel,
-        Interval: Number(notifyInterval),
-        Subject: notifySubject,
-        MailServer: mailServer,
-        MailFrom: mailFrom,
-        MailTo: mailTo,
-        User: mailUser,
-        Password: mailPassword,
-        InsecureSkipVerify: Boolean(insecureSkipVerify),
-        Report: Boolean(notifyReport),
-        LLMSummary: Boolean(notifyLLMSummary),
-        NotifyRepair: Boolean(notifyNotifyRepair),
-        CheckDependency: Boolean(notifyCheckDependency),
-        ExecCmd: notifyExecCmd,
-        WebHookNotify: notifyWebHookNotify,
-        WebHookReport: notifyWebHookReport,
-        ClientID: notifyClientID,
-        ClientSecret: notifyClientSecret,
-        MSTenant: notifyMSTenant,
-        URL: notifyURL,
-      });
+      const [, savedNotify] = await Promise.all([
+        // 1. Save Map & Core Conf
+        saveMapConf({
+          MapName: mapName,
+          MapSize: Number(mapSize),
+          IconSize: Number(iconSize),
+          PollInt: Number(pollInt),
+          Timeout: Number(timeout),
+          Retry: Number(retry),
+          EventLogDays: Number(eventLogDays),
+          ParquetLogDays: Number(parquetLogDays),
+          LogDays: Number(parquetLogDays),
+          ReportDays: Number(reportDays),
+          ReportLimit: Number(reportLimit),
+          ScoreThreshold: Number(scoreThreshold),
+          FumbleThreshold: Number(fumbleThreshold),
+          SnmpMode: snmpMode,
+          Community: community,
+          SnmpUser: snmpUser,
+          SnmpPassword: snmpPassword,
+          EnableSyslogd: Boolean(enableSyslogd),
+          EnableTrapd: Boolean(enableTrapd),
+          EnableNetflowd: Boolean(enableNetflowd),
+          EnableSFlowd: Boolean(enableSFlowd),
+          EnableArpWatch: Boolean(enableArpWatch),
+          EnableSshd: Boolean(enableSshd),
+          EnableTcpd: Boolean(enableTcpd),
+          EnableOTel: Boolean(enableOTel),
+          EnableMqtt: Boolean(enableMqtt),
+          ArpWatchRange: arpWatchRange,
+          ArpTimeout: Number(arpTimeout),
+          LLMProvider: llmProvider,
+          LLMBaseURL: llmProvider === "none" || llmProvider === "tensai" ? "" : llmBaseUrl.trim(),
+          LLMModel: llmModel,
+          LLMAPIKey: llmApiKey,
+          EnableMCP: Boolean(enableMCP),
+          MCPMode: mcpMode,
+          MCPFrom: mcpFrom,
+          LogFormat: logFormat,
+          EnablePublicDashboard: Boolean(enablePublicDashboard),
+          PublicDashboardKey: publicDashboardKey,
+          PublicDashboardItems: publicDashboardItems,
+          PublicDashboardAlert: publicDashboardAlert,
+        }),
+        // 2. Save Notify Conf
+        saveNotifyConf({
+          Provider: notifyProvider,
+          Level: notifyLevel,
+          Interval: Number(notifyInterval),
+          Subject: notifySubject,
+          MailServer: mailServer,
+          MailFrom: mailFrom,
+          MailTo: mailTo,
+          User: mailUser,
+          Password: mailPassword,
+          InsecureSkipVerify: Boolean(insecureSkipVerify),
+          Report: Boolean(notifyReport),
+          LLMSummary: Boolean(notifyLLMSummary),
+          NotifyRepair: Boolean(notifyNotifyRepair),
+          CheckDependency: Boolean(notifyCheckDependency),
+          ExecCmd: notifyExecCmd,
+          WebHookNotify: notifyWebHookNotify,
+          WebHookReport: notifyWebHookReport,
+          ClientID: notifyClientID,
+          ClientSecret: notifyClientSecret,
+          MSTenant: notifyMSTenant,
+          URL: notifyURL,
+        }),
+        // 3. Save BackImage Conf
+        saveBackImage({
+          X: Number(backImageX) || 0,
+          Y: Number(backImageY) || 0,
+          Width: Number(backImageW) || 800,
+          Height: Number(backImageH) || 600,
+          Path: backImagePath,
+        }),
+        // 4. Save Database Scheduled Backup Conf
+        saveBackupConf({
+          Mode: backupMode,
+          ScheduleTime: backupScheduleTime || "03:00",
+          ConfigOnly: Boolean(backupConfigOnly),
+          Generation: Number(backupGeneration),
+        }),
+      ]);
       mailPassword = "";
       mailPasswordSet = Boolean(savedNotify?.HasPassword);
-
-      // 3. Save BackImage Conf
-      await saveBackImage({
-        X: Number(backImageX) || 0,
-        Y: Number(backImageY) || 0,
-        Width: Number(backImageW) || 800,
-        Height: Number(backImageH) || 600,
-        Path: backImagePath,
-      });
-
-      // 4. Save Database Scheduled Backup Conf
-      await saveBackupConf({
-        Mode: backupMode,
-        ScheduleTime: backupScheduleTime || "03:00",
-        ConfigOnly: Boolean(backupConfigOnly),
-        Generation: Number(backupGeneration),
-      });
 
       saveMsg = $_('config.saveSuccess');
       if (typeof window !== "undefined") {
@@ -432,6 +435,8 @@
       }, 1200);
     } catch (e: any) {
       saveError = $_('config.saveError') + ": " + formatPermissionError(e);
+    } finally {
+      isSubmitting = false;
     }
   };
 </script>
@@ -442,7 +447,7 @@
     role="dialog"
     aria-modal="true"
     tabindex="-1"
-    onkeydown={(e) => { if (e.key === "Escape") show = false; }}
+    onkeydown={(e) => { if (e.key === "Escape" && !isSubmitting) show = false; }}
   >
     <div data-testid="config-modal" class="flex h-[88vh] w-full max-w-7xl flex-col rounded-2xl border border-slate-800 bg-white dark:bg-[#0b1329] shadow-2xl overflow-hidden text-slate-800 dark:text-slate-200">
       <!-- Modal Header -->
@@ -787,19 +792,26 @@
           <div class="flex items-center gap-3">
             <button
               type="button"
+              disabled={isSubmitting}
               onclick={() => (show = false)}
-              class="px-4 py-2 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-medium text-slate-700 dark:text-slate-300 transition-colors cursor-pointer"
+              class="px-4 py-2 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-medium text-slate-700 dark:text-slate-300 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {$_('common.cancel')}
             </button>
             <button
               type="button"
               data-testid="config-save"
+              disabled={isSubmitting}
               onclick={handleSave}
-              class="px-5 py-2.5 bg-gradient-to-r from-cyan-600 to-emerald-600 hover:from-cyan-500 hover:to-emerald-500 text-white rounded-xl text-xs font-bold shadow-lg shadow-cyan-600/30 flex items-center gap-2 transition-all cursor-pointer"
+              class="px-5 py-2.5 bg-gradient-to-r from-cyan-600 to-emerald-600 hover:from-cyan-500 hover:to-emerald-500 text-white rounded-xl text-xs font-bold shadow-lg shadow-cyan-600/30 flex items-center gap-2 transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              <Save class="w-4 h-4" />
-              {$_('common.save')}
+              {#if isSubmitting}
+                <Loader2 class="w-4 h-4 animate-spin" />
+                {$_('common.saving')}
+              {:else}
+                <Save class="w-4 h-4" />
+                {$_('common.save')}
+              {/if}
             </button>
           </div>
         {/if}
