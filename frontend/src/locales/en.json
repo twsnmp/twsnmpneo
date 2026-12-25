@@ -627,6 +627,7 @@
     "mailToLabel": "Recipient Address (To)",
     "mailUserLabel": "SMTP Auth User",
     "mailPasswordLabel": "SMTP Password",
+    "mailPasswordSavedPlaceholder": "Saved (leave blank to keep current)",
     "skipTlsVerify": "Skip TLS certificate verification (e.g. self-signed certs)",
     "notifyProvider": "Delivery Provider",
     "notifyProviderSmtp": "SMTP (Direct)",

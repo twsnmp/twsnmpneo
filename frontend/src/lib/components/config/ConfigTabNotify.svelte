@@ -30,6 +30,7 @@
     mailTo = $bindable(""),
     mailUser = $bindable(""),
     mailPassword = $bindable(""),
+    mailPasswordSet = $bindable(false),
     insecureSkipVerify = $bindable(false),
     notifyReport = $bindable(false),
     notifyLLMSummary = $bindable(false),
@@ -53,6 +54,7 @@
     mailTo: string;
     mailUser: string;
     mailPassword: string;
+    mailPasswordSet: boolean;
     insecureSkipVerify: boolean;
     notifyReport: boolean;
     notifyLLMSummary: boolean;
@@ -134,7 +136,9 @@
       return;
     }
     try {
-      await saveNotifyConf(getCurrentNotifyConf());
+      const saved = await saveNotifyConf(getCurrentNotifyConf());
+      mailPassword = "";
+      mailPasswordSet = Boolean(saved?.HasPassword);
       const res = await startNotifyOAuth2();
       if (res?.url) {
         const onOAuth2Message = (event: MessageEvent) => {
@@ -428,7 +432,7 @@
             type="password"
             autocomplete="new-password"
             bind:value={mailPassword}
-            placeholder="••••••••"
+            placeholder={mailPasswordSet ? $_('config.mailPasswordSavedPlaceholder') : "••••••••"}
             class="w-full rounded-xl border border-slate-300 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-xs font-medium text-slate-800 dark:text-slate-200 focus:border-cyan-500 focus:outline-none"
           />
         </div>

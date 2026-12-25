@@ -8,6 +8,7 @@ import (
 	"html/template"
 	"log/slog"
 	"net"
+	"os"
 	"strconv"
 	"strings"
 
@@ -98,6 +99,7 @@ func (m *Manager) sendMailSMTP(subject, body string) error {
 	}
 
 	var options []mail.Option
+	options = append(options, mail.WithHELO(defaultSMTPHELO()))
 
 	if portStr != "" {
 		if port, err := strconv.Atoi(portStr); err == nil {
@@ -189,6 +191,7 @@ func (m *Manager) sendTestMailSMTP(testConf *datastore.NotifyConfEnt) error {
 	}
 
 	var options []mail.Option
+	options = append(options, mail.WithHELO(defaultSMTPHELO()))
 
 	if portStr != "" {
 		if port, err := strconv.Atoi(portStr); err == nil {
@@ -217,10 +220,12 @@ func (m *Manager) sendTestMailSMTP(testConf *datastore.NotifyConfEnt) error {
 	}
 
 	if testConf.User != "" {
+		saved := m.getNotifyConf()
+		password := resolveTestSMTPPassword(testConf, &saved)
 		options = append(options,
 			mail.WithSMTPAuth(mail.SMTPAuthAutoDiscover),
 			mail.WithUsername(testConf.User),
-			mail.WithPassword(testConf.Password),
+			mail.WithPassword(password),
 		)
 	}
 
@@ -284,6 +289,7 @@ func (m *Manager) sendMailOAuth2(server, subject, body string) error {
 		port, _ = strconv.Atoi(portStr)
 	}
 	opts := []mail.Option{
+		mail.WithHELO(defaultSMTPHELO()),
 		mail.WithTLSPortPolicy(mail.TLSMandatory),
 		mail.WithSMTPAuth(mail.SMTPAuthXOAUTH2),
 		mail.WithUsername(conf.User),
@@ -327,6 +333,7 @@ func (m *Manager) sendTestMailOAuth2(server string, testConf *datastore.NotifyCo
 		port, _ = strconv.Atoi(portStr)
 	}
 	opts := []mail.Option{
+		mail.WithHELO(defaultSMTPHELO()),
 		mail.WithTLSPortPolicy(mail.TLSMandatory),
 		mail.WithSMTPAuth(mail.SMTPAuthXOAUTH2),
 		mail.WithUsername(testConf.User),
@@ -372,4 +379,60 @@ func (m *Manager) sendTestMailOAuth2(server string, testConf *datastore.NotifyCo
 	message.Subject(testConf.Subject)
 	message.SetBodyString(mail.TypeTextHTML, body)
 	return client.DialAndSend(message)
+}
+
+func defaultSMTPHELO() string {
+	hostname, err := os.Hostname()
+	if err != nil {
+		return "localhost"
+	}
+	return resolveSMTPHELO(hostname)
+}
+
+func resolveSMTPHELO(hostname string) string {
+	h := strings.TrimSpace(hostname)
+	if isValidSMTPHELO(h) {
+		return h
+	}
+	return "localhost"
+}
+
+func isValidSMTPHELO(host string) bool {
+	if host == "" || len(host) > 253 {
+		return false
+	}
+	if host[0] == '.' || host[0] == '-' || host[len(host)-1] == '.' || host[len(host)-1] == '-' {
+		return false
+	}
+	prevDot := false
+	for i := 0; i < len(host); i++ {
+		b := host[i]
+		switch {
+		case b >= 'a' && b <= 'z', b >= 'A' && b <= 'Z', b >= '0' && b <= '9', b == '-':
+			prevDot = false
+		case b == '.':
+			if prevDot {
+				return false
+			}
+			prevDot = true
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+func resolveTestSMTPPassword(testConf, saved *datastore.NotifyConfEnt) string {
+	if testConf == nil || testConf.User == "" {
+		return ""
+	}
+	if testConf.Password != "" {
+		return testConf.Password
+	}
+	if saved != nil && saved.Password != "" &&
+		testConf.MailServer == saved.MailServer &&
+		testConf.User == saved.User {
+		return saved.Password
+	}
+	return ""
 }

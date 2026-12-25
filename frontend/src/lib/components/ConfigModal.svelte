@@ -133,6 +133,7 @@
   let mailTo = $state("");
   let mailUser = $state("");
   let mailPassword = $state("");
+  let mailPasswordSet = $state(false);
   let insecureSkipVerify = $state(false);
   let notifyReport = $state(false);
   let notifyLLMSummary = $state(false);
@@ -275,7 +276,8 @@
         mailFrom = nConf.MailFrom || "";
         mailTo = nConf.MailTo || "";
         mailUser = nConf.User || "";
-        mailPassword = nConf.Password || "";
+        mailPassword = "";
+        mailPasswordSet = Boolean(nConf.HasPassword);
         insecureSkipVerify = nConf.InsecureSkipVerify || false;
         notifyReport = nConf.Report || false;
         notifyLLMSummary = nConf.LLMSummary || false;
@@ -376,7 +378,7 @@
       });
 
       // 2. Save Notify Conf
-      await saveNotifyConf({
+      const savedNotify = await saveNotifyConf({
         Provider: notifyProvider,
         Level: notifyLevel,
         Interval: Number(notifyInterval),
@@ -399,6 +401,8 @@
         MSTenant: notifyMSTenant,
         URL: notifyURL,
       });
+      mailPassword = "";
+      mailPasswordSet = Boolean(savedNotify?.HasPassword);
 
       // 3. Save BackImage Conf
       await saveBackImage({
@@ -677,6 +681,7 @@
               bind:mailTo
               bind:mailUser
               bind:mailPassword
+              bind:mailPasswordSet
               bind:insecureSkipVerify
               bind:notifyReport
               bind:notifyLLMSummary

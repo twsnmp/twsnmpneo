@@ -1756,6 +1756,7 @@ export interface NotifyConfEnt {
   ClientSecret?: string;
   MSTenant?: string;
   URL?: string;
+  HasPassword?: boolean;
 }
 
 export async function fetchNotifyConf(): Promise<NotifyConfEnt> {

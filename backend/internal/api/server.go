@@ -2901,17 +2901,25 @@ func NewServer(cfg Config) (*Server, error) {
 			if err != nil {
 				return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			}
-			return c.JSON(http.StatusOK, conf)
+			return c.JSON(http.StatusOK, maskNotifyConf(conf))
 		})
 		apiGroup.POST("/notify/conf", func(c echo.Context) error {
 			var conf datastore.NotifyConfEnt
 			if err := c.Bind(&conf); err != nil {
 				return c.JSON(http.StatusBadRequest, map[string]string{"error": err.Error()})
 			}
+			if conf.Password == "" && conf.User != "" {
+				if existing, err := cfg.Store.GetNotifyConf(c.Request().Context()); err == nil && existing != nil &&
+					existing.Password != "" &&
+					conf.MailServer == existing.MailServer &&
+					conf.User == existing.User {
+					conf.Password = existing.Password
+				}
+			}
 			if err := cfg.Store.SaveNotifyConf(c.Request().Context(), &conf); err != nil {
 				return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			}
-			return c.JSON(http.StatusOK, &conf)
+			return c.JSON(http.StatusOK, maskNotifyConf(&conf))
 		})
 		apiGroup.POST("/notify/test/mail", func(c echo.Context) error {
 			var conf datastore.NotifyConfEnt
@@ -4325,6 +4333,24 @@ func NewServer(cfg Config) (*Server, error) {
 		httpPort:   cfg.HTTPPort,
 		useTLS:     cfg.UseTLS,
 	}, nil
+}
+
+type notifyConfResponse struct {
+	*datastore.NotifyConfEnt
+	HasPassword bool `json:"HasPassword"`
+}
+
+func maskNotifyConf(conf *datastore.NotifyConfEnt) notifyConfResponse {
+	if conf == nil {
+		return notifyConfResponse{NotifyConfEnt: &datastore.NotifyConfEnt{}}
+	}
+	masked := *conf
+	hasPassword := masked.Password != ""
+	masked.Password = ""
+	return notifyConfResponse{
+		NotifyConfEnt: &masked,
+		HasPassword:   hasPassword,
+	}
 }
 
 func notifyOAuth2RedirectURL(c echo.Context) (string, error) {
