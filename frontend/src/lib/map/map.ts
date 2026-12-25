@@ -60,6 +60,7 @@ let iconSize = 32;
 const selectedNodes: string[] = [];
 const selectedDrawItems: string[] = [];
 let selectedNetwork = "";
+let selectedNetworkPort = "";
 
 const imageMap = new Map<string, any>();
 const loadingImages = new Set<string>();
@@ -1461,6 +1462,7 @@ const mapMain = (p5: P5) => {
       selectedNodes.push(hitNodeId);
       selectedDrawItems.length = 0;
       selectedNetwork = "";
+      selectedNetworkPort = "";
       mapRedraw = true;
       if (mapCallBack) {
         mapCallBack({
@@ -1501,6 +1503,7 @@ const mapMain = (p5: P5) => {
       selectedDrawItems.push(hitItemId);
       selectedNodes.length = 0;
       selectedNetwork = "";
+      selectedNetworkPort = "";
       mapRedraw = true;
       if (mapCallBack) {
         mapCallBack({
@@ -1538,6 +1541,7 @@ const mapMain = (p5: P5) => {
 
     if (hitNetId) {
       selectedNetwork = hitNetId;
+      selectedNetworkPort = "";
       selectedNodes.length = 0;
       selectedDrawItems.length = 0;
       mapRedraw = true;
@@ -1568,6 +1572,7 @@ const mapMain = (p5: P5) => {
       selectedNodes.length = 0;
       selectedDrawItems.length = 0;
       selectedNetwork = "";
+      selectedNetworkPort = "";
       mapRedraw = true;
       if (mapCallBack) {
         mapCallBack({
@@ -1588,6 +1593,7 @@ const mapMain = (p5: P5) => {
     selectedNodes.length = 0;
     selectedDrawItems.length = 0;
     selectedNetwork = "";
+    selectedNetworkPort = "";
     mapRedraw = true;
     if (mapCallBack) {
       mapCallBack({
@@ -1677,22 +1683,7 @@ const mapMain = (p5: P5) => {
 
       const netId = net.id || (net as any).ID;
       const ports = net.ports || (net as any).Ports || [];
-      let calcW = 200;
-      let calcH = 80;
-      if (ports.length > 0) {
-        let xMax = 5;
-        let yMax = 0;
-        for (const pt of ports) {
-          const px = (pt.x ?? pt.X) || 0;
-          const py = (pt.y ?? pt.Y) || 0;
-          if (xMax < px) xMax = px;
-          if (yMax < py) yMax = py;
-        }
-        calcW = (xMax + 1) * 45 + 20;
-        calcH = (yMax + 1) * 55 + fontSize + 25;
-      }
-      const nw = Math.max(net.w || (net as any).W || 0, calcW);
-      const nh = Math.max(net.h || (net as any).H || 0, calcH);
+      const { w: nw, h: nh } = getNetworkSize(net);
 
       if (selectedNetwork === netId) {
         p5.stroke("#06b6d4");
@@ -2445,10 +2436,50 @@ const mapMain = (p5: P5) => {
     return false;
   };
 
+  const getNetworkSize = (net: NetworkEnt): { w: number; h: number } => {
+    const ports = net.ports || (net as any).Ports || [];
+    let calcW = 200;
+    let calcH = 80;
+    if (ports.length > 0) {
+      let xMax = 5;
+      let yMax = 0;
+      for (const pt of ports) {
+        const px = (pt.x ?? (pt as any).X) || 0;
+        const py = (pt.y ?? (pt as any).Y) || 0;
+        if (xMax < px) xMax = px;
+        if (yMax < py) yMax = py;
+      }
+      calcW = (xMax + 1) * 45 + 20;
+      calcH = (yMax + 1) * 55 + fontSize + 25;
+    }
+    return {
+      w: Math.max(net.w || (net as any).W || 0, calcW),
+      h: Math.max(net.h || (net as any).H || 0, calcH),
+    };
+  };
+
+  const findNetworkPortAt = (net: NetworkEnt, x: number, y: number): string => {
+    const nx = net.x ?? (net as any).X ?? 0;
+    const ny = net.y ?? (net as any).Y ?? 0;
+    const ports = net.ports || (net as any).Ports || [];
+    for (const pt of ports) {
+      const px = nx + (((pt.x ?? (pt as any).X) || 0) * 45 + 10);
+      const py = ny + (((pt.y ?? (pt as any).Y) || 0) * 55 + fontSize + 15);
+      if (x >= px && x <= px + 40 && y >= py && y <= py + 40) {
+        return pt.id || (pt as any).ID || "";
+      }
+    }
+    return "";
+  };
+
   let selectedNetwork2 = "";
+  let selectedNetwork2Port = "";
   const setSelectNetwork = (second: boolean = false) => {
     if (readOnly) {
-      if (!second) selectedNetwork = "";
+      if (!second) {
+        selectedNetwork = "";
+        selectedNetworkPort = "";
+      }
       return false;
     }
     const x = p5.mouseX / scale;
@@ -2458,19 +2489,26 @@ const mapMain = (p5: P5) => {
       const nid = net.id || (net as any).ID;
       const nx = net.x ?? (net as any).X ?? 0;
       const ny = net.y ?? (net as any).Y ?? 0;
-      const nw = net.w || (net as any).W || 320;
-      const nh = net.h || (net as any).H || 140;
+      const { w: nw, h: nh } = getNetworkSize(net);
       if (x >= nx && x <= nx + nw && y >= ny && y <= ny + nh) {
+        const portId = findNetworkPortAt(net, x, y);
         if (second) {
+          if (nid === selectedNetwork) {
+            selectedNetworkPort = portId;
+            return false;
+          }
           selectedNetwork2 = nid;
+          selectedNetwork2Port = portId;
         } else {
           selectedNetwork = nid;
+          selectedNetworkPort = portId;
         }
         return true;
       }
     }
     if (!second) {
       selectedNetwork = "";
+      selectedNetworkPort = "";
     }
     return false;
   };
@@ -2498,27 +2536,34 @@ const mapMain = (p5: P5) => {
     return false;
   };
 
-  const editLine = () => {
-    const targets: string[] = [...selectedNodes];
+  const addLine = () => {
+    const endpoints: { id: string; pollingId: string }[] = [];
+    for (const nid of selectedNodes) {
+      endpoints.push({ id: nid, pollingId: "" });
+    }
     if (selectedNetwork !== "") {
-      targets.push("NET:" + selectedNetwork);
+      endpoints.push({ id: "NET:" + selectedNetwork, pollingId: selectedNetworkPort });
     }
     if (selectedNetwork2 !== "") {
-      targets.push("NET:" + selectedNetwork2);
+      endpoints.push({ id: "NET:" + selectedNetwork2, pollingId: selectedNetwork2Port });
     }
-    if (targets.length !== 2) {
+    if (endpoints.length !== 2) {
       return;
     }
     if (mapCallBack) {
       mapCallBack({
-        Cmd: "editLine",
-        type: "editLine",
-        Param: targets,
+        Cmd: "addLine",
+        type: "addLine",
+        Param: [endpoints[0].id, endpoints[1].id],
+        pollingId1: endpoints[0].pollingId,
+        pollingId2: endpoints[1].pollingId,
       });
     }
     selectedNodes.length = 0;
     selectedNetwork = "";
+    selectedNetworkPort = "";
     selectedNetwork2 = "";
+    selectedNetwork2Port = "";
     mapRedraw = true;
   };
 
@@ -2541,7 +2586,7 @@ const mapMain = (p5: P5) => {
     mapRedraw = true;
 
     if (checkLine(e)) {
-      editLine();
+      addLine();
       dragMode = 0;
       return false;
     }
@@ -2549,10 +2594,13 @@ const mapMain = (p5: P5) => {
     const mx = p5.mouseX / scale;
     const my = p5.mouseY / scale;
 
-    const isMulti = p5.keyIsDown && (p5.keyIsDown(p5.ALT) || (e && e.altKey) || p5.keyIsDown(p5.SHIFT) || (e && e.shiftKey));
+    const isShift = (p5.keyIsDown && p5.keyIsDown(p5.SHIFT)) || (e && e.shiftKey);
+    const isMulti = p5.keyIsDown && (p5.keyIsDown(p5.ALT) || (e && e.altKey) || isShift);
 
     if (isMulti) {
-      setSelectNode(true);
+      if (!setSelectNode(true) && isShift && selectedNodes.length === 0) {
+        setSelectNetwork(false);
+      }
     } else if (dragMode === 3) {
       let hitSelected = false;
       for (const id of selectedNodes) {
@@ -2585,6 +2633,7 @@ const mapMain = (p5: P5) => {
         selectedNodes.length = 0;
         selectedDrawItems.length = 0;
         selectedNetwork = "";
+        selectedNetworkPort = "";
         setSelectNode(false);
         setSelectItem();
         setSelectNetwork(false);
@@ -2664,6 +2713,7 @@ const mapMain = (p5: P5) => {
       selectedNodes.length = 0;
       selectedDrawItems.length = 0;
       selectedNetwork = "";
+      selectedNetworkPort = "";
       return false;
     }
     if (p5.mouseButton === p5.RIGHT || (e && (e.button === 2 || e.which === 3))) {
@@ -2676,6 +2726,7 @@ const mapMain = (p5: P5) => {
       selectedNodes.length = 0;
       selectedDrawItems.length = 0;
       selectedNetwork = "";
+      selectedNetworkPort = "";
       return true;
     }
 
@@ -2798,6 +2849,7 @@ const mapMain = (p5: P5) => {
           Param: selectedNetwork,
         });
         selectedNetwork = "";
+        selectedNetworkPort = "";
       }
       return false;
     }

@@ -299,7 +299,7 @@ The application provides a top navbar (or collapsible sidebar) allowing users to
   - Dedicated full-featured dialogs ported from `twsnmpfk`: `PingDialog` (Normal, Smoke, Trace, and MTR modes with realtime response charts, hop flow diagrams, and statistics), `MIBBrowserDialog` (hierarchical MIB tree selector, SNMP Get/GetNext/Walk/Table queries, and polling generation), and `GNMIToolDialog` (gNMI capabilities, path Get queries, and polling generation).
   - SW-HUB right-click menu: info (情報), immediate recheck (再確認), PING, SNMP MIB Browser, neighbor discovery (接続先を探す), 編集, port-line editing (ライン編集), and 削除.
   - SW-HUB reports summarize configured ports and connected lines; unmanaged networks recheck by PING and managed networks recheck port state via SNMP.
-  - Shift-click on nodes/network endpoints for interactive line creation, modification, and disconnection (`LineDialog`).
+  - Shift-click on two endpoints (node/network in any combination) always opens `LineDialog` to add a new line (supports multiple parallel lines between nodes and multiple ports between a network and a node; clicking a network port pre-selects that port). Line editing and disconnection are performed via the line right-click context menu, double-clicking a line, `NetworkLinesDialog`, or `LineList`.
   - Network (SW-HUB) context menu action for batch port line management (`NetworkLinesDialog`).
   - Network and Node context menu action for topology discovery to detect and auto-connect neighbors (`FindNeighborDialog`, `/api/topology/neighbors/:id`, `/api/topology/connect-lines`).
   - Automatic deletion cascading: deleting a node automatically removes associated pollings, connected lines, and cleans up orphaned entries across datastore.

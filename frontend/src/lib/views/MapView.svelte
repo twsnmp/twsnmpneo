@@ -421,26 +421,19 @@
             await deleteNetwork(ev.Param).catch(console.error);
             await reloadAllData();
           })();
-        } else if (ev?.type === "editLine" || ev?.Cmd === "editLine") {
+        } else if (ev?.type === "addLine" || ev?.Cmd === "addLine") {
           if (ev.Param && ev.Param.length === 2) {
             const id1 = ev.Param[0];
             const id2 = ev.Param[1];
-            const existing = lines.find((l) => {
-              const n1 = l.node_id1 || (l as any).NodeID1;
-              const n2 = l.node_id2 || (l as any).NodeID2;
-              return (n1 === id1 && n2 === id2) || (n1 === id2 && n2 === id1);
-            });
-            if (existing) {
-              selectedLine = { ...existing };
-            } else {
-              selectedLine = {
-                id: "",
-                node_id1: id1,
-                node_id2: id2,
-                state: "normal",
-                width: 2,
-              };
-            }
+            selectedLine = {
+              id: "",
+              node_id1: id1,
+              node_id2: id2,
+              polling_id1: ev.pollingId1 || "",
+              polling_id2: ev.pollingId2 || "",
+              state: "normal",
+              width: 2,
+            };
             showLineDialog = true;
           }
         }
@@ -1442,7 +1435,7 @@
   <NodeDialog bind:show={showNodeDialog} node={selectedNode} onSave={reloadAllData} />
   <NetworkDialog bind:show={showNetworkDialog} network={selectedNetwork} onSave={reloadAllData} />
   <DrawItemDialog bind:show={showDrawItemDialog} item={selectedDrawItem} {nodes} {pollings} onSave={reloadAllData} />
-  <LineDialog bind:show={showLineDialog} line={selectedLine} {nodes} {networks} {pollings} onSave={reloadAllData} onDelete={() => reloadAllData()} />
+  <LineDialog bind:show={showLineDialog} line={selectedLine} {nodes} {networks} {pollings} {lines} onSave={reloadAllData} onDelete={() => reloadAllData()} />
   <NetworkLinesDialog
     bind:show={showNetworkLinesDialog}
     network={targetHubNetwork}

@@ -1105,6 +1105,8 @@
     "net2": "Network 2",
     "deviceName": "Device Name",
     "connectPort": "Port",
+    "portInUse": "In use: {target}",
+    "portAlreadyConnected": "This port is already connected to {target}.",
     "statusLinkedPolling": "Polling (State Link)",
     "unspecified": "(Unspecified)",
     "attrTitle": "Line Attributes & Info",

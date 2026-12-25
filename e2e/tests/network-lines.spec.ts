@@ -209,4 +209,119 @@ test.describe("Network Lines Dialog", () => {
 
     errorMonitor.assertNoErrors();
   });
+
+  test("Shift+click always opens create LineDialog with clicked network port preselected and in-use indicator", async ({
+    page,
+    seededData,
+    request,
+    baseURL,
+    errorMonitor,
+  }) => {
+    const netId = seededData.network.id || seededData.network.ID;
+    const netNodeId = `NET:${netId}`;
+    const coreId = seededData.nodes.coreGw.id || seededData.nodes.coreGw.ID;
+
+    // Ensure Core Gateway is already connected to Core L2 Switch port p1
+    const existingLinesRes = await request.get(`${baseURL}/api/lines`, {
+      headers: { Authorization: `Bearer ${seededData.token}` },
+    });
+    expect(existingLinesRes.ok()).toBeTruthy();
+    const existingLines = (await existingLinesRes.json()) as any[];
+    for (const l of existingLines) {
+      const n1 = l.NodeID1 || l.node_id1;
+      const n2 = l.NodeID2 || l.node_id2;
+      if (n1 === netNodeId || n2 === netNodeId) {
+        const lid = l.id || l.ID;
+        if (lid) {
+          await request.delete(`${baseURL}/api/lines/${lid}`, {
+            headers: { Authorization: `Bearer ${seededData.token}` },
+          });
+        }
+      }
+    }
+
+    const seedLineRes = await request.post(`${baseURL}/api/lines`, {
+      headers: { Authorization: `Bearer ${seededData.token}` },
+      data: {
+        NodeID1: coreId,
+        NodeID2: netNodeId,
+        PollingID2: "p1",
+        State: "normal",
+        Width: 2,
+        Info: "Gi0/1 Primary",
+      },
+    });
+    expect(seedLineRes.ok()).toBeTruthy();
+
+    await loginViaUI(page);
+    await waitForStableRender(page, 400);
+
+    const canvas = page.locator("#p5-map-canvas canvas");
+    await expect(canvas).toBeVisible();
+    await waitForStableRender(page, 400);
+
+    // 1. Shift+click Core Gateway (340, 160) -> Shift+click Core L2 Switch port p2 (365, 387)
+    await canvas.click({ position: { x: 340, y: 160 } });
+    await canvas.click({ position: { x: 365, y: 387 }, modifiers: ["Shift"] });
+
+    // Dialog should open in CREATE mode (not Edit mode) with port p2 preselected
+    const createHeading = page.getByRole("heading", { name: /ライン（結線）の接続|Connect Line/ });
+    await expect(createHeading).toBeVisible();
+
+    const port2Select = page.locator("#endpoint-2-polling");
+    await expect(port2Select).toHaveValue("p2");
+
+    // Port p1 should show in-use marker referencing Core Gateway
+    const p1OptionText = await port2Select.locator('option[value="p1"]').textContent();
+    expect(p1OptionText).toMatch(/使用中|In use/);
+    expect(p1OptionText).toContain("Core Gateway");
+
+    // Submit to add the second line between Core Gateway and Core L2 Switch
+    await page.getByRole("button", { name: /^(接続|Connect)$/ }).click();
+    await expect(createHeading).toBeHidden();
+
+    // Verify 2 lines now exist between Core Gateway and Core L2 Switch (p1 and p2)
+    const afterRes = await request.get(`${baseURL}/api/lines`, {
+      headers: { Authorization: `Bearer ${seededData.token}` },
+    });
+    expect(afterRes.ok()).toBeTruthy();
+    const afterLines = (await afterRes.json()) as any[];
+    const coreNetLines = afterLines.filter((l) => {
+      const n1 = l.NodeID1 || l.node_id1;
+      const n2 = l.NodeID2 || l.node_id2;
+      return (n1 === coreId && n2 === netNodeId) || (n1 === netNodeId && n2 === coreId);
+    });
+    expect(coreNetLines).toHaveLength(2);
+    const ports = coreNetLines
+      .map((l) => {
+        const n1 = l.NodeID1 || l.node_id1;
+        return n1 === netNodeId ? (l.PollingID1 || l.polling_id1) : (l.PollingID2 || l.polling_id2);
+      })
+      .sort();
+    expect(ports).toEqual(["p1", "p2"]);
+
+    // 2. Shift+click two already-connected nodes (Core Gateway -> App Server 01) opens CREATE mode
+    await waitForStableRender(page, 200);
+    await canvas.click({ position: { x: 340, y: 160 } });
+    await canvas.click({ position: { x: 580, y: 160 }, modifiers: ["Shift"] });
+    await expect(createHeading).toBeVisible();
+    await page.getByRole("button", { name: /^(キャンセル|Cancel)$/ }).click();
+    await expect(createHeading).toBeHidden();
+
+    // Verify Shift+clicking network port p1 first, then Core Gateway also opens CREATE mode with p1 preselected and warning
+    await canvas.click({ position: { x: 320, y: 387 }, modifiers: ["Shift"] });
+    await canvas.click({ position: { x: 340, y: 160 }, modifiers: ["Shift"] });
+    await expect(createHeading).toBeVisible();
+    const endpoint1Select = page.locator("#endpoint-1-name");
+    const endpoint2Select = page.locator("#endpoint-2-name");
+    const val1 = await endpoint1Select.inputValue();
+    const netPortSelect = val1 === netNodeId ? page.locator("#endpoint-1-polling") : page.locator("#endpoint-2-polling");
+    expect(await endpoint2Select.inputValue()).toBeTruthy();
+    await expect(netPortSelect).toHaveValue("p1");
+    await expect(page.getByText(/既に Core Gateway に接続されています|already connected to Core Gateway/)).toBeVisible();
+    await page.getByRole("button", { name: /^(キャンセル|Cancel)$/ }).click();
+    await expect(createHeading).toBeHidden();
+
+    errorMonitor.assertNoErrors();
+  });
 });

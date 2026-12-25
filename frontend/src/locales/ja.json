@@ -1105,6 +1105,8 @@
     "net2": "ネットワーク 2",
     "deviceName": "機器名称",
     "connectPort": "接続ポート",
+    "portInUse": "使用中: {target}",
+    "portAlreadyConnected": "このポートは既に {target} に接続されています。",
     "statusLinkedPolling": "ポーリング (状態連動)",
     "unspecified": "(指定なし)",
     "attrTitle": "ライン属性 & 情報",

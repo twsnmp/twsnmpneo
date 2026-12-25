@@ -11,6 +11,7 @@
     nodes = [],
     networks = [],
     pollings = [],
+    lines = [],
     onSave = () => {},
     onDelete = () => {}
   } = $props<{
@@ -19,6 +20,7 @@
     nodes?: NodeEnt[];
     networks?: NetworkEnt[];
     pollings?: PollingEnt[];
+    lines?: LineEnt[];
     onSave?: (saved: LineEnt) => void;
     onDelete?: (id: string) => void;
   }>();
@@ -40,6 +42,47 @@
   let isNet1 = $derived(nodeId1.startsWith("NET:"));
   let isNet2 = $derived(nodeId2.startsWith("NET:"));
   let isEditing = $derived(Boolean(line?.id || (line as any)?.ID));
+  let currentLineId = $derived(line?.id || (line as any)?.ID || "");
+
+  const getEndpointLabel = (id: string): string => {
+    if (!id) return "";
+    if (id.startsWith("NET:")) {
+      const nid = id.replace("NET:", "");
+      const nw = networks.find((n: NetworkEnt) => (n.id || (n as any).ID) === nid);
+      return nw?.name || (nw as any)?.Name || nid;
+    }
+    const nd = nodes.find((n: NodeEnt) => (n.id || (n as any).ID) === id);
+    return nd?.name || (nd as any)?.Name || id;
+  };
+
+  const getPortUsageMap = (netEndpointId: string): Map<string, string[]> => {
+    const usage = new Map<string, string[]>();
+    if (!netEndpointId || !lines.length) return usage;
+    for (const l of lines) {
+      const lid = l.id || (l as any).ID || "";
+      if (currentLineId && lid === currentLineId) continue;
+      const n1 = l.node_id1 || (l as any).NodeID1 || "";
+      const n2 = l.node_id2 || (l as any).NodeID2 || "";
+      const p1 = l.polling_id1 || (l as any).PollingID1 || (l as any).port || "";
+      const p2 = l.polling_id2 || (l as any).PollingID2 || "";
+      if (n1 === netEndpointId && p1) {
+        const list = usage.get(p1) || [];
+        list.push(getEndpointLabel(n2));
+        usage.set(p1, list);
+      }
+      if (n2 === netEndpointId && p2) {
+        const list = usage.get(p2) || [];
+        list.push(getEndpointLabel(n1));
+        usage.set(p2, list);
+      }
+    }
+    return usage;
+  };
+
+  let portUsage1 = $derived(isNet1 ? getPortUsageMap(nodeId1) : new Map<string, string[]>());
+  let portUsage2 = $derived(isNet2 ? getPortUsageMap(nodeId2) : new Map<string, string[]>());
+  let selectedPort1UsedBy = $derived(isNet1 && pollingId1 ? (portUsage1.get(pollingId1) || []) : []);
+  let selectedPort2UsedBy = $derived(isNet2 && pollingId2 ? (portUsage2.get(pollingId2) || []) : []);
 
   let target1 = $derived(
     isNet1
@@ -86,10 +129,17 @@
       const net = target1 as NetworkEnt;
       return [...(net.ports || [])]
         .sort((a, b) => compareByName(a.name || (a as any).Name || "", b.name || (b as any).Name || ""))
-        .map((p) => ({
-          id: p.id || (p as any).ID,
-          label: `${$_('line.connectPort')}: ${p.name || (p as any).Name}`,
-        }));
+        .map((p) => {
+          const pid = p.id || (p as any).ID;
+          const usedBy = portUsage1.get(pid);
+          const usedSuffix = usedBy && usedBy.length > 0
+            ? ` [${$_('line.portInUse', { values: { target: usedBy.join(', ') } })}]`
+            : "";
+          return {
+            id: pid,
+            label: `${$_('line.connectPort')}: ${p.name || (p as any).Name}${usedSuffix}`,
+          };
+        });
     }
     return sortPollings(
       pollings.filter((p: PollingEnt) => (p.node_id || (p as any).NodeID) === nodeId1)
@@ -105,10 +155,17 @@
       const net = target2 as NetworkEnt;
       return [...(net.ports || [])]
         .sort((a, b) => compareByName(a.name || (a as any).Name || "", b.name || (b as any).Name || ""))
-        .map((p) => ({
-          id: p.id || (p as any).ID,
-          label: `${$_('line.connectPort')}: ${p.name || (p as any).Name}`,
-        }));
+        .map((p) => {
+          const pid = p.id || (p as any).ID;
+          const usedBy = portUsage2.get(pid);
+          const usedSuffix = usedBy && usedBy.length > 0
+            ? ` [${$_('line.portInUse', { values: { target: usedBy.join(', ') } })}]`
+            : "";
+          return {
+            id: pid,
+            label: `${$_('line.connectPort')}: ${p.name || (p as any).Name}${usedSuffix}`,
+          };
+        });
     }
     return sortPollings(
       pollings.filter((p: PollingEnt) => (p.node_id || (p as any).NodeID) === nodeId2)
@@ -366,6 +423,11 @@
                   <option value={opt.id}>{opt.label}</option>
                 {/each}
               </select>
+              {#if selectedPort1UsedBy.length > 0}
+                <p class="mt-1.5 text-[11px] font-medium text-amber-600 dark:text-amber-400">
+                  {$_('line.portAlreadyConnected', { values: { target: selectedPort1UsedBy.join(', ') } })}
+                </p>
+              {/if}
             </div>
           </div>
 
@@ -424,6 +486,11 @@
                   <option value={opt.id}>{opt.label}</option>
                 {/each}
               </select>
+              {#if selectedPort2UsedBy.length > 0}
+                <p class="mt-1.5 text-[11px] font-medium text-amber-600 dark:text-amber-400">
+                  {$_('line.portAlreadyConnected', { values: { target: selectedPort2UsedBy.join(', ') } })}
+                </p>
+              {/if}
             </div>
           </div>
         </div>

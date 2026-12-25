@@ -404,6 +404,7 @@
   {nodes}
   {networks}
   {pollings}
+  {lines}
   onSave={onRefresh}
   onDelete={onRefresh}
 />
