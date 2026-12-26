@@ -31,7 +31,7 @@ COPY --from=frontend-builder /app/backend/web/dist ./web/dist
 
 ARG TARGETOS
 ARG TARGETARCH
-ARG VERSION=v0.14.3
+ARG VERSION=v0.14.4
 ARG COMMIT=none
 ARG DATE=unknown
 
