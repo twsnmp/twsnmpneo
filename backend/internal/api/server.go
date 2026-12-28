@@ -636,11 +636,20 @@ func NewServer(cfg Config) (*Server, error) {
 		}
 		nodeCount := 0
 		pollCount := 0
+		networkCount := 0
+		drawItemCount := 0
+		lineCount := 0
 		if cfg.Store != nil {
 			nodes, _ := cfg.Store.ListNodes(c.Request().Context())
 			nodeCount = len(nodes)
 			polls, _ := cfg.Store.ListPollings(c.Request().Context())
 			pollCount = len(polls)
+			nws, _ := cfg.Store.ListNetworks(c.Request().Context())
+			networkCount = len(nws)
+			items, _ := cfg.Store.ListDrawItems(c.Request().Context())
+			drawItemCount = len(items)
+			lines, _ := cfg.Store.ListLines(c.Request().Context())
+			lineCount = len(lines)
 		}
 		systemStatus := "ok"
 		receivers := cfg.Receivers
@@ -677,10 +686,13 @@ func NewServer(cfg Config) (*Server, error) {
 			"commit":     cfg.Commit,
 			"status":     systemStatus,
 			"time":       time.Now().Format(time.RFC3339),
-			"uptime":     uptime,
-			"node_count": nodeCount,
-			"poll_count": pollCount,
-			"ping_mode":  ping.GetPingMode(),
+			"uptime":          uptime,
+			"node_count":      nodeCount,
+			"poll_count":      pollCount,
+			"network_count":   networkCount,
+			"draw_item_count": drawItemCount,
+			"line_count":      lineCount,
+			"ping_mode":       ping.GetPingMode(),
 			"receivers":  receivers,
 			"ha":         haStatus,
 			"waf":        wafStatus,
@@ -2591,6 +2603,73 @@ func NewServer(cfg Config) (*Server, error) {
 		}
 		apiGroup.POST("/map/conf", postMapConfHandler)
 		apiGroup.POST("/conf/map", postMapConfHandler)
+
+		// Bulk clear all map elements (admin-only, explicit confirmation required)
+		apiGroup.POST("/map/clear", func(c echo.Context) error {
+			actor := "admin"
+			if authMgr != nil {
+				caller, ok := c.Get("user").(*datastore.UserEnt)
+				if !ok || caller == nil || caller.Role != "admin" {
+					return c.JSON(http.StatusForbidden, map[string]string{"error": "admin role required to clear map elements"})
+				}
+				actor = caller.User
+			}
+
+			var req struct {
+				Confirm          string `json:"confirm"`
+				ClearPollingLogs *bool  `json:"clear_polling_logs"`
+			}
+			if err := c.Bind(&req); err != nil {
+				return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid request body"})
+			}
+			if strings.TrimSpace(req.Confirm) != "CLEAR MAP" {
+				return c.JSON(http.StatusBadRequest, map[string]string{"error": "confirmation phrase 'CLEAR MAP' is required"})
+			}
+
+			res, err := cfg.Store.ClearMapElements(c.Request().Context())
+			if err != nil {
+				return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			}
+
+			clearPollingLogs := true
+			if req.ClearPollingLogs != nil {
+				clearPollingLogs = *req.ClearPollingLogs
+			}
+			pollingLogsCleared := false
+			if clearPollingLogs && cfg.LogStore != nil {
+				if err := cfg.LogStore.DeleteLogs(c.Request().Context(), "polling"); err != nil {
+					slog.Warn("Failed to delete polling logs during map clear", "error", err)
+				} else {
+					pollingLogsCleared = true
+				}
+			}
+
+			slog.Warn("Cleared all map elements",
+				"user", actor,
+				"ip", c.RealIP(),
+				"nodes", res.Nodes,
+				"networks", res.Networks,
+				"draw_items", res.DrawItems,
+				"lines", res.Lines,
+				"pollings", res.Pollings,
+				"polling_logs_cleared", pollingLogsCleared,
+			)
+			_ = cfg.Store.AddEventLog(c.Request().Context(), &datastore.EventLogEnt{
+				Time:  time.Now().UnixNano(),
+				Type:  "user",
+				Level: "warn",
+				Event: fmt.Sprintf(
+					i18n.Trans("Cleared all map elements by %s (nodes: %d, networks: %d, items: %d, lines: %d, pollings: %d)"),
+					actor, res.Nodes, res.Networks, res.DrawItems, res.Lines, res.Pollings,
+				),
+			})
+
+			return c.JSON(http.StatusOK, map[string]any{
+				"status":               "cleared",
+				"deleted":              res,
+				"polling_logs_cleared": pollingLogsCleared,
+			})
+		})
 
 		// Loc (GIS Map) Conf
 		getLocConfHandler := func(c echo.Context) error {

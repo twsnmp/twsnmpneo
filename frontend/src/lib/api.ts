@@ -390,6 +390,9 @@ export interface SystemInfo {
   num_cpu?: number;
   node_count: number;
   poll_count: number;
+  network_count?: number;
+  draw_item_count?: number;
+  line_count?: number;
   ping_mode?: string;
   receivers?: Record<string, ReceiverStatusInfo>;
   ha?: HAStatus;
@@ -1033,6 +1036,39 @@ export async function fetchHealth(): Promise<SystemHealth> {
 export async function fetchSystemInfo(): Promise<SystemInfo> {
   const res = await apiFetch(`${API_BASE}/system/info`);
   if (!res.ok) throw new Error(`Fetch system info failed: ${res.statusText}`);
+  return res.json();
+}
+
+export interface ClearMapResult {
+  nodes: number;
+  networks: number;
+  draw_items: number;
+  lines: number;
+  pollings: number;
+}
+
+export interface ClearMapResponse {
+  status: string;
+  deleted: ClearMapResult;
+  polling_logs_cleared: boolean;
+}
+
+export async function clearMapElements(
+  confirm: string,
+  clearPollingLogs: boolean = true,
+): Promise<ClearMapResponse> {
+  const res = await apiFetch(`${API_BASE}/map/clear`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      confirm,
+      clear_polling_logs: clearPollingLogs,
+    }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || `Clear map elements failed: ${res.statusText}`);
+  }
   return res.json();
 }
 

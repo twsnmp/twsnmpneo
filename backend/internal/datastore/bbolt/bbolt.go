@@ -1679,6 +1679,84 @@ func (s *Store) DeleteDrawItem(_ context.Context, id string) error {
 	return nil
 }
 
+// ClearMapElements atomically removes all topology map elements (nodes, networks,
+// draw items, lines, pollings, and AI anomaly results) while preserving system
+// configurations, users, background images, and logs.
+func (s *Store) ClearMapElements(_ context.Context) (*datastore.ClearMapResult, error) {
+	s.flushMu.Lock()
+	defer s.flushMu.Unlock()
+
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.closed {
+		return nil, datastore.ErrDBNotOpen
+	}
+
+	res := &datastore.ClearMapResult{}
+	s.nodes.Range(func(_, _ any) bool {
+		res.Nodes++
+		return true
+	})
+	s.networks.Range(func(_, _ any) bool {
+		res.Networks++
+		return true
+	})
+	s.items.Range(func(_, _ any) bool {
+		res.DrawItems++
+		return true
+	})
+	s.lines.Range(func(_, _ any) bool {
+		res.Lines++
+		return true
+	})
+	s.pollings.Range(func(_, _ any) bool {
+		res.Pollings++
+		return true
+	})
+
+	// Clear dirty tracking first so no pending deferred write can resurrect deleted records.
+	clearSyncMap := func(m *sync.Map) {
+		m.Range(func(k, _ any) bool {
+			m.Delete(k)
+			return true
+		})
+	}
+	clearSyncMap(&s.dirtyNodes)
+	clearSyncMap(&s.dirtyPollings)
+
+	err := s.db.Update(func(tx *bbolt.Tx) error {
+		buckets := [][]byte{
+			bucketNodes,
+			bucketNetworks,
+			bucketItems,
+			bucketLines,
+			bucketPollings,
+			[]byte("ai"),
+		}
+		for _, b := range buckets {
+			if err := tx.DeleteBucket(b); err != nil && err != bbolt.ErrBucketNotFound {
+				return fmt.Errorf("delete bucket %s: %w", string(b), err)
+			}
+			if _, err := tx.CreateBucketIfNotExists(b); err != nil {
+				return fmt.Errorf("recreate bucket %s: %w", string(b), err)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	clearSyncMap(&s.nodes)
+	clearSyncMap(&s.networks)
+	clearSyncMap(&s.items)
+	clearSyncMap(&s.lines)
+	clearSyncMap(&s.pollings)
+	clearSyncMap(&s.aiResults)
+
+	return res, nil
+}
+
 // --- Polling Operations ---
 
 func clonePolling(p *datastore.PollingEnt) *datastore.PollingEnt {

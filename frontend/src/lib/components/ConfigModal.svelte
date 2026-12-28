@@ -636,6 +636,14 @@
               bind:lockRatio
               onOpenImportMap={() => (showImportModal = true)}
               onError={(err) => (saveError = err)}
+              onSuccess={(msg) => {
+                saveError = "";
+                saveMsg = msg;
+              }}
+              onMapCleared={() => {
+                onSaved?.();
+              }}
+              {currentUser}
             />
           {:else if activeTab === "loc"}
             <ConfigTabLoc

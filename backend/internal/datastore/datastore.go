@@ -56,6 +56,9 @@ type DataStore interface {
 	SaveDrawItem(ctx context.Context, item *DrawItemEnt) error
 	DeleteDrawItem(ctx context.Context, id string) error
 
+	// Bulk Map Clear (Nodes, Networks, DrawItems, Lines, Pollings, AIResults)
+	ClearMapElements(ctx context.Context) (*ClearMapResult, error)
+
 	// Pollings
 	GetPolling(ctx context.Context, id string) (*PollingEnt, error)
 	ListPollings(ctx context.Context) ([]*PollingEnt, error)
@@ -270,5 +273,14 @@ type AIConfEnt struct {
 	HighThreshold float64 `json:"HighThreshold"`
 	LowThreshold  float64 `json:"LowThreshold"`
 	WarnThreshold float64 `json:"WarnThreshold"`
+}
+
+// ClearMapResult summarizes the number of map elements removed by ClearMapElements.
+type ClearMapResult struct {
+	Nodes     int `json:"nodes"`
+	Networks  int `json:"networks"`
+	DrawItems int `json:"draw_items"`
+	Lines     int `json:"lines"`
+	Pollings  int `json:"pollings"`
 }
 

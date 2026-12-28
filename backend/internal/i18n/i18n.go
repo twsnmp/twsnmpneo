@@ -83,6 +83,9 @@ var transMap = map[string]map[string]string{
 	"Delete drawitem": {
 		"ja": "描画アイテムを削除しました",
 	},
+	"Cleared all map elements by %s (nodes: %d, networks: %d, items: %d, lines: %d, pollings: %d)": {
+		"ja": "ユーザー %s がすべてのマップ要素を一括削除しました (ノード: %d, ネットワーク: %d, 描画アイテム: %d, ライン: %d, ポーリング: %d)",
+	},
 	"Updated GeoIP database": {
 		"ja": "IP位置情報DBを更新しました",
 	},

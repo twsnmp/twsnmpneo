@@ -7,8 +7,11 @@
     createTopologySnapshot,
     deleteTopologySnapshot,
     fetchTopologyDiff,
+    fetchSystemInfo,
+    clearMapElements,
     type TopologySnapshotEnt,
     type TopologyDiffResp,
+    type UserEnt,
   } from "../../api";
   import {
     Sliders,
@@ -23,6 +26,11 @@
     Camera,
     GitCompare,
     RefreshCw,
+    AlertTriangle,
+    ChevronDown,
+    ChevronRight,
+    Loader2,
+    X,
   } from "@lucide/svelte";
   import { onMount } from "svelte";
   import { _ } from "svelte-i18n";
@@ -39,8 +47,11 @@
     imgNaturalW = $bindable(0),
     imgNaturalH = $bindable(0),
     lockRatio = $bindable(true),
+    currentUser = null,
     onOpenImportMap,
     onError,
+    onSuccess,
+    onMapCleared,
   }: {
     mapName: string;
     mapSize: number;
@@ -53,9 +64,85 @@
     imgNaturalW: number;
     imgNaturalH: number;
     lockRatio: boolean;
+    currentUser?: UserEnt | null;
     onOpenImportMap?: () => void;
     onError?: (msg: string) => void;
+    onSuccess?: (msg: string) => void;
+    onMapCleared?: () => void;
   } = $props();
+
+  const CLEAR_CONFIRM_PHRASE = "CLEAR MAP";
+  let showDangerZone = $state(false);
+  let showClearModal = $state(false);
+  let clearLoadingCounts = $state(false);
+  let clearSubmitting = $state(false);
+  let clearPhrase = $state("");
+  let clearAckChecked = $state(false);
+  let clearPollingLogs = $state(true);
+  let clearCounts = $state({
+    nodes: 0,
+    networks: 0,
+    drawItems: 0,
+    lines: 0,
+    pollings: 0,
+  });
+
+  const isAdmin = $derived(currentUser?.role === "admin");
+  const canExecuteClear = $derived(
+    !clearSubmitting &&
+      clearAckChecked &&
+      clearPhrase.trim() === CLEAR_CONFIRM_PHRASE,
+  );
+
+  const openClearMapModal = async () => {
+    clearPhrase = "";
+    clearAckChecked = false;
+    clearPollingLogs = true;
+    showClearModal = true;
+    clearLoadingCounts = true;
+    try {
+      const info = await fetchSystemInfo();
+      clearCounts = {
+        nodes: info.node_count ?? 0,
+        networks: info.network_count ?? 0,
+        drawItems: info.draw_item_count ?? 0,
+        lines: info.line_count ?? 0,
+        pollings: info.poll_count ?? 0,
+      };
+    } catch {
+      // Keep default counts if fetch fails
+    } finally {
+      clearLoadingCounts = false;
+    }
+  };
+
+  const handleExecuteClearMap = async () => {
+    if (!canExecuteClear) return;
+    clearSubmitting = true;
+    try {
+      const resp = await clearMapElements(clearPhrase.trim(), clearPollingLogs);
+      showClearModal = false;
+      clearPhrase = "";
+      clearAckChecked = false;
+      const d = resp.deleted;
+      onSuccess?.(
+        $_("config.clearMapSuccess", {
+          values: {
+            nodes: d.nodes,
+            networks: d.networks,
+            items: d.draw_items,
+            lines: d.lines,
+            pollings: d.pollings,
+          },
+        }),
+      );
+      onMapCleared?.();
+    } catch (e: any) {
+      onError?.(`${$_("config.clearMapFailed")}: ${e?.message || e}`);
+    } finally {
+      clearSubmitting = false;
+    }
+  };
 
   let backImageUploading = $state(false);
   let backImageFileInput: HTMLInputElement | null = $state(null);
@@ -710,4 +797,182 @@
       </div>
     {/if}
   </div>
+
+  <!-- Collapsible Advanced / Testing Danger Zone (Admin Only, tucked at the bottom edge of Map Settings) -->
+  {#if isAdmin}
+    <div class="pt-2 border-t border-slate-200/70 dark:border-slate-800/70">
+      <button
+        type="button"
+        onclick={() => (showDangerZone = !showDangerZone)}
+        class="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer"
+      >
+        {#if showDangerZone}
+          <ChevronDown class="w-3.5 h-3.5" />
+        {:else}
+          <ChevronRight class="w-3.5 h-3.5" />
+        {/if}
+        <AlertTriangle class="w-3.5 h-3.5" />
+        <span>{$_('config.clearMapDangerToggle')}</span>
+      </button>
+
+      {#if showDangerZone}
+        <div class="mt-3 rounded-2xl border border-rose-300/80 dark:border-rose-900/70 bg-rose-50/50 dark:bg-rose-950/20 p-4 space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="space-y-1">
+              <h4 class="text-xs font-bold text-rose-800 dark:text-rose-300 flex items-center gap-1.5">
+                <AlertTriangle class="w-4 h-4 shrink-0" />
+                <span>{$_('config.clearMapTitle')}</span>
+              </h4>
+              <p class="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
+                {$_('config.clearMapDesc')}
+              </p>
+            </div>
+            <button
+              type="button"
+              onclick={openClearMapModal}
+              class="inline-flex items-center justify-center gap-1.5 shrink-0 rounded-xl border border-rose-300 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/40 px-3.5 py-2 text-xs font-bold text-rose-800 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/40 transition-colors cursor-pointer"
+            >
+              <Trash2 class="w-3.5 h-3.5" />
+              <span>{$_('config.clearMapOpenBtn')}</span>
+            </button>
+          </div>
+        </div>
+      {/if}
+    </div>
+  {/if}
 </div>
+
+<!-- Strict Confirmation Modal for Bulk Map Clear -->
+{#if showClearModal}
+  <div
+    class="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4"
+    role="dialog"
+    aria-modal="true"
+  >
+    <div class="w-full max-w-lg rounded-2xl border border-rose-300 dark:border-rose-800/80 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-rose-200 dark:border-rose-900/60 bg-rose-50/80 dark:bg-rose-950/40">
+        <div class="flex items-center gap-2 text-rose-800 dark:text-rose-300 font-bold text-sm">
+          <AlertTriangle class="w-4 h-4 shrink-0" />
+          <span>{$_('config.clearMapModalTitle')}</span>
+        </div>
+        <button
+          type="button"
+          onclick={() => (showClearModal = false)}
+          disabled={clearSubmitting}
+          class="rounded-lg p-1 text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100 cursor-pointer disabled:opacity-40"
+        >
+          <X class="w-4 h-4" />
+        </button>
+      </div>
+
+      <div class="p-5 space-y-4 text-xs">
+        <p class="text-rose-700 dark:text-rose-300 font-medium leading-relaxed">
+          {$_('config.clearMapModalWarn')}
+        </p>
+
+        <!-- Current Map Element Counts -->
+        <div class="grid grid-cols-5 gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-3 text-center">
+          <div>
+            <div class="text-[10px] text-slate-500 dark:text-slate-400">{$_('config.clearMapCountNodes')}</div>
+            <div class="text-sm font-bold font-mono text-slate-900 dark:text-slate-100 mt-0.5">
+              {clearLoadingCounts ? "..." : clearCounts.nodes}
+            </div>
+          </div>
+          <div>
+            <div class="text-[10px] text-slate-500 dark:text-slate-400">{$_('config.clearMapCountNetworks')}</div>
+            <div class="text-sm font-bold font-mono text-slate-900 dark:text-slate-100 mt-0.5">
+              {clearLoadingCounts ? "..." : clearCounts.networks}
+            </div>
+          </div>
+          <div>
+            <div class="text-[10px] text-slate-500 dark:text-slate-400">{$_('config.clearMapCountItems')}</div>
+            <div class="text-sm font-bold font-mono text-slate-900 dark:text-slate-100 mt-0.5">
+              {clearLoadingCounts ? "..." : clearCounts.drawItems}
+            </div>
+          </div>
+          <div>
+            <div class="text-[10px] text-slate-500 dark:text-slate-400">{$_('config.clearMapCountLines')}</div>
+            <div class="text-sm font-bold font-mono text-slate-900 dark:text-slate-100 mt-0.5">
+              {clearLoadingCounts ? "..." : clearCounts.lines}
+            </div>
+          </div>
+          <div>
+            <div class="text-[10px] text-slate-500 dark:text-slate-400">{$_('config.clearMapCountPollings')}</div>
+            <div class="text-sm font-bold font-mono text-slate-900 dark:text-slate-100 mt-0.5">
+              {clearLoadingCounts ? "..." : clearCounts.pollings}
+            </div>
+          </div>
+        </div>
+
+        <p class="text-[11px] text-slate-500 dark:text-slate-400">
+          {$_('config.clearMapKeepNote')}
+        </p>
+
+        <!-- Option: also delete polling Parquet logs -->
+        <label class="flex items-start gap-2.5 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            bind:checked={clearPollingLogs}
+            class="mt-0.5 rounded border-slate-300 dark:border-slate-700"
+          />
+          <span class="text-slate-700 dark:text-slate-300">
+            {$_('config.clearMapPollingLogsOpt')}
+          </span>
+        </label>
+
+        <!-- Required Acknowledgment Checkbox -->
+        <label class="flex items-start gap-2.5 rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50/60 dark:bg-rose-950/30 p-3 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            bind:checked={clearAckChecked}
+            class="mt-0.5 rounded border-rose-400 dark:border-rose-700"
+          />
+          <span class="text-rose-800 dark:text-rose-200 font-semibold leading-snug">
+            {$_('config.clearMapAckCheckbox')}
+          </span>
+        </label>
+
+        <!-- Required Phrase Input -->
+        <div class="space-y-1.5">
+          <label for="clear-map-phrase" class="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+            {$_('config.clearMapPhraseLabel')}
+            <code class="ml-1 rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 font-mono text-rose-700 dark:text-rose-300">{CLEAR_CONFIRM_PHRASE}</code>
+          </label>
+          <input
+            id="clear-map-phrase"
+            type="text"
+            autocomplete="off"
+            spellcheck="false"
+            bind:value={clearPhrase}
+            placeholder={$_('config.clearMapPhrasePlaceholder')}
+            class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-xs font-mono text-slate-900 dark:text-slate-100 focus:border-rose-500 focus:outline-none"
+          />
+        </div>
+      </div>
+
+      <div class="flex items-center justify-end gap-2 px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/80">
+        <button
+          type="button"
+          onclick={() => (showClearModal = false)}
+          disabled={clearSubmitting}
+          class="rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer disabled:opacity-40"
+        >
+          {$_('common.cancel')}
+        </button>
+        <button
+          type="button"
+          onclick={handleExecuteClearMap}
+          disabled={!canExecuteClear}
+          class="inline-flex items-center gap-1.5 rounded-xl border border-rose-300 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/40 px-4 py-2 text-xs font-bold text-rose-800 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/40 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+        >
+          {#if clearSubmitting}
+            <Loader2 class="w-3.5 h-3.5 animate-spin" />
+          {:else}
+            <Trash2 class="w-3.5 h-3.5" />
+          {/if}
+          <span>{$_('config.clearMapExecuteBtn')}</span>
+        </button>
+      </div>
+    </div>
+  </div>
+{/if}

@@ -1323,6 +1323,127 @@ func TestConcurrentWritesWithBackupAndTelemetry(t *testing.T) {
 	store.FlushAll()
 }
 
+func TestStore_ClearMapElements(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "clear_map.db")
+	ctx := context.Background()
+
+	store, err := bbolt.New(dbPath)
+	if err != nil {
+		t.Fatalf("bbolt.New: %v", err)
+	}
+
+	// Populate map elements
+	n1 := &datastore.NodeEnt{ID: "n1", Name: "Router-1", IP: "192.168.1.1"}
+	n2 := &datastore.NodeEnt{ID: "n2", Name: "Server-1", IP: "192.168.1.2"}
+	if err := store.SaveNode(ctx, n1); err != nil {
+		t.Fatalf("SaveNode n1: %v", err)
+	}
+	if err := store.SaveNode(ctx, n2); err != nil {
+		t.Fatalf("SaveNode n2: %v", err)
+	}
+	// Mark node dirty via UpdateNodeState to verify dirty tracking is also cleared
+	n1.State = "high"
+	_ = store.UpdateNodeState(ctx, n1)
+
+	nw1 := &datastore.NetworkEnt{ID: "nw1", Name: "Core-SW", IP: "192.168.1.254"}
+	if err := store.SaveNetwork(ctx, nw1); err != nil {
+		t.Fatalf("SaveNetwork: %v", err)
+	}
+	item1 := &datastore.DrawItemEnt{ID: "item1", Type: 2, Text: "Label"}
+	if err := store.SaveDrawItem(ctx, item1); err != nil {
+		t.Fatalf("SaveDrawItem: %v", err)
+	}
+	line1 := &datastore.LineEnt{ID: "line1", NodeID1: "n1", NodeID2: "NET:nw1"}
+	if err := store.SaveLine(ctx, line1); err != nil {
+		t.Fatalf("SaveLine: %v", err)
+	}
+	p1 := &datastore.PollingEnt{ID: "p1", NodeID: "n1", Name: "PING", Type: "ping"}
+	if err := store.SavePolling(ctx, p1); err != nil {
+		t.Fatalf("SavePolling: %v", err)
+	}
+	p1.State = "normal"
+	_ = store.UpdatePollingState(ctx, p1)
+
+	if err := store.SaveAIResult(ctx, &datastore.AIResultEnt{PollingID: "p1", LastTime: 123}); err != nil {
+		t.Fatalf("SaveAIResult: %v", err)
+	}
+
+	// Populate preserved settings/data
+	if err := store.SaveMapConf(ctx, &datastore.MapConfEnt{MapName: "KeepMeMap"}); err != nil {
+		t.Fatalf("SaveMapConf: %v", err)
+	}
+	if err := store.SaveBackImage(ctx, &datastore.BackImageEnt{Path: "bg.png", Width: 1000, Height: 800}); err != nil {
+		t.Fatalf("SaveBackImage: %v", err)
+	}
+	if err := store.AddEventLog(ctx, &datastore.EventLogEnt{Time: time.Now().UnixNano(), Type: "system", Level: "info", Event: "KeepEvent"}); err != nil {
+		t.Fatalf("AddEventLog: %v", err)
+	}
+
+	// Execute bulk clear
+	res, err := store.ClearMapElements(ctx)
+	if err != nil {
+		t.Fatalf("ClearMapElements: %v", err)
+	}
+	if res.Nodes != 2 || res.Networks != 1 || res.DrawItems != 1 || res.Lines != 1 || res.Pollings != 1 {
+		t.Fatalf("unexpected ClearMapResult: %+v", res)
+	}
+
+	// FlushAll must not resurrect cleared dirty entries
+	store.FlushAll()
+
+	if nodes, _ := store.ListNodes(ctx); len(nodes) != 0 {
+		t.Fatalf("expected 0 nodes, got %d", len(nodes))
+	}
+	if nws, _ := store.ListNetworks(ctx); len(nws) != 0 {
+		t.Fatalf("expected 0 networks, got %d", len(nws))
+	}
+	if items, _ := store.ListDrawItems(ctx); len(items) != 0 {
+		t.Fatalf("expected 0 draw items, got %d", len(items))
+	}
+	if lines, _ := store.ListLines(ctx); len(lines) != 0 {
+		t.Fatalf("expected 0 lines, got %d", len(lines))
+	}
+	if polls, _ := store.ListPollings(ctx); len(polls) != 0 {
+		t.Fatalf("expected 0 pollings, got %d", len(polls))
+	}
+	if aiRes, err := store.GetAIResult("p1"); err == nil && aiRes != nil {
+		t.Fatalf("expected AI result cleared, got %+v", aiRes)
+	}
+
+	// Verify preserved data
+	if conf, err := store.GetMapConf(ctx); err != nil || conf.MapName != "KeepMeMap" {
+		t.Fatalf("expected map conf preserved, got %+v (err=%v)", conf, err)
+	}
+	if bi, err := store.GetBackImage(ctx); err != nil || bi.Path != "bg.png" {
+		t.Fatalf("expected backImage preserved, got %+v (err=%v)", bi, err)
+	}
+	if users, err := store.ListUsers(ctx); err != nil || len(users) == 0 {
+		t.Fatalf("expected users preserved, got %d (err=%v)", len(users), err)
+	}
+
+	// Reopen DB to verify persistence of clear and ability to insert new items
+	if err := store.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	store2, err := bbolt.New(dbPath)
+	if err != nil {
+		t.Fatalf("reopen bbolt.New: %v", err)
+	}
+	defer store2.Close()
+
+	if nodes, _ := store2.ListNodes(ctx); len(nodes) != 0 {
+		t.Fatalf("expected 0 nodes after reopen, got %d", len(nodes))
+	}
+	if err := store2.SaveNode(ctx, &datastore.NodeEnt{ID: "n-new", Name: "NewNode", IP: "10.0.0.1"}); err != nil {
+		t.Fatalf("SaveNode after clear: %v", err)
+	}
+	if evs, _ := store2.ListEventLogs(ctx, 10); len(evs) != 1 {
+		t.Fatalf("expected event logs preserved after reopen, got %d", len(evs))
+	}
+}
+
+
 
 
 
