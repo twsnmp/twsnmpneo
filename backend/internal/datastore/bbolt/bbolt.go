@@ -615,12 +615,62 @@ func (s *Store) loadCache() error {
 		return err
 	}
 
+	s.migrateNodeAndNetworkAuth()
+
 	// Initialize mail templates map
 	s.mailTemplates = make(map[string]string)
 
 	// Clean up any orphaned pollings or lines left from previously deleted nodes
 	s.cleanupOrphans()
 	return nil
+}
+
+// migrateNodeAndNetworkAuth idempotently migrates legacy shared User/Password fields
+// into dedicated protocol-specific fields (SNMPv3, SSH) while keeping User/Password intact
+// for EST/SCEP/TWSNMP.
+func (s *Store) migrateNodeAndNetworkAuth() {
+	var updatedNodes []*datastore.NodeEnt
+	s.nodes.Range(func(_, v any) bool {
+		n := v.(*datastore.NodeEnt)
+		if datastore.MigrateNodeAuth(n) {
+			updatedNodes = append(updatedNodes, n)
+		}
+		return true
+	})
+
+	var updatedNetworks []*datastore.NetworkEnt
+	s.networks.Range(func(_, v any) bool {
+		nw := v.(*datastore.NetworkEnt)
+		if datastore.MigrateNetworkAuth(nw) {
+			updatedNetworks = append(updatedNetworks, nw)
+		}
+		return true
+	})
+
+	if len(updatedNodes) == 0 && len(updatedNetworks) == 0 {
+		return
+	}
+	_ = s.db.Update(func(tx *bbolt.Tx) error {
+		if len(updatedNodes) > 0 {
+			if b := tx.Bucket(bucketNodes); b != nil {
+				for _, n := range updatedNodes {
+					if data, err := json.Marshal(n); err == nil {
+						_ = b.Put([]byte(n.ID), data)
+					}
+				}
+			}
+		}
+		if len(updatedNetworks) > 0 {
+			if b := tx.Bucket(bucketNetworks); b != nil {
+				for _, nw := range updatedNetworks {
+					if data, err := json.Marshal(nw); err == nil {
+						_ = b.Put([]byte(nw.ID), data)
+					}
+				}
+			}
+		}
+		return nil
+	})
 }
 
 // cleanupOrphans purges pollings and lines whose referencing nodes or networks no longer exist (matches twsnmpfk spec).

@@ -217,9 +217,10 @@ func (s *TrapServer) buildUsmTable(ctx context.Context) *gosnmp.SnmpV3SecurityPa
 	}
 	if nodes, err := s.store.ListNodes(ctx); err == nil {
 		for _, n := range nodes {
-			if n.User != "" {
-				if sp := buildUsmParam(n.User, n.Password, n.SnmpMode); sp != nil {
-					_ = table.Add(n.User, sp)
+			u := n.EffectiveSnmpUser()
+			if u != "" {
+				if sp := buildUsmParam(u, n.EffectiveSnmpPassword(), n.SnmpMode); sp != nil {
+					_ = table.Add(u, sp)
 					count++
 				}
 			}

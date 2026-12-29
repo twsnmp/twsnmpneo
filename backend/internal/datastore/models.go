@@ -48,11 +48,15 @@ type NodeEnt struct {
 	IP           string `json:"IP"`
 	MAC          string `json:"MAC"`
 	Vendor       string `json:"Vendor"`
-	SnmpMode     string `json:"SnmpMode"`
-	Community    string `json:"Community"`
-	User         string `json:"User"`
-	SSHUser      string `json:"SSHUser"`
-	Password     string `json:"Password"`
+	SnmpMode     string   `json:"SnmpMode"`
+	Community    string   `json:"Community"`
+	SnmpUser     string   `json:"SnmpUser,omitempty"`
+	SnmpPassword string   `json:"SnmpPassword,omitempty"`
+	User         string   `json:"User"`
+	SSHUser      string   `json:"SSHUser"`
+	SSHPassword  string   `json:"SSHPassword,omitempty"`
+	SSHAuthMode  string   `json:"SSHAuthMode,omitempty"` // "" (legacy), "custom", "profile"
+	Password     string   `json:"Password"`
 	GNMIPort     string `json:"GNMIPort"`
 	GNMIEncoding string `json:"GNMIEncoding"`
 	GNMIUser     string `json:"GNMIUser"`
@@ -68,6 +72,65 @@ type NodeEnt struct {
 	ManualLocked bool   `json:"ManualLocked,omitempty"`
 }
 
+// EffectiveSnmpUser returns the dedicated SNMPv3 user if set, falling back to legacy User for SNMPv3.
+func (n *NodeEnt) EffectiveSnmpUser() string {
+	if n == nil {
+		return ""
+	}
+	if n.SnmpUser != "" {
+		return n.SnmpUser
+	}
+	if strings.HasPrefix(strings.ToLower(n.SnmpMode), "v3") {
+		return n.User
+	}
+	return ""
+}
+
+// EffectiveSnmpPassword returns the dedicated SNMPv3 password if set, falling back to legacy Password for SNMPv3
+// when dedicated SnmpUser has not been configured yet.
+func (n *NodeEnt) EffectiveSnmpPassword() string {
+	if n == nil {
+		return ""
+	}
+	if n.SnmpPassword != "" {
+		return n.SnmpPassword
+	}
+	if n.SnmpUser == "" && strings.HasPrefix(strings.ToLower(n.SnmpMode), "v3") {
+		return n.Password
+	}
+	return ""
+}
+
+// MigrateNodeAuth migrates legacy shared User/Password fields on NodeEnt into dedicated
+// protocol-specific fields (SNMPv3, SSH) without deleting User/Password (used by EST/SCEP/TWSNMP).
+// Returns true if any field was modified.
+func MigrateNodeAuth(n *NodeEnt) bool {
+	if n == nil {
+		return false
+	}
+	changed := false
+	if strings.HasPrefix(strings.ToLower(n.SnmpMode), "v3") && n.SnmpUser == "" && n.User != "" {
+		n.SnmpUser = n.User
+		if n.SnmpPassword == "" && n.Password != "" {
+			n.SnmpPassword = n.Password
+		}
+		changed = true
+	}
+	if n.SSHAuthMode == "" {
+		if n.CredentialID != "" {
+			n.SSHAuthMode = "profile"
+			changed = true
+		} else if n.SSHUser != "" {
+			n.SSHAuthMode = "custom"
+			if n.SSHPassword == "" && n.Password != "" {
+				n.SSHPassword = n.Password
+			}
+			changed = true
+		}
+	}
+	return changed
+}
+
 // UnmarshalJSON implements custom JSON unmarshaling to seamlessly handle both snake_case
 // and PascalCase/camelCase field names from frontend API payloads.
 func (n *NodeEnt) UnmarshalJSON(data []byte) error {
@@ -77,7 +140,12 @@ func (n *NodeEnt) UnmarshalJSON(data []byte) error {
 		SnakeAutoAck      *bool   `json:"auto_ack"`
 		SnakeSnmpMode     *string `json:"snmp_mode"`
 		SnakeSnmpPort     *int    `json:"snmp_port"`
+		SnakeSnmpUser     *string `json:"snmp_user"`
+		SnakeSnmpPassword *string `json:"snmp_password"`
 		SnakeSSHUser      *string `json:"ssh_user"`
+		SnakeSSHPassword  *string `json:"ssh_password"`
+		SnakeSSHAuthMode  *string `json:"ssh_auth_mode"`
+		SnakeCredentialID *string `json:"credential_id"`
 		SnakePublicKey    *string `json:"public_key"`
 		SnakeGNMIPort     *string `json:"gnmi_port"`
 		SnakeGNMIEncoding *string `json:"gnmi_encoding"`
@@ -110,8 +178,23 @@ func (n *NodeEnt) UnmarshalJSON(data []byte) error {
 	if aux.SnakeSnmpPort != nil && *aux.SnakeSnmpPort != 0 {
 		n.SnmpPort = *aux.SnakeSnmpPort
 	}
+	if aux.SnakeSnmpUser != nil && n.SnmpUser == "" {
+		n.SnmpUser = *aux.SnakeSnmpUser
+	}
+	if aux.SnakeSnmpPassword != nil && n.SnmpPassword == "" {
+		n.SnmpPassword = *aux.SnakeSnmpPassword
+	}
 	if aux.SnakeSSHUser != nil && *aux.SnakeSSHUser != "" {
 		n.SSHUser = *aux.SnakeSSHUser
+	}
+	if aux.SnakeSSHPassword != nil && n.SSHPassword == "" {
+		n.SSHPassword = *aux.SnakeSSHPassword
+	}
+	if aux.SnakeSSHAuthMode != nil && n.SSHAuthMode == "" {
+		n.SSHAuthMode = *aux.SnakeSSHAuthMode
+	}
+	if aux.SnakeCredentialID != nil && n.CredentialID == "" {
+		n.CredentialID = *aux.SnakeCredentialID
 	}
 	if aux.SnakePublicKey != nil && *aux.SnakePublicKey != "" {
 		n.PublicKey = *aux.SnakePublicKey
@@ -177,9 +260,20 @@ type NetworkEnt struct {
 	NodeID       string    `json:"NodeID,omitempty"`
 	SnmpMode     string    `json:"SnmpMode"`
 	Community    string    `json:"Community"`
+	SnmpUser     string    `json:"SnmpUser,omitempty"`
+	SnmpPassword string    `json:"SnmpPassword,omitempty"`
 	User         string    `json:"User"`
 	Password     string    `json:"Password"`
 	SnmpPort     int       `json:"SnmpPort"`
+	SSHUser      string    `json:"SSHUser,omitempty"`
+	SSHPassword  string    `json:"SSHPassword,omitempty"`
+	SSHAuthMode  string    `json:"SSHAuthMode,omitempty"` // "" (legacy), "custom", "profile"
+	CredentialID string    `json:"CredentialID,omitempty"`
+	PublicKey    string    `json:"PublicKey,omitempty"`
+	GNMIPort     string    `json:"GNMIPort,omitempty"`
+	GNMIEncoding string    `json:"GNMIEncoding,omitempty"`
+	GNMIUser     string    `json:"GNMIUser,omitempty"`
+	GNMIPassword string    `json:"GNMIPassword,omitempty"`
 	URL          string    `json:"URL"`
 	ArpWatch     bool      `json:"ArpWatch"`
 	Unmanaged    bool      `json:"Unmanaged"`
@@ -193,6 +287,142 @@ type NetworkEnt struct {
 	Error        string    `json:"Error"`
 	LLDP         bool      `json:"LLDP"`
 	Ports        []PortEnt `json:"Ports"`
+}
+
+// EffectiveSnmpUser returns the dedicated SNMPv3 user if set, falling back to legacy User.
+func (nw *NetworkEnt) EffectiveSnmpUser() string {
+	if nw == nil {
+		return ""
+	}
+	if nw.SnmpUser != "" {
+		return nw.SnmpUser
+	}
+	if strings.HasPrefix(strings.ToLower(nw.SnmpMode), "v3") {
+		return nw.User
+	}
+	return ""
+}
+
+// EffectiveSnmpPassword returns the dedicated SNMPv3 password if set, falling back to legacy Password.
+func (nw *NetworkEnt) EffectiveSnmpPassword() string {
+	if nw == nil {
+		return ""
+	}
+	if nw.SnmpPassword != "" {
+		return nw.SnmpPassword
+	}
+	if nw.SnmpUser == "" && strings.HasPrefix(strings.ToLower(nw.SnmpMode), "v3") {
+		return nw.Password
+	}
+	return ""
+}
+
+// MigrateNetworkAuth migrates legacy User/Password SNMPv3 fields on NetworkEnt into SnmpUser/SnmpPassword.
+// Returns true if any field was modified.
+func MigrateNetworkAuth(nw *NetworkEnt) bool {
+	if nw == nil {
+		return false
+	}
+	changed := false
+	if strings.HasPrefix(strings.ToLower(nw.SnmpMode), "v3") && nw.SnmpUser == "" && nw.User != "" {
+		nw.SnmpUser = nw.User
+		if nw.SnmpPassword == "" && nw.Password != "" {
+			nw.SnmpPassword = nw.Password
+		}
+		changed = true
+	}
+	if nw.SSHAuthMode == "" {
+		if nw.CredentialID != "" {
+			nw.SSHAuthMode = "profile"
+			changed = true
+		} else if nw.SSHUser != "" {
+			nw.SSHAuthMode = "custom"
+			changed = true
+		}
+	}
+	return changed
+}
+
+// UnmarshalJSON implements custom JSON unmarshaling to handle both snake_case and PascalCase fields.
+func (nw *NetworkEnt) UnmarshalJSON(data []byte) error {
+	type Alias NetworkEnt
+	aux := &struct {
+		SnakeSnmpMode     *string `json:"snmp_mode"`
+		SnakeSnmpPort     *int    `json:"snmp_port"`
+		SnakeSnmpUser     *string `json:"snmp_user"`
+		SnakeSnmpPassword *string `json:"snmp_password"`
+		SnakeSSHUser      *string `json:"ssh_user"`
+		SnakeSSHPassword  *string `json:"ssh_password"`
+		SnakeSSHAuthMode  *string `json:"ssh_auth_mode"`
+		SnakeCredentialID *string `json:"credential_id"`
+		SnakePublicKey    *string `json:"public_key"`
+		SnakeGNMIPort     *string `json:"gnmi_port"`
+		SnakeGNMIEncoding *string `json:"gnmi_encoding"`
+		SnakeGNMIUser     *string `json:"gnmi_user"`
+		SnakeGNMIPassword *string `json:"gnmi_password"`
+		SnakeArpWatch     *bool   `json:"arp_watch"`
+		SnakeHPorts       *int    `json:"h_ports"`
+		SnakeSystemID     *string `json:"system_id"`
+		SnakeManualLocked *bool   `json:"manual_locked"`
+		*Alias
+	}{
+		Alias: (*Alias)(nw),
+	}
+	if err := json.Unmarshal(data, aux); err != nil {
+		return err
+	}
+	if aux.SnakeSnmpMode != nil && nw.SnmpMode == "" {
+		nw.SnmpMode = *aux.SnakeSnmpMode
+	}
+	if aux.SnakeSnmpPort != nil && nw.SnmpPort == 0 {
+		nw.SnmpPort = *aux.SnakeSnmpPort
+	}
+	if aux.SnakeSnmpUser != nil && nw.SnmpUser == "" {
+		nw.SnmpUser = *aux.SnakeSnmpUser
+	}
+	if aux.SnakeSnmpPassword != nil && nw.SnmpPassword == "" {
+		nw.SnmpPassword = *aux.SnakeSnmpPassword
+	}
+	if aux.SnakeSSHUser != nil && nw.SSHUser == "" {
+		nw.SSHUser = *aux.SnakeSSHUser
+	}
+	if aux.SnakeSSHPassword != nil && nw.SSHPassword == "" {
+		nw.SSHPassword = *aux.SnakeSSHPassword
+	}
+	if aux.SnakeSSHAuthMode != nil && nw.SSHAuthMode == "" {
+		nw.SSHAuthMode = *aux.SnakeSSHAuthMode
+	}
+	if aux.SnakeCredentialID != nil && nw.CredentialID == "" {
+		nw.CredentialID = *aux.SnakeCredentialID
+	}
+	if aux.SnakePublicKey != nil && nw.PublicKey == "" {
+		nw.PublicKey = *aux.SnakePublicKey
+	}
+	if aux.SnakeGNMIPort != nil && nw.GNMIPort == "" {
+		nw.GNMIPort = *aux.SnakeGNMIPort
+	}
+	if aux.SnakeGNMIEncoding != nil && nw.GNMIEncoding == "" {
+		nw.GNMIEncoding = *aux.SnakeGNMIEncoding
+	}
+	if aux.SnakeGNMIUser != nil && nw.GNMIUser == "" {
+		nw.GNMIUser = *aux.SnakeGNMIUser
+	}
+	if aux.SnakeGNMIPassword != nil && nw.GNMIPassword == "" {
+		nw.GNMIPassword = *aux.SnakeGNMIPassword
+	}
+	if aux.SnakeArpWatch != nil && !nw.ArpWatch {
+		nw.ArpWatch = *aux.SnakeArpWatch
+	}
+	if aux.SnakeHPorts != nil && nw.HPorts == 0 {
+		nw.HPorts = *aux.SnakeHPorts
+	}
+	if aux.SnakeSystemID != nil && nw.SystemID == "" {
+		nw.SystemID = *aux.SnakeSystemID
+	}
+	if aux.SnakeManualLocked != nil && !nw.ManualLocked {
+		nw.ManualLocked = *aux.SnakeManualLocked
+	}
+	return nil
 }
 
 // DrawItemEnt represents drawing items (shapes, KPI cards, text) on the map.

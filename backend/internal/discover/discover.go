@@ -846,13 +846,13 @@ func (e *Engine) addFoundNode(ctx context.Context, dent *discoverInfoEnt, conf *
 	if dent.SysObjectID != "" {
 		if dent.SnmpConf != nil {
 			node.SnmpMode = dent.SnmpConf.SnmpMode
-			node.User = dent.SnmpConf.SnmpUser
-			node.Password = dent.SnmpConf.SnmpPassword
+			node.SnmpUser = dent.SnmpConf.SnmpUser
+			node.SnmpPassword = dent.SnmpConf.SnmpPassword
 			node.Community = dent.SnmpConf.Community
 		} else if mapConf != nil {
 			node.SnmpMode = mapConf.SnmpMode
-			node.User = mapConf.SnmpUser
-			node.Password = mapConf.SnmpPassword
+			node.SnmpUser = mapConf.SnmpUser
+			node.SnmpPassword = mapConf.SnmpPassword
 			node.Community = mapConf.Community
 		}
 		node.Icon = "hdd"
@@ -910,23 +910,23 @@ func (e *Engine) addFoundNode(ctx context.Context, dent *discoverInfoEnt, conf *
 
 	if conf.AddNetwork && isSwitch {
 		nw := &datastore.NetworkEnt{
-			Name:      node.Name,
-			IP:        node.IP,
-			NodeID:    node.ID,
-			X:         node.X + GRID,
-			Y:         node.Y,
-			SnmpMode:  node.SnmpMode,
-			Community: node.Community,
-			User:      node.User,
-			Password:  node.Password,
-			HPorts:    24,
-			Ports:     []datastore.PortEnt{},
+			Name:         node.Name,
+			IP:           node.IP,
+			NodeID:       node.ID,
+			X:            node.X + GRID,
+			Y:            node.Y,
+			SnmpMode:     node.SnmpMode,
+			Community:    node.Community,
+			SnmpUser:     node.EffectiveSnmpUser(),
+			SnmpPassword: node.EffectiveSnmpPassword(),
+			HPorts:       24,
+			Ports:        []datastore.PortEnt{},
 		}
 		if dent.SnmpConf != nil {
 			nw.SnmpMode = dent.SnmpConf.SnmpMode
 			nw.Community = dent.SnmpConf.Community
-			nw.User = dent.SnmpConf.SnmpUser
-			nw.Password = dent.SnmpConf.SnmpPassword
+			nw.SnmpUser = dent.SnmpConf.SnmpUser
+			nw.SnmpPassword = dent.SnmpConf.SnmpPassword
 		}
 		// Query ports via SNMP (LLDP and IF-MIB)
 		ports, err := topology.FetchNetworkPorts(ctx, nw, conf.Timeout, conf.Retry)
@@ -977,13 +977,13 @@ func (e *Engine) updateNode(ctx context.Context, n *datastore.NodeEnt, dent *dis
 	if dent.SysObjectID != "" {
 		if dent.SnmpConf != nil {
 			n.SnmpMode = dent.SnmpConf.SnmpMode
-			n.User = dent.SnmpConf.SnmpUser
-			n.Password = dent.SnmpConf.SnmpPassword
+			n.SnmpUser = dent.SnmpConf.SnmpUser
+			n.SnmpPassword = dent.SnmpConf.SnmpPassword
 			n.Community = dent.SnmpConf.Community
-		} else if n.User == "" && n.Community == "" && mapConf != nil {
+		} else if n.EffectiveSnmpUser() == "" && n.Community == "" && mapConf != nil {
 			n.SnmpMode = mapConf.SnmpMode
-			n.User = mapConf.SnmpUser
-			n.Password = mapConf.SnmpPassword
+			n.SnmpUser = mapConf.SnmpUser
+			n.SnmpPassword = mapConf.SnmpPassword
 			n.Community = mapConf.Community
 		}
 		if n.Icon == "desktop" {
@@ -1029,23 +1029,23 @@ func (e *Engine) updateNode(ctx context.Context, n *datastore.NodeEnt, dent *dis
 		}
 		if existingNet == nil {
 			newNet := &datastore.NetworkEnt{
-				Name:      n.Name,
-				IP:        n.IP,
-				NodeID:    n.ID,
-				X:         n.X + GRID,
-				Y:         n.Y,
-				SnmpMode:  n.SnmpMode,
-				Community: n.Community,
-				User:      n.User,
-				Password:  n.Password,
-				HPorts:    24,
-				Ports:     []datastore.PortEnt{},
+				Name:         n.Name,
+				IP:           n.IP,
+				NodeID:       n.ID,
+				X:            n.X + GRID,
+				Y:            n.Y,
+				SnmpMode:     n.SnmpMode,
+				Community:    n.Community,
+				SnmpUser:     n.EffectiveSnmpUser(),
+				SnmpPassword: n.EffectiveSnmpPassword(),
+				HPorts:       24,
+				Ports:        []datastore.PortEnt{},
 			}
 			if dent.SnmpConf != nil {
 				newNet.SnmpMode = dent.SnmpConf.SnmpMode
 				newNet.Community = dent.SnmpConf.Community
-				newNet.User = dent.SnmpConf.SnmpUser
-				newNet.Password = dent.SnmpConf.SnmpPassword
+				newNet.SnmpUser = dent.SnmpConf.SnmpUser
+				newNet.SnmpPassword = dent.SnmpConf.SnmpPassword
 			}
 			ports, err := topology.FetchNetworkPorts(ctx, newNet, conf.Timeout, conf.Retry)
 			if err == nil && len(ports) > 0 {
@@ -1060,8 +1060,8 @@ func (e *Engine) updateNode(ctx context.Context, n *datastore.NodeEnt, dent *dis
 			if dent.SnmpConf != nil {
 				existingNet.SnmpMode = dent.SnmpConf.SnmpMode
 				existingNet.Community = dent.SnmpConf.Community
-				existingNet.User = dent.SnmpConf.SnmpUser
-				existingNet.Password = dent.SnmpConf.SnmpPassword
+				existingNet.SnmpUser = dent.SnmpConf.SnmpUser
+				existingNet.SnmpPassword = dent.SnmpConf.SnmpPassword
 			}
 			ports, err := topology.FetchNetworkPorts(ctx, existingNet, conf.Timeout, conf.Retry)
 			if err == nil && len(ports) > 0 {

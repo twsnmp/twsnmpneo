@@ -17,6 +17,8 @@ export interface NodeEnt {
   vendor?: string;
   snmp_mode?: string;
   community?: string;
+  snmp_user?: string;
+  snmp_password?: string;
   user?: string;
   password?: string;
   addr_mode?: string;
@@ -24,6 +26,9 @@ export interface NodeEnt {
   auto_ack?: boolean;
   url?: string;
   ssh_user?: string;
+  ssh_password?: string;
+  ssh_auth_mode?: string;
+  credential_id?: string;
   public_key?: string;
   gnmi_port?: string;
   gnmi_encoding?: string;
@@ -43,6 +48,8 @@ export interface NodeEnt {
   X?: number;
   Y?: number;
   Descr?: string;
+  SnmpUser?: string;
+  SnmpPassword?: string;
   GNMIPort?: string;
   GNMIEncoding?: string;
   GNMIUser?: string;
@@ -51,6 +58,9 @@ export interface NodeEnt {
   AutoAck?: boolean;
   URL?: string;
   SSHUser?: string;
+  SSHPassword?: string;
+  SSHAuthMode?: string;
+  CredentialID?: string;
   PublicKey?: string;
   Loc?: string;
   manual_locked?: boolean;
@@ -231,9 +241,20 @@ export interface NetworkEnt {
   url?: string;
   snmp_mode?: string;
   community?: string;
+  snmp_user?: string;
+  snmp_password?: string;
   user?: string;
   password?: string;
   snmp_port?: number;
+  ssh_user?: string;
+  ssh_password?: string;
+  ssh_auth_mode?: string;
+  credential_id?: string;
+  public_key?: string;
+  gnmi_port?: string;
+  gnmi_encoding?: string;
+  gnmi_user?: string;
+  gnmi_password?: string;
   unmanaged?: boolean;
   arp_watch?: boolean;
   lldp?: boolean;
@@ -253,6 +274,17 @@ export interface NetworkEnt {
   URL?: string;
   SnmpMode?: string;
   Community?: string;
+  SnmpUser?: string;
+  SnmpPassword?: string;
+  SSHUser?: string;
+  SSHPassword?: string;
+  SSHAuthMode?: string;
+  CredentialID?: string;
+  PublicKey?: string;
+  GNMIPort?: string;
+  GNMIEncoding?: string;
+  GNMIUser?: string;
+  GNMIPassword?: string;
   User?: string;
   Password?: string;
   SnmpPort?: number;
@@ -752,8 +784,10 @@ export function normalizeNode(raw: any): NodeEnt {
   const x = typeof raw.x === 'number' ? raw.x : (typeof raw.X === 'number' ? raw.X : 300);
   const y = typeof raw.y === 'number' ? raw.y : (typeof raw.Y === 'number' ? raw.Y : 250);
   const descr = raw.descr || raw.Descr || '';
-  const snmp_mode = raw.snmp_mode || raw.SnmpMode || 'v2c';
-  const community = raw.community || raw.Community || 'public';
+  const snmp_mode = raw.snmp_mode ?? raw.SnmpMode ?? '';
+  const community = raw.community ?? raw.Community ?? '';
+  const snmp_user = raw.snmp_user || raw.SnmpUser || '';
+  const snmp_password = raw.snmp_password || raw.SnmpPassword || '';
   const user = raw.user || raw.User || '';
   const password = raw.password || raw.Password || '';
   const addr_mode = raw.addr_mode || raw.AddrMode || 'ip';
@@ -761,6 +795,9 @@ export function normalizeNode(raw: any): NodeEnt {
   const auto_ack = raw.auto_ack ?? raw.AutoAck ?? false;
   const url = raw.url || raw.URL || '';
   const ssh_user = raw.ssh_user || raw.SSHUser || '';
+  const ssh_password = raw.ssh_password || raw.SSHPassword || '';
+  const ssh_auth_mode = raw.ssh_auth_mode || raw.SSHAuthMode || '';
+  const credential_id = raw.credential_id || raw.CredentialID || '';
   const public_key = raw.public_key || raw.PublicKey || '';
   const gnmi_port = raw.gnmi_port || raw.GNMIPort || '';
   const gnmi_encoding = raw.gnmi_encoding || raw.GNMIEncoding || '';
@@ -783,6 +820,8 @@ export function normalizeNode(raw: any): NodeEnt {
     descr, Descr: descr,
     snmp_mode, SnmpMode: snmp_mode,
     community, Community: community,
+    snmp_user, SnmpUser: snmp_user,
+    snmp_password, SnmpPassword: snmp_password,
     user, User: user,
     password, Password: password,
     addr_mode, AddrMode: addr_mode,
@@ -790,6 +829,9 @@ export function normalizeNode(raw: any): NodeEnt {
     auto_ack, AutoAck: auto_ack,
     url, URL: url,
     ssh_user, SSHUser: ssh_user,
+    ssh_password, SSHPassword: ssh_password,
+    ssh_auth_mode, SSHAuthMode: ssh_auth_mode,
+    credential_id, CredentialID: credential_id,
     public_key, PublicKey: public_key,
     gnmi_port, GNMIPort: gnmi_port,
     gnmi_encoding, GNMIEncoding: gnmi_encoding,
@@ -857,12 +899,34 @@ export function normalizeNetwork(raw: any): NetworkEnt {
     SnmpMode: raw.snmp_mode || raw.SnmpMode || '',
     community: raw.community || raw.Community || '',
     Community: raw.community || raw.Community || '',
+    snmp_user: raw.snmp_user || raw.SnmpUser || '',
+    SnmpUser: raw.snmp_user || raw.SnmpUser || '',
+    snmp_password: raw.snmp_password || raw.SnmpPassword || '',
+    SnmpPassword: raw.snmp_password || raw.SnmpPassword || '',
     user: raw.user || raw.User || '',
     User: raw.user || raw.User || '',
     password: raw.password || raw.Password || '',
     Password: raw.password || raw.Password || '',
     snmp_port: raw.snmp_port || raw.SnmpPort || 0,
     SnmpPort: raw.snmp_port || raw.SnmpPort || 0,
+    ssh_user: raw.ssh_user || raw.SSHUser || '',
+    SSHUser: raw.ssh_user || raw.SSHUser || '',
+    ssh_password: raw.ssh_password || raw.SSHPassword || '',
+    SSHPassword: raw.ssh_password || raw.SSHPassword || '',
+    ssh_auth_mode: raw.ssh_auth_mode || raw.SSHAuthMode || '',
+    SSHAuthMode: raw.ssh_auth_mode || raw.SSHAuthMode || '',
+    credential_id: raw.credential_id || raw.CredentialID || '',
+    CredentialID: raw.credential_id || raw.CredentialID || '',
+    public_key: raw.public_key || raw.PublicKey || '',
+    PublicKey: raw.public_key || raw.PublicKey || '',
+    gnmi_port: raw.gnmi_port || raw.GNMIPort || '',
+    GNMIPort: raw.gnmi_port || raw.GNMIPort || '',
+    gnmi_encoding: raw.gnmi_encoding || raw.GNMIEncoding || '',
+    GNMIEncoding: raw.gnmi_encoding || raw.GNMIEncoding || '',
+    gnmi_user: raw.gnmi_user || raw.GNMIUser || '',
+    GNMIUser: raw.gnmi_user || raw.GNMIUser || '',
+    gnmi_password: raw.gnmi_password || raw.GNMIPassword || '',
+    GNMIPassword: raw.gnmi_password || raw.GNMIPassword || '',
     unmanaged: raw.unmanaged ?? raw.Unmanaged ?? false,
     Unmanaged: raw.unmanaged ?? raw.Unmanaged ?? false,
     arp_watch: raw.arp_watch ?? raw.ArpWatch ?? false,
@@ -1261,8 +1325,10 @@ export async function saveNode(node: Partial<NodeEnt>): Promise<NodeEnt> {
     X: typeof node.x === 'number' ? node.x : (typeof node.X === 'number' ? node.X : 300),
     Y: typeof node.y === 'number' ? node.y : (typeof node.Y === 'number' ? node.Y : 250),
     Descr: node.descr !== undefined ? node.descr : (node.Descr ?? ''),
-    SnmpMode: node.snmp_mode !== undefined ? node.snmp_mode : ((node as any).SnmpMode || 'v2c'),
-    Community: node.community !== undefined ? node.community : ((node as any).Community ?? 'public'),
+    SnmpMode: node.snmp_mode !== undefined ? node.snmp_mode : ((node as any).SnmpMode ?? ''),
+    Community: node.community !== undefined ? node.community : ((node as any).Community ?? ''),
+    SnmpUser: node.snmp_user !== undefined ? node.snmp_user : (node.SnmpUser ?? ''),
+    SnmpPassword: node.snmp_password !== undefined ? node.snmp_password : (node.SnmpPassword ?? ''),
     User: node.user !== undefined ? node.user : ((node as any).User ?? ''),
     Password: node.password !== undefined ? node.password : ((node as any).Password ?? ''),
     AddrMode: node.addr_mode !== undefined ? node.addr_mode : ((node as any).AddrMode || 'ip'),
@@ -1270,6 +1336,8 @@ export async function saveNode(node: Partial<NodeEnt>): Promise<NodeEnt> {
     AutoAck: node.auto_ack ?? node.AutoAck ?? false,
     URL: node.url !== undefined ? node.url : (node.URL ?? ''),
     SSHUser: node.ssh_user !== undefined ? node.ssh_user : (node.SSHUser ?? ''),
+    SSHPassword: node.ssh_password !== undefined ? node.ssh_password : (node.SSHPassword ?? ''),
+    SSHAuthMode: node.ssh_auth_mode !== undefined ? node.ssh_auth_mode : (node.SSHAuthMode ?? ''),
     PublicKey: node.public_key !== undefined ? node.public_key : (node.PublicKey ?? ''),
     CredentialID: (node as any).CredentialID !== undefined ? (node as any).CredentialID : ((node as any).credential_id ?? ''),
     Groups: (node as any).Groups !== undefined ? (node as any).Groups : ((node as any).groups ?? []),
@@ -1408,11 +1476,22 @@ export async function saveNetwork(net: Partial<NetworkEnt>): Promise<NetworkEnt>
     Y: typeof net.y === 'number' ? net.y : (typeof (net as any).Y === 'number' ? (net as any).Y : 150),
     W: typeof net.w === 'number' ? net.w : (typeof (net as any).W === 'number' ? (net as any).W : 420),
     H: typeof net.h === 'number' ? net.h : (typeof (net as any).H === 'number' ? (net as any).H : 90),
-    SnmpMode: (net as any).snmp_mode || (net as any).SnmpMode || '',
-    Community: (net as any).community || (net as any).Community || '',
-    User: (net as any).user || (net as any).User || '',
-    Password: (net as any).password || (net as any).Password || '',
-    SnmpPort: (net as any).snmp_port || (net as any).SnmpPort || 0,
+    SnmpMode: (net as any).snmp_mode !== undefined ? (net as any).snmp_mode : ((net as any).SnmpMode || ''),
+    Community: (net as any).community !== undefined ? (net as any).community : ((net as any).Community || ''),
+    SnmpUser: (net as any).snmp_user !== undefined ? (net as any).snmp_user : ((net as any).SnmpUser || ''),
+    SnmpPassword: (net as any).snmp_password !== undefined ? (net as any).snmp_password : ((net as any).SnmpPassword || ''),
+    User: (net as any).user !== undefined ? (net as any).user : ((net as any).User || ''),
+    Password: (net as any).password !== undefined ? (net as any).password : ((net as any).Password || ''),
+    SnmpPort: (net as any).snmp_port !== undefined ? (net as any).snmp_port : ((net as any).SnmpPort || 0),
+    SSHUser: (net as any).ssh_user !== undefined ? (net as any).ssh_user : ((net as any).SSHUser || ''),
+    SSHPassword: (net as any).ssh_password !== undefined ? (net as any).ssh_password : ((net as any).SSHPassword || ''),
+    SSHAuthMode: (net as any).ssh_auth_mode !== undefined ? (net as any).ssh_auth_mode : ((net as any).SSHAuthMode || ''),
+    CredentialID: (net as any).credential_id !== undefined ? (net as any).credential_id : ((net as any).CredentialID || ''),
+    PublicKey: (net as any).public_key !== undefined ? (net as any).public_key : ((net as any).PublicKey || ''),
+    GNMIPort: (net as any).gnmi_port !== undefined ? (net as any).gnmi_port : ((net as any).GNMIPort || ''),
+    GNMIEncoding: (net as any).gnmi_encoding !== undefined ? (net as any).gnmi_encoding : ((net as any).GNMIEncoding || ''),
+    GNMIUser: (net as any).gnmi_user !== undefined ? (net as any).gnmi_user : ((net as any).GNMIUser || ''),
+    GNMIPassword: (net as any).gnmi_password !== undefined ? (net as any).gnmi_password : ((net as any).GNMIPassword || ''),
     Unmanaged: (net as any).unmanaged ?? (net as any).Unmanaged ?? false,
     ArpWatch: (net as any).arp_watch ?? (net as any).ArpWatch ?? false,
     URL: (net as any).url || (net as any).URL || '',

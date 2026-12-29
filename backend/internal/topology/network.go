@@ -18,11 +18,13 @@ import (
 
 // GetSNMPAgentForNetwork creates and returns a configured GoSNMP agent for a NetworkEnt.
 func GetSNMPAgentForNetwork(n *datastore.NetworkEnt, timeoutSec, retries int) *gosnmp.GoSNMP {
-	if n == nil || n.IP == "" {
+	if n == nil || n.IP == "" || strings.EqualFold(n.SnmpMode, "none") {
 		return nil
 	}
+	snmpUser := n.EffectiveSnmpUser()
+	snmpPassword := n.EffectiveSnmpPassword()
 	if strings.HasPrefix(n.SnmpMode, "v3") {
-		if n.User == "" {
+		if snmpUser == "" {
 			return nil
 		}
 	} else {
@@ -58,53 +60,53 @@ func GetSNMPAgentForNetwork(n *datastore.NetworkEnt, timeoutSec, retries int) *g
 		agent.SecurityModel = gosnmp.UserSecurityModel
 		agent.MsgFlags = gosnmp.AuthNoPriv
 		agent.SecurityParameters = &gosnmp.UsmSecurityParameters{
-			UserName:                 n.User,
+			UserName:                 snmpUser,
 			AuthenticationProtocol:   gosnmp.SHA,
-			AuthenticationPassphrase: n.Password,
+			AuthenticationPassphrase: snmpPassword,
 		}
 	case "v3authpriv":
 		agent.Version = gosnmp.Version3
 		agent.SecurityModel = gosnmp.UserSecurityModel
 		agent.MsgFlags = gosnmp.AuthPriv
 		agent.SecurityParameters = &gosnmp.UsmSecurityParameters{
-			UserName:                 n.User,
+			UserName:                 snmpUser,
 			AuthenticationProtocol:   gosnmp.SHA,
-			AuthenticationPassphrase: n.Password,
+			AuthenticationPassphrase: snmpPassword,
 			PrivacyProtocol:          gosnmp.AES,
-			PrivacyPassphrase:        n.Password,
+			PrivacyPassphrase:        snmpPassword,
 		}
 	case "v3authprivex":
 		agent.Version = gosnmp.Version3
 		agent.SecurityModel = gosnmp.UserSecurityModel
 		agent.MsgFlags = gosnmp.AuthPriv
 		agent.SecurityParameters = &gosnmp.UsmSecurityParameters{
-			UserName:                 n.User,
+			UserName:                 snmpUser,
 			AuthenticationProtocol:   gosnmp.SHA256,
-			AuthenticationPassphrase: n.Password,
+			AuthenticationPassphrase: snmpPassword,
 			PrivacyProtocol:          gosnmp.AES256,
-			PrivacyPassphrase:        n.Password,
+			PrivacyPassphrase:        snmpPassword,
 		}
 	case "v3sha256aes128":
 		agent.Version = gosnmp.Version3
 		agent.SecurityModel = gosnmp.UserSecurityModel
 		agent.MsgFlags = gosnmp.AuthPriv
 		agent.SecurityParameters = &gosnmp.UsmSecurityParameters{
-			UserName:                 n.User,
+			UserName:                 snmpUser,
 			AuthenticationProtocol:   gosnmp.SHA256,
-			AuthenticationPassphrase: n.Password,
+			AuthenticationPassphrase: snmpPassword,
 			PrivacyProtocol:          gosnmp.AES,
-			PrivacyPassphrase:        n.Password,
+			PrivacyPassphrase:        snmpPassword,
 		}
 	case "v3sha512aes256":
 		agent.Version = gosnmp.Version3
 		agent.SecurityModel = gosnmp.UserSecurityModel
 		agent.MsgFlags = gosnmp.AuthPriv
 		agent.SecurityParameters = &gosnmp.UsmSecurityParameters{
-			UserName:                 n.User,
+			UserName:                 snmpUser,
 			AuthenticationProtocol:   gosnmp.SHA512,
-			AuthenticationPassphrase: n.Password,
+			AuthenticationPassphrase: snmpPassword,
 			PrivacyProtocol:          gosnmp.AES256,
-			PrivacyPassphrase:        n.Password,
+			PrivacyPassphrase:        snmpPassword,
 		}
 	}
 	return agent

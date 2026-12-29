@@ -34,23 +34,38 @@ func ResolveSSHConfig(ctx context.Context, store datastore.DataStore, node *data
 	if node == nil {
 		return nil, fmt.Errorf("node is nil")
 	}
-	user := node.SSHUser
-	password := node.Password
-	useSystemKey := true
-
-	if node.CredentialID != "" && store != nil {
-		if cred, err := store.GetCredential(ctx, node.CredentialID); err == nil && cred != nil {
-			if user == "" {
-				user = cred.SSHUser
-			}
-			if password == "" {
-				password = cred.Password
-			}
-			useSystemKey = cred.UseSystemKey || password == ""
+	authMode := strings.ToLower(strings.TrimSpace(node.SSHAuthMode))
+	if authMode == "" {
+		if node.CredentialID != "" {
+			authMode = "profile"
+		} else {
+			authMode = "custom"
 		}
 	}
-	if user == "" {
-		user = node.User
+
+	var user string
+	var password string
+	useSystemKey := true
+
+	if authMode == "profile" {
+		if node.CredentialID != "" && store != nil {
+			if cred, err := store.GetCredential(ctx, node.CredentialID); err == nil && cred != nil {
+				user = cred.SSHUser
+				password = cred.Password
+				useSystemKey = cred.UseSystemKey || password == ""
+			}
+		}
+	} else {
+		user = node.SSHUser
+		password = node.SSHPassword
+		// Legacy fallback only when SSHAuthMode has not been explicitly migrated/saved yet.
+		if node.SSHAuthMode == "" && password == "" {
+			password = node.Password
+		}
+		if node.SSHAuthMode == "" && user == "" {
+			user = node.User
+		}
+		useSystemKey = true
 	}
 	if user == "" {
 		user = "root"

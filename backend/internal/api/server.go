@@ -1546,8 +1546,13 @@ func NewServer(cfg Config) (*Server, error) {
 					existing.Vendor == n.Vendor &&
 					existing.SnmpMode == n.SnmpMode &&
 					existing.Community == n.Community &&
+					existing.SnmpUser == n.SnmpUser &&
+					existing.SnmpPassword == n.SnmpPassword &&
 					existing.User == n.User &&
 					existing.SSHUser == n.SSHUser &&
+					existing.SSHPassword == n.SSHPassword &&
+					existing.SSHAuthMode == n.SSHAuthMode &&
+					existing.CredentialID == n.CredentialID &&
 					existing.Password == n.Password &&
 					existing.GNMIPort == n.GNMIPort &&
 					existing.GNMIEncoding == n.GNMIEncoding &&
@@ -2336,9 +2341,11 @@ func NewServer(cfg Config) (*Server, error) {
 			} else {
 				// Preserve existing SNMP settings and port details if omitted in update
 				if old, err := cfg.Store.GetNetwork(c.Request().Context(), n.ID); err == nil && old != nil {
-					if n.Community == "" && old.Community != "" {
+					if n.Community == "" && n.SnmpMode == "" && (old.Community != "" || strings.HasPrefix(old.SnmpMode, "v3")) {
 						n.Community = old.Community
 						n.SnmpMode = old.SnmpMode
+						n.SnmpUser = old.EffectiveSnmpUser()
+						n.SnmpPassword = old.EffectiveSnmpPassword()
 						n.User = old.User
 						n.Password = old.Password
 					}
@@ -2363,12 +2370,14 @@ func NewServer(cfg Config) (*Server, error) {
 				}
 			}
 			// If still missing SNMP settings, fallback to corresponding node with same IP
-			if n.Community == "" && n.IP != "" {
+			if !strings.EqualFold(n.SnmpMode, "none") && n.Community == "" && !strings.HasPrefix(n.SnmpMode, "v3") && n.IP != "" {
 				if nodes, err := cfg.Store.ListNodes(c.Request().Context()); err == nil {
 					for _, nd := range nodes {
 						if nd.IP == n.IP && (nd.Community != "" || strings.HasPrefix(nd.SnmpMode, "v3")) {
 							n.Community = nd.Community
 							n.SnmpMode = nd.SnmpMode
+							n.SnmpUser = nd.EffectiveSnmpUser()
+							n.SnmpPassword = nd.EffectiveSnmpPassword()
 							n.User = nd.User
 							n.Password = nd.Password
 							if n.SnmpPort == 0 && nd.SnmpPort != 0 {
@@ -2380,7 +2389,7 @@ func NewServer(cfg Config) (*Server, error) {
 				}
 			}
 			// Auto-fetch configuration and ports via SNMP for managed networks without ports
-			if !n.Unmanaged && n.IP != "" && len(n.Ports) == 0 && net.ParseIP(n.IP) != nil {
+			if !n.Unmanaged && !strings.EqualFold(n.SnmpMode, "none") && n.IP != "" && len(n.Ports) == 0 && net.ParseIP(n.IP) != nil {
 				ports, err := topology.FetchNetworkPorts(c.Request().Context(), &n, 2, 0)
 				if err == nil && len(ports) > 0 {
 					n.Ports = ports
@@ -3404,7 +3413,8 @@ func NewServer(cfg Config) (*Server, error) {
 				}
 				nw = &datastore.NetworkEnt{
 					Name: node.Name, IP: node.IP, SnmpMode: node.SnmpMode,
-					Community: node.Community, User: node.User, Password: node.Password, SnmpPort: node.SnmpPort,
+					Community: node.Community, SnmpUser: node.EffectiveSnmpUser(), SnmpPassword: node.EffectiveSnmpPassword(),
+					User: node.User, Password: node.Password, SnmpPort: node.SnmpPort,
 				}
 			}
 			agent := topology.GetSNMPAgentForNetwork(nw, 2, 1)

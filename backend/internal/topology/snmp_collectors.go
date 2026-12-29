@@ -1154,18 +1154,20 @@ func (col *SwitchSNMPCollection) collectLLDPEvidence(walker SNMPWalker, nw *data
 
 		// Keep candidate unregistered network info for UI display if unresolved later
 		rn := &datastore.NetworkEnt{
-			Name:      r.sysName,
-			IP:        r.manIP,
-			SystemID:  r.chassisID,
-			Descr:     r.sysDesc,
-			SnmpMode:  nw.SnmpMode,
-			Community: nw.Community,
-			Password:  nw.Password,
-			User:      nw.User,
-			HPorts:    nw.HPorts,
-			Ports:     []datastore.PortEnt{},
-			X:         nw.X,
-			Y:         nw.Y + nw.H,
+			Name:         r.sysName,
+			IP:           r.manIP,
+			SystemID:     r.chassisID,
+			Descr:        r.sysDesc,
+			SnmpMode:     nw.SnmpMode,
+			Community:    nw.Community,
+			SnmpUser:     nw.EffectiveSnmpUser(),
+			SnmpPassword: nw.EffectiveSnmpPassword(),
+			Password:     nw.Password,
+			User:         nw.User,
+			HPorts:       nw.HPorts,
+			Ports:        []datastore.PortEnt{},
+			X:            nw.X,
+			Y:            nw.Y + nw.H,
 		}
 		col.UnregisteredNets = append(col.UnregisteredNets, rn)
 	}

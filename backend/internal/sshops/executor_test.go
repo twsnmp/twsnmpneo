@@ -171,3 +171,61 @@ func TestBatchExecuteCapsConcurrency(t *testing.T) {
 		t.Fatalf("expected 1 result, got %d", len(results))
 	}
 }
+
+func TestResolveSSHConfig_AuthModes(t *testing.T) {
+	store, err := bbolt.New(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatalf("bbolt: %v", err)
+	}
+	defer store.Close()
+
+	ctx := context.Background()
+	cred := &datastore.CredentialEnt{
+		ID:           "cred-1",
+		Name:         "Profile-A",
+		Type:         "ssh",
+		SSHUser:      "prof-user",
+		Password:     "prof-pass",
+		UseSystemKey: false,
+	}
+	if err := store.SaveCredential(ctx, cred); err != nil {
+		t.Fatalf("save cred: %v", err)
+	}
+
+	// 1. Profile mode uses profile user & ignores node SSHUser / User
+	nProfile := &datastore.NodeEnt{
+		ID:           "n-prof",
+		SSHAuthMode:  "profile",
+		CredentialID: "cred-1",
+		SSHUser:      "ignored-user",
+		User:         "general-user",
+	}
+	cfg, err := ResolveSSHConfig(ctx, store, nProfile, 0)
+	if err != nil {
+		t.Fatalf("ResolveSSHConfig profile: %v", err)
+	}
+	if cfg.User != "prof-user" {
+		t.Fatalf("expected profile user prof-user, got %q", cfg.User)
+	}
+
+	// 2. Custom mode uses node SSHUser/SSHPassword & ignores CredentialID / general User
+	nCustom := &datastore.NodeEnt{
+		ID:           "n-custom",
+		SSHAuthMode:  "custom",
+		SSHUser:      "custom-user",
+		SSHPassword:  "custom-pass",
+		CredentialID: "cred-1",
+		User:         "general-user",
+		Password:     "general-pass",
+	}
+	cfgCustom, err := ResolveSSHConfig(ctx, store, nCustom, 0)
+	if err != nil {
+		t.Fatalf("ResolveSSHConfig custom: %v", err)
+	}
+	if cfgCustom.User != "custom-user" {
+		t.Fatalf("expected custom user custom-user, got %q", cfgCustom.User)
+	}
+	if len(cfgCustom.Auth) < 2 {
+		t.Fatalf("expected system key + password auth methods in custom mode, got %d", len(cfgCustom.Auth))
+	}
+}

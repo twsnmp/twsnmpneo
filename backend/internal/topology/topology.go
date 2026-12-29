@@ -687,13 +687,15 @@ func GetFDBTable(ctx context.Context, store datastore.DataStore, nw *datastore.N
 // =============================================================================
 
 func inheritNetworkSNMPFromNode(ctx context.Context, store datastore.DataStore, nw *datastore.NetworkEnt, allNodes []*datastore.NodeEnt) {
-	if nw == nil || (nw.Community != "" || strings.HasPrefix(nw.SnmpMode, "v3")) {
+	if nw == nil || strings.EqualFold(nw.SnmpMode, "none") || (nw.Community != "" || strings.HasPrefix(nw.SnmpMode, "v3")) {
 		return
 	}
 	for _, nd := range allNodes {
 		if nd != nil && nd.IP == nw.IP && (nd.Community != "" || strings.HasPrefix(nd.SnmpMode, "v3")) {
 			nw.Community = nd.Community
 			nw.SnmpMode = nd.SnmpMode
+			nw.SnmpUser = nd.EffectiveSnmpUser()
+			nw.SnmpPassword = nd.EffectiveSnmpPassword()
 			nw.User = nd.User
 			nw.Password = nd.Password
 			if nw.NodeID == "" {
@@ -732,11 +734,13 @@ func collectOneSNMPNode(nd *datastore.NodeEnt, now int64) (*SwitchSNMPCollection
 		Name:      nd.Name,
 		IP:        nd.IP,
 		NodeID:    nd.ID,
-		SnmpMode:  nd.SnmpMode,
-		Community: nd.Community,
-		User:      nd.User,
-		Password:  nd.Password,
-		SnmpPort:  nd.SnmpPort,
+		SnmpMode:     nd.SnmpMode,
+		Community:    nd.Community,
+		SnmpUser:     nd.EffectiveSnmpUser(),
+		SnmpPassword: nd.EffectiveSnmpPassword(),
+		User:         nd.User,
+		Password:     nd.Password,
+		SnmpPort:     nd.SnmpPort,
 	}
 	agent := GetSNMPAgentForNetwork(tmpNet, 2, 0)
 	if agent == nil {

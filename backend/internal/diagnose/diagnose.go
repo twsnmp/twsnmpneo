@@ -119,6 +119,61 @@ func DiagnoseNode(ctx context.Context, node *datastore.NodeEnt) *NodeDiagnoseRes
 		}
 		if snmpMode == "v1" {
 			agent.Version = gosnmp.Version1
+		} else if strings.HasPrefix(snmpMode, "v3") {
+			snmpUser := node.EffectiveSnmpUser()
+			snmpPassword := node.EffectiveSnmpPassword()
+			agent.Version = gosnmp.Version3
+			agent.SecurityModel = gosnmp.UserSecurityModel
+			switch snmpMode {
+			case "v3auth":
+				agent.MsgFlags = gosnmp.AuthNoPriv
+				agent.SecurityParameters = &gosnmp.UsmSecurityParameters{
+					UserName:                 snmpUser,
+					AuthenticationProtocol:   gosnmp.SHA,
+					AuthenticationPassphrase: snmpPassword,
+				}
+			case "v3authpriv":
+				agent.MsgFlags = gosnmp.AuthPriv
+				agent.SecurityParameters = &gosnmp.UsmSecurityParameters{
+					UserName:                 snmpUser,
+					AuthenticationProtocol:   gosnmp.SHA,
+					AuthenticationPassphrase: snmpPassword,
+					PrivacyProtocol:          gosnmp.AES,
+					PrivacyPassphrase:        snmpPassword,
+				}
+			case "v3authprivex":
+				agent.MsgFlags = gosnmp.AuthPriv
+				agent.SecurityParameters = &gosnmp.UsmSecurityParameters{
+					UserName:                 snmpUser,
+					AuthenticationProtocol:   gosnmp.SHA256,
+					AuthenticationPassphrase: snmpPassword,
+					PrivacyProtocol:          gosnmp.AES256,
+					PrivacyPassphrase:        snmpPassword,
+				}
+			case "v3sha256aes128":
+				agent.MsgFlags = gosnmp.AuthPriv
+				agent.SecurityParameters = &gosnmp.UsmSecurityParameters{
+					UserName:                 snmpUser,
+					AuthenticationProtocol:   gosnmp.SHA256,
+					AuthenticationPassphrase: snmpPassword,
+					PrivacyProtocol:          gosnmp.AES,
+					PrivacyPassphrase:        snmpPassword,
+				}
+			case "v3sha512aes256":
+				agent.MsgFlags = gosnmp.AuthPriv
+				agent.SecurityParameters = &gosnmp.UsmSecurityParameters{
+					UserName:                 snmpUser,
+					AuthenticationProtocol:   gosnmp.SHA512,
+					AuthenticationPassphrase: snmpPassword,
+					PrivacyProtocol:          gosnmp.AES256,
+					PrivacyPassphrase:        snmpPassword,
+				}
+			default:
+				agent.MsgFlags = gosnmp.NoAuthNoPriv
+				agent.SecurityParameters = &gosnmp.UsmSecurityParameters{
+					UserName: snmpUser,
+				}
+			}
 		}
 		startSNMP := time.Now()
 		if err := agent.Connect(); err != nil {

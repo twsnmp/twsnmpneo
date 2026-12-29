@@ -549,10 +549,10 @@ func (s *MCPServer) buildSNMPAgent(ctx context.Context, target, nodeID, comm, us
 			comm = node.Community
 		}
 		if user == "" {
-			user = node.User
+			user = node.EffectiveSnmpUser()
 		}
 		if pass == "" {
-			pass = node.Password
+			pass = node.EffectiveSnmpPassword()
 		}
 		if mode == "" {
 			mode = node.SnmpMode

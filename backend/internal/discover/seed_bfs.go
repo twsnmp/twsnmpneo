@@ -331,8 +331,8 @@ func (e *Engine) scanSingleIP(ctx context.Context, ipStr string, conf *datastore
 			return &datastore.SnmpConfEnt{
 				SnmpMode:     existingNode.SnmpMode,
 				Community:    existingNode.Community,
-				SnmpUser:     existingNode.User,
-				SnmpPassword: existingNode.Password,
+				SnmpUser:     existingNode.EffectiveSnmpUser(),
+				SnmpPassword: existingNode.EffectiveSnmpPassword(),
 			}
 		}
 		return nil

@@ -129,10 +129,13 @@ export const getAddrModeName = (val: string): string => {
 };
 
 export const snmpModeList = [
-  { name: 'SNMPv2c', value: 'v2c' },
-  { name: 'SNMPv3 (AuthNoPriv)', value: 'v3auth' },
-  { name: 'SNMPv3 (AuthPriv)', value: 'v3authpriv' },
   { name: 'SNMPv1', value: 'v1' },
+  { name: 'SNMPv2c', value: 'v2c' },
+  { name: 'SNMPv3 (AuthNoPriv / SHA)', value: 'v3auth' },
+  { name: 'SNMPv3 (AuthPriv / SHA-AES)', value: 'v3authpriv' },
+  { name: 'SNMPv3 (AuthPriv / SHA256-AES256)', value: 'v3authprivex' },
+  { name: 'SNMPv3 (AuthPriv / SHA256-AES128)', value: 'v3sha256aes128' },
+  { name: 'SNMPv3 (AuthPriv / SHA512-AES256)', value: 'v3sha512aes256' },
 ];
 
 export interface IconEnt {
