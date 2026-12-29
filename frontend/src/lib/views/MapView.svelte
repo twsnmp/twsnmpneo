@@ -18,6 +18,7 @@
     setEditDrawItems,
     isMapInteracting,
     getMapMutationGen,
+    setMapLayerFilter,
   } from "../map/map";
   import NodeDialog from "../components/NodeDialog.svelte";
   import NetworkDialog from "../components/NetworkDialog.svelte";
@@ -54,6 +55,8 @@
     deleteDrawItem,
     copyDrawItem,
     deleteLine,
+    approveLine,
+    rejectLine,
     checkAllPollings,
     checkNodePollings,
     sendWol,
@@ -177,6 +180,12 @@
   let toastMessage = $state("");
   let toastTimer: any = null;
   let showAutoLayoutSubmenu = $state(false);
+  let activeLayer = $state("all");
+
+  const handleLayerChange = (layer: string) => {
+    activeLayer = layer;
+    setMapLayerFilter(layer);
+  };
 
   // Edit mode & node info state
   let editDrawItems = $state(false);
@@ -854,6 +863,24 @@
     return p ? `${p.name || (p as any).Name} (${p.type || (p as any).Type})` : pollingId;
   };
 
+  const handleApproveTargetLine = async () => {
+    const target = contextTargetLine;
+    showContextMenu = false;
+    const lid = target?.id || (target as any)?.ID;
+    if (!lid) return;
+    await approveLine(lid).catch(console.error);
+    await reloadAllData();
+  };
+
+  const handleRejectTargetLine = async () => {
+    const target = contextTargetLine;
+    showContextMenu = false;
+    const lid = target?.id || (target as any)?.ID;
+    if (!lid) return;
+    await rejectLine(lid).catch(console.error);
+    await reloadAllData();
+  };
+
   const handleEditTargetLine = () => {
     if (contextTargetLine) {
       selectedLine = { ...contextTargetLine };
@@ -1001,9 +1028,23 @@
       </button>
     </div>
 
-    <!-- Bottom-right Floating Map Controls (Zoom In, Zoom Out) -->
+    <!-- Bottom-right Floating Map Controls (Layer Filter, Zoom In, Zoom Out) -->
     <div class="absolute bottom-4 right-4 z-20 flex flex-col items-end gap-2">
       <div class="flex items-center gap-1.5">
+        <select
+          data-testid="map-layer-select"
+          aria-label={$_('map.layer.label')}
+          value={activeLayer}
+          onchange={(e) => handleLayerChange((e.currentTarget as HTMLSelectElement).value)}
+          class="h-9 rounded-xl border border-slate-300 dark:border-slate-700 bg-white/90 dark:bg-slate-900/90 px-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 shadow-md dark:shadow-xl hover:border-cyan-500/50 focus:border-cyan-500 focus:outline-none backdrop-blur-md cursor-pointer"
+        >
+          <option value="all">{$_('map.layer.all')}</option>
+          <option value="l2_physical">{$_('map.layer.l2')}</option>
+          <option value="l3_logical">{$_('map.layer.l3')}</option>
+          <option value="flow">{$_('map.layer.flow')}</option>
+          <option value="otel">{$_('map.layer.otel')}</option>
+          <option value="wireless">{$_('map.layer.wireless')}</option>
+        </select>
         <button
           data-testid="map-zoom-in"
           onclick={() => zoom(true)}
@@ -1219,6 +1260,18 @@
         {@const lineInfoPid = contextTargetLine.polling_id || (contextTargetLine as any).PollingID || ""}
         {@const lineNid1 = contextTargetLine.node_id1 || (contextTargetLine as any).NodeID1 || ""}
         {@const lineNid2 = contextTargetLine.node_id2 || (contextTargetLine as any).NodeID2 || ""}
+        {@const lineStatus = (contextTargetLine.status || (contextTargetLine as any).Status || "").toLowerCase()}
+        {#if !authStore.isReadonly && lineStatus === "pending"}
+          <button onclick={handleApproveTargetLine} class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-500/15 font-medium">
+            <Check class="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+            {$_('line.context.approve')}
+          </button>
+          <button onclick={handleRejectTargetLine} class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-500/15 font-medium">
+            <X class="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+            {$_('line.context.reject')}
+          </button>
+          <div class="my-1 border-t border-slate-200 dark:border-slate-800"></div>
+        {/if}
         {#if !authStore.isReadonly}
           <button onclick={handleEditTargetLine} class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium">
             <Edit3 class="h-3.5 w-3.5 text-cyan-500" />
@@ -1340,6 +1393,14 @@
                 >
                   <FolderTree class="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
                   <span>{$_('map.autoLayout.categorized')}</span>
+                </button>
+                <!-- VLAN/サブネット クラスタ型 (VLAN Cluster) -->
+                <button
+                  onclick={() => handleRunAutoLayout(4)}
+                  class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800"
+                >
+                  <Layers class="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
+                  <span>{$_('map.autoLayout.vlanCluster')}</span>
                 </button>
                 <!-- グリッド整列... (Grid align) -->
                 <button

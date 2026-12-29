@@ -49,6 +49,10 @@
   let conf = $state<DiscoverConfEnt>({
     StartIP: "",
     EndIP: "",
+    Mode: "range",
+    SeedIPs: [],
+    MaxHops: 3,
+    AllowedCIDRs: [],
     Timeout: 1,
     Retry: 1,
     X: 0,
@@ -63,6 +67,9 @@
     AutoLayout: 0,
     SnmpConfigs: [],
   });
+
+  let seedIPsText = $state("");
+  let allowedCIDRsText = $state("");
 
   let stats = $state<DiscoverStat>({
     Running: false,
@@ -128,10 +135,16 @@
       if (dc) {
         conf = {
           ...dc,
+          Mode: dc.Mode || "range",
+          MaxHops: dc.MaxHops || 3,
+          SeedIPs: dc.SeedIPs || [],
+          AllowedCIDRs: dc.AllowedCIDRs || [],
           X: posX,
           Y: posY,
           SnmpConfigs: dc.SnmpConfigs || [],
         };
+        seedIPsText = (dc.SeedIPs || []).join(", ");
+        allowedCIDRsText = (dc.AllowedCIDRs || []).join(", ");
       }
       const isRunning = await updateDiscover();
       if (isRunning) {
@@ -166,12 +179,62 @@
     }
   });
 
+  const parseCSVTokens = (raw: string): string[] =>
+    raw
+      .split(/[\s,]+/)
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0);
+
+  let allowedCIDRError = $state("");
+
+  const isValidCIDRToken = (tok: string): boolean => {
+    const ipv4 = tok.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?:\/(\d{1,2}))?$/);
+    if (ipv4) {
+      for (let i = 1; i <= 4; i++) {
+        const oct = Number(ipv4[i]);
+        if (oct < 0 || oct > 255) return false;
+      }
+      if (ipv4[5] !== undefined) {
+        const prefix = Number(ipv4[5]);
+        return prefix >= 0 && prefix <= 32;
+      }
+      return true;
+    }
+    if (tok.includes(":")) {
+      const parts = tok.split("/");
+      if (parts.length === 1) return parts[0].length > 0;
+      if (parts.length === 2) {
+        const prefix = Number(parts[1]);
+        return Number.isInteger(prefix) && prefix >= 0 && prefix <= 128 && parts[0].length > 0;
+      }
+    }
+    return false;
+  };
+
+  const validateAllowedCIDRs = (raw: string): string => {
+    const tokens = parseCSVTokens(raw || "");
+    const invalid = tokens.filter((t) => !isValidCIDRToken(t));
+    return invalid.join(", ");
+  };
+
   const handleStart = async () => {
     conf.Timeout = Number(conf.Timeout) || 1;
     conf.Retry = Number(conf.Retry) || 1;
     conf.AutoLine = Number(conf.AutoLine) || 0;
     conf.AutoLayout = Number(conf.AutoLayout) || 0;
+    conf.MaxHops = Number(conf.MaxHops) || 3;
+    conf.SeedIPs = parseCSVTokens(seedIPsText);
+    conf.AllowedCIDRs = parseCSVTokens(allowedCIDRsText);
     conf.SnmpConfigs = conf.SnmpConfigs || [];
+
+    if (conf.Mode === "seed_bfs") {
+      const invalid = validateAllowedCIDRs(allowedCIDRsText);
+      if (invalid) {
+        allowedCIDRError = invalid;
+        return;
+      }
+      allowedCIDRError = "";
+    }
 
     try {
       const res = await startDiscover(conf);
@@ -426,33 +489,108 @@
       {:else}
         <!-- Form Settings View -->
         <form class="space-y-4" onsubmit={(e) => { e.preventDefault(); handleStart(); }}>
-          <!-- Start IP & End IP -->
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label for="start-ip" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                {$_("Discover.StartIP") || "Start IP"}
-              </label>
-              <input
-                id="start-ip"
-                type="text"
-                bind:value={conf.StartIP}
-                placeholder="192.168.1.0"
-                class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 font-mono"
-              />
-            </div>
-            <div>
-              <label for="end-ip" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                {$_("Discover.EndIP") || "End IP"}
-              </label>
-              <input
-                id="end-ip"
-                type="text"
-                bind:value={conf.EndIP}
-                placeholder="192.168.1.254"
-                class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 font-mono"
-              />
+          <!-- Discovery Mode Switcher -->
+          <div class="flex items-center gap-2">
+            <span class="text-xs font-semibold text-slate-700 dark:text-slate-300">
+              {$_("Discover.Mode") || "Discovery Mode"}:
+            </span>
+            <div class="inline-flex rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-0.5 text-xs font-semibold">
+              <button
+                type="button"
+                onclick={() => (conf.Mode = "range")}
+                class="rounded-lg px-3 py-1 transition-colors cursor-pointer {(conf.Mode || 'range') === 'range'
+                  ? 'bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'}"
+              >
+                {$_("Discover.ModeRange") || "IP Range"}
+              </button>
+              <button
+                type="button"
+                onclick={() => (conf.Mode = "seed_bfs")}
+                class="rounded-lg px-3 py-1 transition-colors cursor-pointer {conf.Mode === 'seed_bfs'
+                  ? 'bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'}"
+              >
+                {$_("Discover.ModeSeedBFS") || "Seed BFS (Recursive)"}
+              </button>
             </div>
           </div>
+
+          {#if conf.Mode === "seed_bfs"}
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div class="md:col-span-2">
+                <label for="seed-ips" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                  {$_("Discover.SeedIPs") || "Seed Router / Switch IPs"}
+                </label>
+                <input
+                  id="seed-ips"
+                  type="text"
+                  bind:value={seedIPsText}
+                  placeholder="10.0.0.1, 192.168.1.1"
+                  class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 font-mono"
+                />
+              </div>
+              <div>
+                <label for="max-hops" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                  {$_("Discover.MaxHops") || "Max Hops"}
+                </label>
+                <input
+                  id="max-hops"
+                  type="number"
+                  min="1"
+                  max="10"
+                  bind:value={conf.MaxHops}
+                  class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 font-mono"
+                />
+              </div>
+            </div>
+            <div>
+              <label for="allowed-cidrs" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                {$_("Discover.AllowedCIDRs") || "Allowed CIDRs (Safety Boundary, optional)"}
+              </label>
+              <input
+                id="allowed-cidrs"
+                type="text"
+                bind:value={allowedCIDRsText}
+                oninput={() => { allowedCIDRError = validateAllowedCIDRs(allowedCIDRsText); }}
+                placeholder="10.0.0.0/16, 192.168.0.0/16"
+                class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 font-mono"
+              />
+              {#if allowedCIDRError}
+                <p class="mt-1 text-xs text-red-600 dark:text-red-400">
+                  {$_("Discover.InvalidAllowedCIDRs") || "Invalid CIDR syntax"}: <span class="font-mono">{allowedCIDRError}</span>
+                </p>
+              {/if}
+            </div>
+          {:else}
+            <!-- Start IP & End IP -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label for="start-ip" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                  {$_("Discover.StartIP") || "Start IP"}
+                </label>
+                <input
+                  id="start-ip"
+                  type="text"
+                  bind:value={conf.StartIP}
+                  placeholder="192.168.1.0"
+                  class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 font-mono"
+                />
+              </div>
+              <div>
+                <label for="end-ip" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                  {$_("Discover.EndIP") || "End IP"}
+                </label>
+                <input
+                  id="end-ip"
+                  type="text"
+                  bind:value={conf.EndIP}
+                  placeholder="192.168.1.254"
+                  class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 font-mono"
+                />
+              </div>
+            </div>
+          {/if}
 
           <!-- Timeout & Retry -->
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -570,6 +708,7 @@
                 <option value={1}>{$_("Discover.AutoLayoutHierarchical") || "Hierarchical (Tree)"}</option>
                 <option value={2}>{$_("Discover.AutoLayoutCluster") || "Cluster (Hub & Spoke)"}</option>
                 <option value={3}>{$_("Discover.AutoLayoutCategorized") || "Categorized (Device Type)"}</option>
+                <option value={4}>{$_("Discover.AutoLayoutVLANCluster") || "VLAN / Subnet Cluster"}</option>
               </select>
             </div>
           </div>

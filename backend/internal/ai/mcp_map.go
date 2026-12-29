@@ -1861,4 +1861,61 @@ func (s *MCPServer) registerMapTools(server *mcp.Server) {
 			"diff":        topology.ComputeDiff(&fromGraph, toGraph),
 		})
 	})
+
+	// 27. get_topology_candidates
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "get_topology_candidates",
+		Description: "Discover candidate topology links with fused confidence scores, layers (l2_physical, l3_logical, flow, otel, wireless), and supporting evidences",
+	}, func(ctx context.Context, req *mcp.CallToolRequest, args struct {
+		IncludeActive bool   `json:"include_active,omitempty" jsonschema:"Run active SNMP discovery in addition to passive Flow/twagentneo/OTel/WiFi sources (default false)"`
+		Layer         string `json:"layer,omitempty" jsonschema:"Optional layer filter: l2_physical, l3_logical, flow, otel, wireless, or all"`
+	}) (*mcp.CallToolResult, any, error) {
+		if s.store == nil {
+			return jsonResult([]topology.NeighborLineEnt{})
+		}
+		var lines []topology.NeighborLineEnt
+		if passive, err := topology.FindPassiveTopology(ctx, s.store); err == nil {
+			lines = append(lines, passive...)
+		}
+		if args.IncludeActive {
+			if active, err := topology.FindAllTopology(ctx, s.store); err == nil && active != nil {
+				lines = append(lines, active.Lines...)
+			}
+		}
+		layerFilter := strings.ToLower(strings.TrimSpace(args.Layer))
+		if layerFilter != "" && layerFilter != "all" {
+			filtered := make([]topology.NeighborLineEnt, 0, len(lines))
+			for _, l := range lines {
+				ll := strings.ToLower(strings.TrimSpace(l.Layer))
+				if ll == "" {
+					ll = string(topology.LayerL2Physical)
+				}
+				if ll == layerFilter {
+					filtered = append(filtered, l)
+				}
+			}
+			lines = filtered
+		}
+		return jsonResult(map[string]any{
+			"count":      len(lines),
+			"candidates": lines,
+		})
+	})
+
+	// 28. approve_topology_links
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "approve_topology_links",
+		Description: "Approve and connect one or more candidate topology links onto the map (respecting ManualLocked lines)",
+	}, func(ctx context.Context, req *mcp.CallToolRequest, args struct {
+		Links []datastore.LineEnt `json:"links" jsonschema:"Candidate LineEnt entries to approve and save onto the topology map"`
+	}) (*mcp.CallToolResult, any, error) {
+		if s.store == nil {
+			return jsonResult(map[string]any{"connected": 0})
+		}
+		count, err := topology.ConnectCandidateLines(ctx, s.store, args.Links)
+		if err != nil {
+			return nil, nil, err
+		}
+		return jsonResult(map[string]any{"connected": count})
+	})
 }

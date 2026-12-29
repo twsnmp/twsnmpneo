@@ -65,6 +65,7 @@ type NodeEnt struct {
 	AutoAck      bool   `json:"AutoAck"`
 	Loc          string `json:"Loc"`
 	SnmpPort     int    `json:"SnmpPort"`
+	ManualLocked bool   `json:"ManualLocked,omitempty"`
 }
 
 // UnmarshalJSON implements custom JSON unmarshaling to seamlessly handle both snake_case
@@ -83,12 +84,16 @@ func (n *NodeEnt) UnmarshalJSON(data []byte) error {
 		SnakeGNMIUser     *string `json:"gnmi_user"`
 		SnakeGNMIPassword *string `json:"gnmi_password"`
 		SnakeLoc          *string `json:"loc"`
+		SnakeManualLocked *bool   `json:"manual_locked"`
 		*Alias
 	}{
 		Alias: (*Alias)(n),
 	}
 	if err := json.Unmarshal(data, aux); err != nil {
 		return err
+	}
+	if aux.SnakeManualLocked != nil {
+		n.ManualLocked = *aux.SnakeManualLocked
 	}
 	if aux.SnakeLoc != nil {
 		n.Loc = *aux.SnakeLoc
@@ -139,10 +144,17 @@ type LineEnt struct {
 	Width       int     `json:"Width"`
 	State       string  `json:"State"`
 	Info        string  `json:"Info"`
-	PollingInfo string  `json:"PollingInfo,omitempty"`
-	Bps         float64 `json:"Bps,omitempty"`
-	FlowDir     int     `json:"FlowDir,omitempty"`
-	Port        string  `json:"Port"`
+	PollingInfo     string   `json:"PollingInfo,omitempty"`
+	Bps             float64  `json:"Bps,omitempty"`
+	FlowDir         int      `json:"FlowDir,omitempty"`
+	Port            string   `json:"Port"`
+	Layer           string   `json:"Layer,omitempty"`
+	ConfidenceScore float64  `json:"ConfidenceScore,omitempty"`
+	Origin          string   `json:"Origin,omitempty"`
+	Status          string   `json:"Status,omitempty"` // ""|"confirmed"|"pending"|"rejected"
+	ManualLocked    bool     `json:"ManualLocked,omitempty"`
+	LAGMembers      []string `json:"LAGMembers,omitempty"`
+	VLANs           []int    `json:"VLANs,omitempty"`
 }
 
 // PortEnt represents a port within a NetworkEnt.
@@ -158,27 +170,29 @@ type PortEnt struct {
 
 // NetworkEnt represents a network cloud or switch segment.
 type NetworkEnt struct {
-	ID        string    `json:"ID"`
-	Name      string    `json:"Name"`
-	Descr     string    `json:"Descr"`
-	IP        string    `json:"IP"`
-	SnmpMode  string    `json:"SnmpMode"`
-	Community string    `json:"Community"`
-	User      string    `json:"User"`
-	Password  string    `json:"Password"`
-	SnmpPort  int       `json:"SnmpPort"`
-	URL       string    `json:"URL"`
-	ArpWatch  bool      `json:"ArpWatch"`
-	Unmanaged bool      `json:"Unmanaged"`
-	HPorts    int       `json:"HPorts"`
-	X         int       `json:"X"`
-	Y         int       `json:"Y"`
-	W         int       `json:"W"`
-	H         int       `json:"H"`
-	SystemID  string    `json:"SystemID"`
-	Error     string    `json:"Error"`
-	LLDP      bool      `json:"LLDP"`
-	Ports     []PortEnt `json:"Ports"`
+	ID           string    `json:"ID"`
+	Name         string    `json:"Name"`
+	Descr        string    `json:"Descr"`
+	IP           string    `json:"IP"`
+	NodeID       string    `json:"NodeID,omitempty"`
+	SnmpMode     string    `json:"SnmpMode"`
+	Community    string    `json:"Community"`
+	User         string    `json:"User"`
+	Password     string    `json:"Password"`
+	SnmpPort     int       `json:"SnmpPort"`
+	URL          string    `json:"URL"`
+	ArpWatch     bool      `json:"ArpWatch"`
+	Unmanaged    bool      `json:"Unmanaged"`
+	ManualLocked bool      `json:"ManualLocked,omitempty"`
+	HPorts       int       `json:"HPorts"`
+	X            int       `json:"X"`
+	Y            int       `json:"Y"`
+	W            int       `json:"W"`
+	H            int       `json:"H"`
+	SystemID     string    `json:"SystemID"`
+	Error        string    `json:"Error"`
+	LLDP         bool      `json:"LLDP"`
+	Ports        []PortEnt `json:"Ports"`
 }
 
 // DrawItemEnt represents drawing items (shapes, KPI cards, text) on the map.
@@ -510,9 +524,10 @@ const (
 // AutoLayout constants
 const (
 	AutoLayoutNone         = 0 // Sequential Grid (Default)
-	AutoLayoutHierarchical = 1 // Hierarchical (Tree)
+	AutoLayoutHierarchical = 1 // Hierarchical (Multi-Tier Tree)
 	AutoLayoutCluster      = 2 // Cluster (Hub & Spoke)
 	AutoLayoutCategorized  = 3 // Categorized (By device type)
+	AutoLayoutVLANCluster  = 4 // VLAN / Subnet Cluster
 )
 
 // SnmpConfEnt represents candidate SNMP configuration for discovery.
@@ -527,6 +542,10 @@ type SnmpConfEnt struct {
 type DiscoverConfEnt struct {
 	StartIP      string        `json:"StartIP"`
 	EndIP        string        `json:"EndIP"`
+	Mode         string        `json:"Mode,omitempty"`         // "" | "range" | "seed_bfs"
+	SeedIPs      []string      `json:"SeedIPs,omitempty"`      // Seed router/core switch IPs for BFS
+	MaxHops      int           `json:"MaxHops,omitempty"`      // Max BFS hop depth (default 3, max 10)
+	AllowedCIDRs []string      `json:"AllowedCIDRs,omitempty"` // Safety boundary CIDRs for BFS
 	Timeout      int           `json:"Timeout"`
 	Retry        int           `json:"Retry"`
 	X            int           `json:"X"`

@@ -364,4 +364,81 @@ func registerTopologyRoutes(apiGroup *echo.Group, store datastore.DataStore) {
 			"diff": diff,
 		})
 	})
+
+	// GET /api/topology/evidences?layer=l2_physical|l3_logical|flow|otel|wireless&include_active=true|false
+	apiGroup.GET("/topology/evidences", func(c echo.Context) error {
+		ctx := c.Request().Context()
+		layerFilter := strings.ToLower(strings.TrimSpace(c.QueryParam("layer")))
+		includeActive := strings.EqualFold(c.QueryParam("include_active"), "true") || c.QueryParam("include_active") == "1"
+
+		var lines []topology.NeighborLineEnt
+		if passive, err := topology.FindPassiveTopology(ctx, store); err == nil {
+			lines = append(lines, passive...)
+		}
+		if includeActive {
+			if activeResp, err := topology.FindAllTopology(ctx, store); err == nil && activeResp != nil {
+				lines = append(lines, activeResp.Lines...)
+			}
+		}
+		if layerFilter != "" && layerFilter != "all" {
+			filtered := make([]topology.NeighborLineEnt, 0, len(lines))
+			for _, l := range lines {
+				lLayer := strings.ToLower(strings.TrimSpace(l.Layer))
+				if lLayer == "" {
+					lLayer = string(topology.LayerL2Physical)
+				}
+				if lLayer == layerFilter {
+					filtered = append(filtered, l)
+				}
+			}
+			lines = filtered
+		}
+		if lines == nil {
+			lines = []topology.NeighborLineEnt{}
+		}
+		return c.JSON(http.StatusOK, map[string]any{
+			"count": len(lines),
+			"lines": lines,
+		})
+	})
+
+	driftMon := topology.NewDriftMonitor()
+
+	// POST /api/topology/drift/check
+	apiGroup.POST("/topology/drift/check", func(c echo.Context) error {
+		var req struct {
+			Label string `json:"label"`
+		}
+		_ = c.Bind(&req)
+		diff, snap, drifted, err := driftMon.EvaluateAndRecordDrift(c.Request().Context(), store, req.Label)
+		if err != nil {
+			return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		}
+		return c.JSON(http.StatusOK, map[string]any{
+			"drifted":  drifted,
+			"diff":     diff,
+			"snapshot": snap,
+		})
+	})
+
+	// POST /api/topology/explain-link
+	apiGroup.POST("/topology/explain-link", func(c echo.Context) error {
+		var req struct {
+			Link topology.NeighborLineEnt `json:"link"`
+			Lang string                   `json:"lang"`
+		}
+		if err := c.Bind(&req); err != nil {
+			return c.JSON(http.StatusBadRequest, map[string]string{"error": err.Error()})
+		}
+		lang := strings.TrimSpace(req.Lang)
+		if lang == "" {
+			lang = "ja"
+		}
+		explanation := topology.ExplainLinkRuleBased(req.Link, lang)
+		return c.JSON(http.StatusOK, map[string]any{
+			"explanation": explanation,
+			"confidence":  req.Link.Confidence,
+			"score":       req.Link.ConfidenceScore,
+		})
+	})
 }

@@ -81,6 +81,14 @@ let editDrawItems = false;
 let showNodeInfo = false;
 let hoveredLineId = "";
 let hasAnimatedLines = false;
+let activeLayerFilter = "all";
+
+export const setMapLayerFilter = (layer: string) => {
+  activeLayerFilter = (layer || "all").toLowerCase();
+  mapRedraw = true;
+};
+
+export const getMapLayerFilter = (): string => activeLayerFilter;
 
 let _mapP5: P5 | undefined = undefined;
 let scale = 1.0;
@@ -1673,6 +1681,41 @@ const mapMain = (p5: P5) => {
     }
   };
 
+  const formatPortLabel = (name: string): string => {
+    if (!name) return "";
+    let s = name.trim();
+    const replacements: [RegExp, string][] = [
+      [/^TwentyFiveGigabitEthernet/i, "Twe"],
+      [/^TwentyFiveGigE/i, "Twe"],
+      [/^HundredGigabitEthernet/i, "Hu"],
+      [/^HundredGigE/i, "Hu"],
+      [/^FortyGigabitEthernet/i, "Fo"],
+      [/^FortyGigE/i, "Fo"],
+      [/^TenGigabitEthernet/i, "Te"],
+      [/^TenGigE/i, "Te"],
+      [/^XGigabitEthernet/i, "Te"],
+      [/^GigabitEthernet/i, "Gi"],
+      [/^FastEthernet/i, "Fa"],
+      [/^Port-?[Cc]hannel/i, "Po"],
+      [/^EtherChannel/i, "Po"],
+      [/^Bridge-Aggregation/i, "BAGG"],
+      [/^Route-Aggregation/i, "RAGG"],
+      [/^Eth-Trunk/i, "Trunk"],
+      [/^Ethernet/i, "Eth"],
+      [/^Management/i, "Mgmt"],
+    ];
+    for (const [re, abbr] of replacements) {
+      if (re.test(s)) {
+        s = s.replace(re, abbr);
+        break;
+      }
+    }
+    if (s.length > 10) {
+      return s.slice(0, 9) + "…";
+    }
+    return s;
+  };
+
   const drawNetworks = (p5: P5, dark: boolean) => {
     for (const k in networks) {
       const net = networks[k];
@@ -1711,7 +1754,8 @@ const mapMain = (p5: P5) => {
         p5.fill(netError ? "#ef4444" : "#10b981");
         p5.text(netError ? netError : (isJa ? "ネットワーク (ポートなし)" : "Network (No Ports)"), 15, fontSize * 2 + 15);
       } else {
-        p5.textSize(8);
+        p5.textSize(7);
+        p5.textAlign(p5.CENTER, p5.TOP);
         for (const pt of ports) {
           const px = ((pt.x ?? pt.X) || 0) * 45 + 10;
           const py = ((pt.y ?? pt.Y) || 0) * 55 + fontSize + 15;
@@ -1731,8 +1775,9 @@ const mapMain = (p5: P5) => {
           p5.fill(st === "up" ? "#10b981" : "#64748b");
           p5.circle(px + 8, py + 8, 7);
           p5.fill(dark ? "#f1f5f9" : "#1e293b");
-          p5.text(pt.name || pt.Name || "", px + 4, py + 40 + 8);
+          p5.text(formatPortLabel(pt.name || pt.Name || ""), px + 20, py + 40 + 4);
         }
+        p5.textAlign(p5.LEFT, p5.BASELINE);
       }
       p5.pop();
     }
@@ -1772,6 +1817,14 @@ const mapMain = (p5: P5) => {
     const pairCounts = new Map<string, number>();
 
     for (const l of lines) {
+      const lineStatus = (l.status || (l as any).Status || "").toLowerCase();
+      if (lineStatus === "rejected") {
+        continue;
+      }
+      const lineLayer = (l.layer || (l as any).Layer || "l2_physical").toLowerCase();
+      if (activeLayerFilter !== "all" && lineLayer !== activeLayerFilter) {
+        continue;
+      }
       const nid1 = l.node_id1 || (l as any).NodeID1 || "";
       const pid1 = l.polling_id1 || (l as any).PollingID1 || (l as any).port || "";
       const nid2 = l.node_id2 || (l as any).NodeID2 || "";
@@ -1998,6 +2051,17 @@ const mapMain = (p5: P5) => {
       }
 
       // Draw two line segments (half-and-half state color matching twsnmpfk)
+      const lineStatus = (g.line.status || (g.line as any).Status || "").toLowerCase();
+      const lineLayer = (g.line.layer || (g.line as any).Layer || "l2_physical").toLowerCase();
+      if (lineStatus === "pending") {
+        ctx.setLineDash([6, 4]);
+      } else if (lineLayer === "l3_logical") {
+        ctx.setLineDash([8, 4]);
+      } else if (lineLayer === "flow" || lineLayer === "otel") {
+        ctx.setLineDash([3, 5]);
+      } else if (lineLayer === "wireless") {
+        ctx.setLineDash([5, 5]);
+      }
       ctx.lineWidth = lw;
       ctx.beginPath();
       ctx.moveTo(p1.X, p1.Y);
@@ -2018,6 +2082,7 @@ const mapMain = (p5: P5) => {
       }
       ctx.strokeStyle = stColor2;
       ctx.stroke();
+      ctx.setLineDash([]);
 
       // Animated traffic dash flow when bps > 0
       if (bps > 0) {

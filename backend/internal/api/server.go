@@ -2154,6 +2154,21 @@ func NewServer(cfg Config) (*Server, error) {
 			})
 			return c.JSON(http.StatusOK, map[string]string{"status": "deleted"})
 		})
+		apiGroup.POST("/lines/:id/approve", func(c echo.Context) error {
+			id := c.Param("id")
+			line, err := topology.ApproveLine(c.Request().Context(), cfg.Store, id)
+			if err != nil {
+				return c.JSON(http.StatusNotFound, map[string]string{"error": err.Error()})
+			}
+			return c.JSON(http.StatusOK, line)
+		})
+		apiGroup.POST("/lines/:id/reject", func(c echo.Context) error {
+			id := c.Param("id")
+			if err := topology.RejectLine(c.Request().Context(), cfg.Store, id); err != nil {
+				return c.JSON(http.StatusNotFound, map[string]string{"error": err.Error()})
+			}
+			return c.JSON(http.StatusOK, map[string]string{"status": "rejected"})
+		})
 
 		// Topology Discovery
 		apiGroup.GET("/topology/neighbors/:id", func(c echo.Context) error {
@@ -2757,19 +2772,40 @@ func NewServer(cfg Config) (*Server, error) {
 		// Auto Layout endpoints
 		apiGroup.POST("/map/autolayout", func(c echo.Context) error {
 			var req struct {
-				Mode int `json:"mode"`
+				Mode              int    `json:"mode"`
+				Layer             string `json:"layer"`
+				RespectManualLock *bool  `json:"respect_manual_lock"`
+				DryRun            bool   `json:"dry_run"`
 			}
 			if err := c.Bind(&req); err != nil {
 				return c.JSON(http.StatusBadRequest, map[string]string{"error": err.Error()})
 			}
-			count, err := layout.OptimizeLayout(c.Request().Context(), cfg.Store, req.Mode)
+			respectLock := true
+			if req.RespectManualLock != nil {
+				respectLock = *req.RespectManualLock
+			}
+			layer := req.Layer
+			if layer == "" {
+				layer = "l2_physical"
+			}
+			res, err := layout.ComputeLayoutWithOptions(c.Request().Context(), cfg.Store, layout.LayoutOptions{
+				Mode:              req.Mode,
+				Layer:             layer,
+				RespectManualLock: respectLock,
+				DryRun:            req.DryRun,
+			})
 			if err != nil {
 				return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			}
-			return c.JSON(http.StatusOK, map[string]any{
-				"count":   count,
+			resp := map[string]any{
+				"count":   res.Count,
 				"hasUndo": layout.HasUndoLayout(),
-			})
+			}
+			if req.DryRun {
+				resp["nodePos"] = res.NodePos
+				resp["netPos"] = res.NetPos
+			}
+			return c.JSON(http.StatusOK, resp)
 		})
 
 		apiGroup.POST("/map/autolayout/undo", func(c echo.Context) error {

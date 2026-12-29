@@ -415,3 +415,277 @@ func TestSinglePortZeroCrossings(t *testing.T) {
 		}
 	}
 }
+
+func TestLayoutLayerIsolationAndManualLockAnchor(t *testing.T) {
+	store, cleanup := setupTestStore(t)
+	defer cleanup()
+	ctx := context.Background()
+
+	// Pinned switch at custom coordinates
+	sw := &datastore.NetworkEnt{
+		ID: "sw1", Name: "CoreSW", W: 200, H: 90, X: 900, Y: 400, ManualLocked: true,
+		Ports: []datastore.PortEnt{
+			{ID: "p1", Name: "p1", X: 0, Y: 0},
+			{ID: "p2", Name: "p2", X: 1, Y: 0},
+			{ID: "p3", Name: "p3", X: 2, Y: 0},
+			{ID: "p4", Name: "p4", X: 3, Y: 0},
+		},
+	}
+	_ = store.SaveNetwork(ctx, sw)
+
+	// Pinned node + 3 unlocked nodes
+	pinned := &datastore.NodeEnt{ID: "n-lock", Name: "Pinned", Icon: "server", X: 1500, Y: 600, ManualLocked: true}
+	n1 := &datastore.NodeEnt{ID: "n1", Name: "A", Icon: "desktop", X: 10, Y: 10}
+	n2 := &datastore.NodeEnt{ID: "n2", Name: "B", Icon: "desktop", X: 20, Y: 20}
+	n3 := &datastore.NodeEnt{ID: "n3", Name: "C", Icon: "desktop", X: 30, Y: 30}
+	for _, n := range []*datastore.NodeEnt{pinned, n1, n2, n3} {
+		_ = store.SaveNode(ctx, n)
+	}
+
+	// Clean L2 physical lines in port order
+	_ = store.SaveLine(ctx, &datastore.LineEnt{ID: "l1", NodeID1: "NET:sw1", PollingID1: "p1", NodeID2: "n1", Layer: "l2_physical"})
+	_ = store.SaveLine(ctx, &datastore.LineEnt{ID: "l2", NodeID1: "NET:sw1", PollingID1: "p2", NodeID2: "n2", Layer: "l2_physical"})
+	_ = store.SaveLine(ctx, &datastore.LineEnt{ID: "l3", NodeID1: "NET:sw1", PollingID1: "p3", NodeID2: "n3", Layer: "l2_physical"})
+	// Noisy full-mesh flow links (different layer: MUST NOT perturb L2 physical layout)
+	_ = store.SaveLine(ctx, &datastore.LineEnt{ID: "f1", NodeID1: "n1", NodeID2: "n-lock", Layer: "flow"})
+	_ = store.SaveLine(ctx, &datastore.LineEnt{ID: "f2", NodeID1: "n3", NodeID2: "n1", Layer: "flow"})
+
+	// 1. DryRun must not mutate datastore
+	dryRes, err := ComputeLayoutWithOptions(ctx, store, LayoutOptions{
+		Mode:              AutoLayoutHierarchical,
+		Layer:             "l2_physical",
+		RespectManualLock: true,
+		DryRun:            true,
+	})
+	if err != nil {
+		t.Fatalf("DryRun error: %v", err)
+	}
+	if len(dryRes.NodePos) != 4 {
+		t.Fatalf("expected 4 node positions in DryRun result, got %d", len(dryRes.NodePos))
+	}
+	storedN1, _ := store.GetNode(ctx, "n1")
+	if storedN1.X != 10 || storedN1.Y != 10 {
+		t.Errorf("DryRun must not persist coordinates, got (%d,%d)", storedN1.X, storedN1.Y)
+	}
+
+	// 2. Real run: locked items stay pinned, unlocked nodes align in port order with 0 L2 crossings
+	for _, mode := range []int{AutoLayoutHierarchical, AutoLayoutCluster, AutoLayoutCategorized} {
+		if _, err := OptimizeLayout(ctx, store, mode); err != nil {
+			t.Fatalf("mode %d error: %v", mode, err)
+		}
+		nm, netm, allLines := loadMaps(t, store)
+		if netm["sw1"].X != 900 || netm["sw1"].Y != 400 {
+			t.Errorf("mode %d: locked switch sw1 moved to (%d,%d)", mode, netm["sw1"].X, netm["sw1"].Y)
+		}
+		if nm["n-lock"].X != 1500 || nm["n-lock"].Y != 600 {
+			t.Errorf("mode %d: locked node n-lock moved to (%d,%d)", mode, nm["n-lock"].X, nm["n-lock"].Y)
+		}
+		var l2Lines []*datastore.LineEnt
+		for _, l := range allLines {
+			if l.Layer == "" || l.Layer == "l2_physical" {
+				l2Lines = append(l2Lines, l)
+			}
+		}
+		if c := countLineCrossings(l2Lines, nm, netm); c != 0 {
+			t.Errorf("mode %d: expected 0 L2 crossings despite flow lines, got %d", mode, c)
+		}
+	}
+}
+
+func TestLayoutHintsOverrideHeuristics(t *testing.T) {
+	store, cleanup := setupTestStore(t)
+	defer cleanup()
+	ctx := context.Background()
+
+	// Node with desktop icon & non-.1 IP, promoted to gateway_router via LayoutHints
+	rtr := &datastore.NodeEnt{ID: "r1", Name: "my-box", IP: "10.0.0.55", Icon: "desktop"}
+	srv := &datastore.NodeEnt{ID: "s1", Name: "app-01", IP: "10.0.0.1", Icon: "router"} // .1 IP overridden to server
+	_ = store.SaveNode(ctx, rtr)
+	_ = store.SaveNode(ctx, srv)
+
+	_, err := OptimizeLayoutWithOptions(ctx, store, LayoutOptions{
+		Mode:              AutoLayoutHierarchical,
+		Layer:             "l2_physical",
+		RespectManualLock: true,
+		Hints: &LayoutHints{
+			DeviceRoles: map[string]string{
+				"r1": "gateway_router",
+				"s1": "server",
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("OptimizeLayoutWithOptions error: %v", err)
+	}
+	nm, _, _ := loadMaps(t, store)
+	if nm["r1"].Y != 100 {
+		t.Errorf("expected hinted gateway r1 at Layer 0 (Y=100), got Y=%d", nm["r1"].Y)
+	}
+	if nm["s1"].Y == 100 {
+		t.Errorf("expected server-hinted s1 NOT to be placed at Gateway Layer 0 (Y=100)")
+	}
+}
+
+func BenchmarkLayout200Nodes(b *testing.B) {
+	td := b.TempDir()
+	store, err := bbolt.New(td + "/bench.db")
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer store.Close()
+	ctx := context.Background()
+
+	// 4 switches x 48 ports = 192 nodes + 8 routers
+	for s := 0; s < 4; s++ {
+		ports := make([]datastore.PortEnt, 48)
+		for p := 0; p < 48; p++ {
+			ports[p] = datastore.PortEnt{ID: "p" + string(rune('a'+p%26)) + string(rune('0'+p/26)), Name: "Gi", X: p % 24, Y: p / 24}
+		}
+		swID := "sw" + string(rune('1'+s))
+		_ = store.SaveNetwork(ctx, &datastore.NetworkEnt{ID: swID, Name: swID, Ports: ports})
+		for p := 0; p < 48; p++ {
+			nid := swID + "-n" + string(rune('a'+p%26)) + string(rune('0'+p/26))
+			_ = store.SaveNode(ctx, &datastore.NodeEnt{ID: nid, Name: nid, Icon: "desktop"})
+			_ = store.SaveLine(ctx, &datastore.LineEnt{ID: "l-" + nid, NodeID1: "NET:" + swID, PollingID1: ports[p].ID, NodeID2: nid})
+		}
+	}
+
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_, err := ComputeLayoutWithOptions(ctx, store, LayoutOptions{
+			Mode:              AutoLayoutHierarchical,
+			Layer:             "l2_physical",
+			RespectManualLock: true,
+			DryRun:            true,
+		})
+		if err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func TestLayoutMultiTierSwitchesAndThreeSwitchChain(t *testing.T) {
+	store, cleanup := setupTestStore(t)
+	defer cleanup()
+	ctx := context.Background()
+
+	// Core -> Dist1, Dist2 -> Unmanaged Hub -> Hosts
+	core := &datastore.NetworkEnt{
+		ID: "core", Name: "CoreSW", W: 200, H: 90,
+		Ports: []datastore.PortEnt{
+			{ID: "p1", Name: "p1", X: 0, Y: 0},
+			{ID: "p2", Name: "p2", X: 3, Y: 0},
+		},
+	}
+	dist1 := &datastore.NetworkEnt{
+		ID: "dist1", Name: "DistSW1", W: 200, H: 90,
+		Ports: []datastore.PortEnt{
+			{ID: "u1", Name: "u1", X: 0, Y: 0},
+			{ID: "p1", Name: "p1", X: 1, Y: 0},
+		},
+	}
+	dist2 := &datastore.NetworkEnt{
+		ID: "dist2", Name: "DistSW2", W: 200, H: 90,
+		Ports: []datastore.PortEnt{
+			{ID: "u1", Name: "u1", X: 0, Y: 0},
+			{ID: "p1", Name: "p1", X: 1, Y: 0},
+		},
+	}
+	unm := &datastore.NetworkEnt{
+		ID: "unm1", Name: "Unmanaged SW", Unmanaged: true, W: 200, H: 90,
+		Ports: []datastore.PortEnt{
+			{ID: "uplink", Name: "Uplink", X: 0, Y: 0},
+			{ID: "p1", Name: "#1", X: 1, Y: 0},
+			{ID: "p2", Name: "#2", X: 2, Y: 0},
+		},
+	}
+	for _, nw := range []*datastore.NetworkEnt{core, dist1, dist2, unm} {
+		_ = store.SaveNetwork(ctx, nw)
+	}
+
+	h1 := &datastore.NodeEnt{ID: "h1", Name: "Host1", Icon: "desktop"}
+	h2 := &datastore.NodeEnt{ID: "h2", Name: "Host2", Icon: "desktop"}
+	_ = store.SaveNode(ctx, h1)
+	_ = store.SaveNode(ctx, h2)
+
+	// Connect Core p1 -> Dist1, Core p2 -> Dist2, Dist1 p1 -> Unmanaged, Unmanaged -> h1, h2
+	_ = store.SaveLine(ctx, &datastore.LineEnt{ID: "l1", NodeID1: "NET:core", PollingID1: "p1", NodeID2: "NET:dist1", PollingID2: "u1"})
+	_ = store.SaveLine(ctx, &datastore.LineEnt{ID: "l2", NodeID1: "NET:core", PollingID1: "p2", NodeID2: "NET:dist2", PollingID2: "u1"})
+	_ = store.SaveLine(ctx, &datastore.LineEnt{ID: "l3", NodeID1: "NET:dist1", PollingID1: "p1", NodeID2: "NET:unm1", PollingID2: "uplink"})
+	_ = store.SaveLine(ctx, &datastore.LineEnt{ID: "l4", NodeID1: "NET:unm1", PollingID1: "p1", NodeID2: "h1"})
+	_ = store.SaveLine(ctx, &datastore.LineEnt{ID: "l5", NodeID1: "NET:unm1", PollingID1: "p2", NodeID2: "h2"})
+
+	_, err := OptimizeLayoutWithOptions(ctx, store, LayoutOptions{
+		Mode:              AutoLayoutHierarchical,
+		Layer:             "l2_physical",
+		RespectManualLock: true,
+		Hints:             &LayoutHints{STPRootNetID: "core"},
+	})
+	if err != nil {
+		t.Fatalf("multi-tier hierarchical error: %v", err)
+	}
+
+	nm, netm, lines := loadMaps(t, store)
+	if !(netm["core"].Y < netm["dist1"].Y && netm["dist1"].Y < netm["unm1"].Y && netm["unm1"].Y < nm["h1"].Y) {
+		t.Errorf("expected strict vertical tier ordering Core(%d) < Dist(%d) < Unmanaged(%d) < Host(%d)",
+			netm["core"].Y, netm["dist1"].Y, netm["unm1"].Y, nm["h1"].Y)
+	}
+	if netm["dist1"].X >= netm["dist2"].X {
+		t.Errorf("expected Dist1(connected to Core p1) left of Dist2(Core p2), got dist1.X=%d, dist2.X=%d",
+			netm["dist1"].X, netm["dist2"].X)
+	}
+	if c := countLineCrossings(lines, nm, netm); c != 0 {
+		t.Errorf("expected 0 crossings in multi-tier tree, got %d", c)
+	}
+}
+
+func TestLayoutVLANCluster(t *testing.T) {
+	store, cleanup := setupTestStore(t)
+	defer cleanup()
+	ctx := context.Background()
+
+	sw := &datastore.NetworkEnt{
+		ID: "sw1", Name: "AccessSW", W: 240, H: 90,
+		Ports: []datastore.PortEnt{
+			{ID: "p1", Name: "p1", X: 0, Y: 0},
+			{ID: "p2", Name: "p2", X: 1, Y: 0},
+			{ID: "p3", Name: "p3", X: 2, Y: 0},
+			{ID: "p4", Name: "p4", X: 3, Y: 0},
+		},
+	}
+	_ = store.SaveNetwork(ctx, sw)
+
+	for _, n := range []*datastore.NodeEnt{
+		{ID: "v10-a", Name: "V10-A", IP: "10.10.0.11", Icon: "server"},
+		{ID: "v10-b", Name: "V10-B", IP: "10.10.0.12", Icon: "server"},
+		{ID: "v20-a", Name: "V20-A", IP: "10.20.0.11", Icon: "desktop"},
+		{ID: "v20-b", Name: "V20-B", IP: "10.20.0.12", Icon: "desktop"},
+	} {
+		_ = store.SaveNode(ctx, n)
+	}
+	_ = store.SaveLine(ctx, &datastore.LineEnt{ID: "l1", NodeID1: "NET:sw1", PollingID1: "p1", NodeID2: "v10-a", VLANs: []int{10}})
+	_ = store.SaveLine(ctx, &datastore.LineEnt{ID: "l2", NodeID1: "NET:sw1", PollingID1: "p2", NodeID2: "v10-b", VLANs: []int{10}})
+	_ = store.SaveLine(ctx, &datastore.LineEnt{ID: "l3", NodeID1: "NET:sw1", PollingID1: "p3", NodeID2: "v20-a", VLANs: []int{20}})
+	_ = store.SaveLine(ctx, &datastore.LineEnt{ID: "l4", NodeID1: "NET:sw1", PollingID1: "p4", NodeID2: "v20-b", VLANs: []int{20}})
+
+	_, err := OptimizeLayoutWithOptions(ctx, store, LayoutOptions{
+		Mode:              AutoLayoutVLANCluster,
+		Layer:             "l2_physical",
+		RespectManualLock: true,
+	})
+	if err != nil {
+		t.Fatalf("AutoLayoutVLANCluster error: %v", err)
+	}
+
+	nm, _, _ := loadMaps(t, store)
+	if nm["v10-a"].Y != nm["v10-b"].Y {
+		t.Errorf("expected VLAN 10 nodes on same row, got Y=%d and Y=%d", nm["v10-a"].Y, nm["v10-b"].Y)
+	}
+	if nm["v20-a"].Y != nm["v20-b"].Y {
+		t.Errorf("expected VLAN 20 nodes on same row, got Y=%d and Y=%d", nm["v20-a"].Y, nm["v20-b"].Y)
+	}
+	if nm["v10-a"].Y == nm["v20-a"].Y {
+		t.Errorf("expected VLAN 10 and VLAN 20 separated into distinct cluster rows, both got Y=%d", nm["v10-a"].Y)
+	}
+	assertNoSameRowOverlap(t, nm, 100)
+}

@@ -199,6 +199,75 @@ func countActiveCrossings(
 	return countLineCrossings(active, nodeMap, netMap)
 }
 
+// countCrossingsForChanged counts pairwise proper intersections among active lines
+// where at least one line is incident to a node in changedNodeIDs.
+// Because intersections between two unaffected lines are invariant under a local swap,
+// minimizing this count is mathematically identical to minimizing total active crossings,
+// while reducing complexity from O(|E|^2) to O(|E_incident| * |E|).
+func countCrossingsForChanged(
+	activeLines []*datastore.LineEnt,
+	changedNodeIDs map[string]bool,
+	nodeMap map[string]*datastore.NodeEnt,
+	netMap map[string]*datastore.NetworkEnt,
+) int {
+	if len(activeLines) < 2 || len(changedNodeIDs) == 0 {
+		return 0
+	}
+	segs := make([]lineSegment, 0, len(activeLines))
+	incident := make([]bool, 0, len(activeLines))
+	hasAnyIncident := false
+	for _, l := range activeLines {
+		p1, ok1 := endpointPos(l.NodeID1, l.PollingID1, nodeMap, netMap)
+		p2, ok2 := endpointPos(l.NodeID2, l.PollingID2, nodeMap, netMap)
+		if !ok1 || !ok2 {
+			continue
+		}
+		isInc := changedNodeIDs[l.NodeID1] || changedNodeIDs[l.NodeID2]
+		if isInc {
+			hasAnyIncident = true
+		}
+		segs = append(segs, lineSegment{
+			p1: p1, p2: p2,
+			id1: l.NodeID1, port1: l.PollingID1,
+			id2: l.NodeID2, port2: l.PollingID2,
+		})
+		incident = append(incident, isInc)
+	}
+	if !hasAnyIncident {
+		return 0
+	}
+	crossings := 0
+	for i := 0; i < len(segs); i++ {
+		incI := incident[i]
+		for j := i + 1; j < len(segs); j++ {
+			if !incI && !incident[j] {
+				continue
+			}
+			if segs[i].id1 == segs[j].id1 && segs[i].port1 == segs[j].port1 ||
+				segs[i].id1 == segs[j].id2 && segs[i].port1 == segs[j].port2 ||
+				segs[i].id2 == segs[j].id1 && segs[i].port2 == segs[j].port1 ||
+				segs[i].id2 == segs[j].id2 && segs[i].port2 == segs[j].port2 {
+				continue
+			}
+			if segmentsProperlyIntersect(segs[i].p1, segs[i].p2, segs[j].p1, segs[j].p2) {
+				crossings++
+			}
+		}
+	}
+	return crossings
+}
+
+func collectActiveLines(lines []*datastore.LineEnt, placedNodes, placedNets map[string]bool) []*datastore.LineEnt {
+	active := make([]*datastore.LineEnt, 0, len(lines))
+	for _, l := range lines {
+		if !isEndpointPlaced(l.NodeID1, placedNodes, placedNets) || !isEndpointPlaced(l.NodeID2, placedNodes, placedNets) {
+			continue
+		}
+		active = append(active, l)
+	}
+	return active
+}
+
 func isEndpointPlaced(id string, placedNodes, placedNets map[string]bool) bool {
 	if strings.HasPrefix(id, "NET:") {
 		return placedNets[strings.TrimPrefix(id, "NET:")]
@@ -381,30 +450,54 @@ func placeRowWithCrossingMinimization(
 	if len(anchored) > 0 {
 		applyAnchored(anchored)
 
-		// Adjacent swap refinement to minimize actual line crossings
+		// Adjacent swap refinement to minimize actual line crossings using
+		// exact incident-edge crossing counts for fast large-graph scaling.
 		if len(anchored) >= 2 && len(lines) > 0 {
-			const maxPasses = 4
-			for pass := 0; pass < maxPasses; pass++ {
-				improved := false
-				for i := 0; i < len(anchored)-1; i++ {
-					curCross := countActiveCrossings(lines, placedNodes, placedNets, nodeMap, netMap)
-					curDisp := totalDisplacementSq(anchored)
+			activeLines := collectActiveLines(lines, placedNodes, placedNets)
+			if len(activeLines) >= 2 {
+				const maxPasses = 4
+				prevXByID := make(map[string]int, len(anchored))
+				for pass := 0; pass < maxPasses; pass++ {
+					improved := false
+					for i := 0; i < len(anchored)-1; i++ {
+						for _, it := range anchored {
+							prevXByID[it.node.ID] = it.node.X
+						}
+						curDisp := totalDisplacementSq(anchored)
 
-					anchored[i], anchored[i+1] = anchored[i+1], anchored[i]
-					applyAnchored(anchored)
-					newCross := countActiveCrossings(lines, placedNodes, placedNets, nodeMap, netMap)
-					newDisp := totalDisplacementSq(anchored)
-
-					if newCross < curCross || (newCross == curCross && newDisp+1.0 < curDisp) {
-						improved = true
-					} else {
-						// Revert swap
+						// Trial swap and identify all nodes whose X changed under PAV centering
 						anchored[i], anchored[i+1] = anchored[i+1], anchored[i]
 						applyAnchored(anchored)
+						changed := make(map[string]bool, 4)
+						for _, it := range anchored {
+							if it.node.X != prevXByID[it.node.ID] {
+								changed[it.node.ID] = true
+							}
+						}
+						changed[anchored[i].node.ID] = true
+						changed[anchored[i+1].node.ID] = true
+
+						newCross := countCrossingsForChanged(activeLines, changed, nodeMap, netMap)
+						newDisp := totalDisplacementSq(anchored)
+
+						// Temporarily restore pre-swap X by node ID to evaluate exact before-crossing on identical changed set
+						for _, it := range anchored {
+							it.node.X = prevXByID[it.node.ID]
+						}
+						curCross := countCrossingsForChanged(activeLines, changed, nodeMap, netMap)
+
+						if newCross < curCross || (newCross == curCross && newDisp+1.0 < curDisp) {
+							applyAnchored(anchored)
+							improved = true
+						} else {
+							// Revert swap
+							anchored[i], anchored[i+1] = anchored[i+1], anchored[i]
+							applyAnchored(anchored)
+						}
 					}
-				}
-				if !improved {
-					break
+					if !improved {
+						break
+					}
 				}
 			}
 		}
@@ -526,24 +619,58 @@ func orderNetworks(netList []*datastore.NetworkEnt, conns map[string][]nodeLineC
 			}
 		}
 
-		// For a 2-network component (or small chain), check if reversing reduces port distance
-		if len(comp) == 2 {
-			a, b := comp[0], comp[1]
-			wa, _ := networkDimensions(a)
-			wb, _ := networkDimensions(b)
+		// Optimize ordering within connected components of 2+ switches to minimize total horizontal port distance
+		if len(comp) >= 2 {
 			const gap = 80.0
-			// Cost if A is left of B vs B is left of A
-			costAB, costBA := 0.0, 0.0
-			for _, lk := range adj[a.ID] {
-				if lk.otherID == b.ID {
-					// A at 0, B at wa+gap
-					costAB += math.Abs(lk.myPortX - (float64(wa) + gap + lk.peerPortX))
-					// B at 0, A at wb+gap
-					costBA += math.Abs((float64(wb) + gap + lk.myPortX) - lk.peerPortX)
+			compCost := func(order []*datastore.NetworkEnt) float64 {
+				leftX := make(map[string]float64, len(order))
+				curX := 0.0
+				for _, nw := range order {
+					leftX[nw.ID] = curX
+					w, _ := networkDimensions(nw)
+					curX += float64(w) + gap
+				}
+				cost := 0.0
+				for _, nw := range order {
+					for _, lk := range adj[nw.ID] {
+						if nw.ID < lk.otherID {
+							ax := leftX[nw.ID] + lk.myPortX
+							bx := leftX[lk.otherID] + lk.peerPortX
+							cost += math.Abs(ax - bx)
+						}
+					}
+				}
+				return cost
+			}
+
+			// Adjacent swap passes (works for 2 switches as well as 3+ switch chains)
+			const maxNetPasses = 4
+			for pass := 0; pass < maxNetPasses; pass++ {
+				improved := false
+				for i := 0; i < len(comp)-1; i++ {
+					before := compCost(comp)
+					comp[i], comp[i+1] = comp[i+1], comp[i]
+					after := compCost(comp)
+					if after < before-1.0 {
+						improved = true
+					} else {
+						comp[i], comp[i+1] = comp[i+1], comp[i]
+					}
+				}
+				if !improved {
+					break
 				}
 			}
-			if costBA < costAB-1.0 {
-				comp[0], comp[1] = comp[1], comp[0]
+
+			// Also test full reversal of the component
+			if len(comp) >= 3 {
+				rev := make([]*datastore.NetworkEnt, len(comp))
+				for i := range comp {
+					rev[i] = comp[len(comp)-1-i]
+				}
+				if compCost(rev) < compCost(comp)-1.0 {
+					comp = rev
+				}
 			}
 		}
 

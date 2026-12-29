@@ -34,9 +34,15 @@
     srcText: string;
     dstText: string;
     reasonText: string;
+    layer: string;
+    layerBadge: string;
     confidence: string;
     confidenceLabel: string;
+    confidenceScore: number;
     confidenceRank: number;
+    evidenceTooltip: string;
+    lagMembers: string[];
+    vlans: number[];
     searchText: string;
   }
 
@@ -62,6 +68,7 @@
   let selectedIndices = $state<number[]>([]);
   let searchQuery = $state("");
   let onlyStrict = $state(false);
+  let layerFilter = $state<"all" | "l2_physical" | "l3_logical">("all");
   let sortColumn = $state<SortColumn | null>(null);
   let sortDirection = $state<SortDirection>("asc");
   let liveStatus = $state("");
@@ -122,6 +129,21 @@
     return reason;
   };
 
+  const getLayerBadge = (layer?: string) => {
+    switch ((layer || "l2_physical").toLowerCase()) {
+      case "l3_logical":
+        return "L3";
+      case "flow":
+        return "FLOW";
+      case "otel":
+        return "OTEL";
+      case "wireless":
+        return "WIFI";
+      default:
+        return "L2";
+    }
+  };
+
   let enrichedCandidates = $derived.by((): EnrichedCandidate[] => {
     const strictLabel = $_('neighbor.strict');
     const speculativeLabel = $_('neighbor.speculative');
@@ -132,10 +154,31 @@
       const dstText = e2.port ? `${e2.name} ${e2.port}` : e2.name;
       const rawReason = line.Reason || line.Info || "";
       const reasonText = formatReason(rawReason);
+      const layer = (line.Layer || line.layer || "l2_physical").toLowerCase();
+      const layerBadge = getLayerBadge(layer);
       const confidence = line.Confidence || "speculative";
       const isStrict = confidence === "strict";
       const confidenceLabel = isStrict ? strictLabel : speculativeLabel;
-      const searchText = [srcText, dstText, reasonText, rawReason, confidence, confidenceLabel]
+      const rawScore = line.ConfidenceScore ?? line.confidence_score ?? 0;
+      const confidenceScore = rawScore > 0 ? Math.round(rawScore * 100) : 0;
+      const lagMembers = line.LAGMembers || line.lag_members || [];
+      const vlans = line.VLANs || line.vlans || [];
+      const evidences = line.Evidences || [];
+      const evidenceTooltip = evidences
+        .map((ev) => `${ev.source}: ${Math.round(ev.score * 100)}%${ev.detail ? ` (${ev.detail})` : ""}`)
+        .join("\n");
+      const searchText = [
+        srcText,
+        dstText,
+        reasonText,
+        rawReason,
+        layer,
+        layerBadge,
+        confidence,
+        confidenceLabel,
+        ...lagMembers,
+        ...vlans.map((v) => `vlan${v}`),
+      ]
         .join(" ")
         .toLowerCase();
 
@@ -147,9 +190,15 @@
         srcText,
         dstText,
         reasonText,
+        layer,
+        layerBadge,
         confidence,
         confidenceLabel,
+        confidenceScore,
         confidenceRank: isStrict ? 0 : 1,
+        evidenceTooltip,
+        lagMembers,
+        vlans,
         searchText,
       };
     });
@@ -159,6 +208,9 @@
     const q = searchQuery.trim().toLowerCase();
     return enrichedCandidates.filter((item) => {
       if (onlyStrict && item.confidence !== "strict") {
+        return false;
+      }
+      if (layerFilter !== "all" && item.layer !== layerFilter) {
         return false;
       }
       if (q && !item.searchText.includes(q)) {
@@ -186,7 +238,8 @@
           cmp = collator.compare(a.reasonText, b.reasonText);
           break;
         case "confidence":
-          cmp = a.confidenceRank - b.confidenceRank;
+          cmp = b.confidenceScore - a.confidenceScore;
+          if (cmp === 0) cmp = a.confidenceRank - b.confidenceRank;
           if (cmp === 0) cmp = collator.compare(a.confidenceLabel, b.confidenceLabel);
           break;
       }
@@ -199,8 +252,9 @@
   let allVisibleSelected = $derived(
     visibleIndices.length > 0 && visibleIndices.every((idx) => selectedIndices.includes(idx))
   );
-  let hasActiveFilters = $derived(onlyStrict || searchQuery.trim().length > 0);
+  let hasActiveFilters = $derived(onlyStrict || layerFilter !== "all" || searchQuery.trim().length > 0);
   let strictCount = $derived(enrichedCandidates.filter((item) => item.confidence === "strict").length);
+  let hasL3Candidates = $derived(enrichedCandidates.some((item) => item.layer === "l3_logical"));
 
   const loadNeighbors = async () => {
     if (!targetId) return;
@@ -212,6 +266,7 @@
     selectedIndices = [];
     searchQuery = "";
     onlyStrict = false;
+    layerFilter = "all";
     sortColumn = null;
     sortDirection = "asc";
     liveStatus = "";
@@ -330,6 +385,7 @@
   const handleResetFilters = () => {
     searchQuery = "";
     onlyStrict = false;
+    layerFilter = "all";
     liveStatus = $_('neighbor.filterStatus', {
       values: { shown: candidateLines.length },
     });
@@ -515,23 +571,57 @@
               {/if}
             </div>
 
-            <button
-              type="button"
-              data-testid="neighbor-filter-strict"
-              aria-pressed={onlyStrict}
-              onclick={toggleOnlyStrict}
-              class="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-cyan-500 {onlyStrict
-                ? 'border-emerald-500/60 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 shadow-xs'
-                : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}"
-            >
-              <Filter class="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{$_('neighbor.filterStrictOnly')}</span>
-              <span class="rounded-md px-1.5 py-0.2 font-mono text-[10px] {onlyStrict
-                ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
-                : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'}">
-                {strictCount}
-              </span>
-            </button>
+            <div class="flex flex-wrap items-center gap-2">
+              {#if hasL3Candidates}
+                <div class="inline-flex rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 p-0.5 text-[11px] font-semibold">
+                  <button
+                    type="button"
+                    onclick={() => (layerFilter = "all")}
+                    class="rounded-lg px-2.5 py-1 transition-colors cursor-pointer {layerFilter === 'all'
+                      ? 'bg-cyan-50 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-300'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'}"
+                  >
+                    {$_('neighbor.filterLayerAll')}
+                  </button>
+                  <button
+                    type="button"
+                    onclick={() => (layerFilter = "l2_physical")}
+                    class="rounded-lg px-2.5 py-1 transition-colors cursor-pointer {layerFilter === 'l2_physical'
+                      ? 'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'}"
+                  >
+                    {$_('neighbor.filterLayerL2')}
+                  </button>
+                  <button
+                    type="button"
+                    onclick={() => (layerFilter = "l3_logical")}
+                    class="rounded-lg px-2.5 py-1 transition-colors cursor-pointer {layerFilter === 'l3_logical'
+                      ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'}"
+                  >
+                    {$_('neighbor.filterLayerL3')}
+                  </button>
+                </div>
+              {/if}
+
+              <button
+                type="button"
+                data-testid="neighbor-filter-strict"
+                aria-pressed={onlyStrict}
+                onclick={toggleOnlyStrict}
+                class="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-cyan-500 {onlyStrict
+                  ? 'border-emerald-500/60 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 shadow-xs'
+                  : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}"
+              >
+                <Filter class="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{$_('neighbor.filterStrictOnly')}</span>
+                <span class="rounded-md px-1.5 py-0.2 font-mono text-[10px] {onlyStrict
+                  ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'}">
+                  {strictCount}
+                </span>
+              </button>
+            </div>
           </div>
 
           <p role="status" class="sr-only">{liveStatus}</p>
@@ -597,14 +687,39 @@
                         {/if}
                       </div>
                     </td>
-                    <td class="py-1 px-2 font-mono text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                      {item.reasonText}
+                    <td
+                      class="py-1 px-2 font-mono text-[11px] text-slate-600 dark:text-slate-400 whitespace-nowrap"
+                      title={item.evidenceTooltip || undefined}
+                    >
+                      <div class="flex items-center gap-1.5">
+                        <span
+                          class="rounded px-1.5 py-0.5 text-[9px] font-bold uppercase border leading-none {item.layer === 'l3_logical'
+                            ? 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-800/60'
+                            : 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800/60'}"
+                        >
+                          {item.layerBadge}
+                        </span>
+                        <span>{item.reasonText}</span>
+                        {#if item.lagMembers.length > 0}
+                          <span class="rounded px-1 py-0.5 text-[9px] font-mono bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 leading-none">
+                            LAG:{item.lagMembers.length}
+                          </span>
+                        {/if}
+                        {#if item.vlans.length > 0}
+                          <span class="rounded px-1 py-0.5 text-[9px] font-mono bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 leading-none">
+                            VLAN:{item.vlans.slice(0, 3).join(",")}
+                          </span>
+                        {/if}
+                      </div>
                     </td>
-                    <td class="py-1 px-2 text-center whitespace-nowrap">
+                    <td class="py-1 px-2 text-center whitespace-nowrap" title={item.evidenceTooltip || undefined}>
                       <span
-                        class="inline-flex items-center rounded-md px-2.5 py-0.5 text-[10px] font-bold border whitespace-nowrap {item.confidence === 'strict' ? 'border-emerald-200 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300' : 'border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300'}"
+                        class="inline-flex items-center gap-1 rounded-md px-2.5 py-0.5 text-[10px] font-bold border whitespace-nowrap {item.confidence === 'strict' ? 'border-emerald-200 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300' : 'border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300'}"
                       >
-                        {item.confidenceLabel}
+                        <span>{item.confidenceLabel}</span>
+                        {#if item.confidenceScore > 0}
+                          <span class="font-mono opacity-80">{item.confidenceScore}%</span>
+                        {/if}
                       </span>
                     </td>
                   </tr>

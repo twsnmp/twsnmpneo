@@ -121,6 +121,9 @@ func BuildNetJSON(
 		if n.Loc != "" {
 			props["loc"] = n.Loc
 		}
+		if n.ManualLocked {
+			props["manual_locked"] = true
+		}
 		var addrs []string
 		if n.IP != "" {
 			addrs = []string{n.IP}
@@ -147,6 +150,15 @@ func BuildNetJSON(
 		}
 		if nw.Descr != "" {
 			props["descr"] = nw.Descr
+		}
+		if nw.NodeID != "" {
+			props["node_id"] = nw.NodeID
+		}
+		if nw.SystemID != "" {
+			props["chassis_id"] = nw.SystemID
+		}
+		if nw.ManualLocked {
+			props["manual_locked"] = true
 		}
 		var addrs []string
 		if nw.IP != "" {
@@ -182,6 +194,26 @@ func BuildNetJSON(
 		}
 		if l.Port != "" {
 			props["port"] = l.Port
+		}
+		layer := l.Layer
+		if layer == "" {
+			layer = string(LayerL2Physical)
+		}
+		props["layer"] = layer
+		if l.ConfidenceScore > 0 {
+			props["confidence"] = l.ConfidenceScore
+		}
+		if l.Origin != "" {
+			props["origin"] = l.Origin
+		}
+		if l.ManualLocked {
+			props["manual_locked"] = true
+		}
+		if len(l.LAGMembers) > 0 {
+			props["lag_members"] = l.LAGMembers
+		}
+		if len(l.VLANs) > 0 {
+			props["vlans"] = l.VLANs
 		}
 		cost := stateToCost(l.State)
 		if includeMetrics {
@@ -275,18 +307,19 @@ func ParseNetJSON(data []byte) ([]*datastore.NodeEnt, []*datastore.LineEnt, erro
 
 		nodeIDMap[nn.ID] = id
 		nodes = append(nodes, &datastore.NodeEnt{
-			ID:       id,
-			Name:     name,
-			IP:       ip,
-			MAC:      mac,
-			State:    state,
-			Icon:     icon,
-			Descr:    descr,
-			Vendor:   vendor,
-			Loc:      loc,
-			X:        x,
-			Y:        y,
-			AddrMode: "ip",
+			ID:           id,
+			Name:         name,
+			IP:           ip,
+			MAC:          mac,
+			State:        state,
+			Icon:         icon,
+			Descr:        descr,
+			Vendor:       vendor,
+			Loc:          loc,
+			X:            x,
+			Y:            y,
+			AddrMode:     "ip",
+			ManualLocked: propBool(nn.Properties, "manual_locked"),
 		})
 	}
 
@@ -321,13 +354,19 @@ func ParseNetJSON(data []byte) ([]*datastore.NodeEnt, []*datastore.LineEnt, erro
 			width = 2
 		}
 		lines = append(lines, &datastore.LineEnt{
-			ID:      id,
-			NodeID1: srcID,
-			NodeID2: dstID,
-			State:   state,
-			Info:    info,
-			Port:    port,
-			Width:   width,
+			ID:              id,
+			NodeID1:         srcID,
+			NodeID2:         dstID,
+			State:           state,
+			Info:            info,
+			Port:            port,
+			Width:           width,
+			Layer:           propString(nl.Properties, "layer"),
+			ConfidenceScore: propFloat(nl.Properties, "confidence"),
+			Origin:          propString(nl.Properties, "origin"),
+			ManualLocked:    propBool(nl.Properties, "manual_locked"),
+			LAGMembers:      propStringSlice(nl.Properties, "lag_members"),
+			VLANs:           propIntSlice(nl.Properties, "vlans"),
 		})
 	}
 
@@ -384,10 +423,15 @@ func ComputeDiff(from, to *NetJSONGraph) *TopologyDiff {
 	}
 
 	linkKey := func(l NetJSONLink) string {
-		if l.Source <= l.Target {
-			return l.Source + "->" + l.Target
+		layer := propString(l.Properties, "layer")
+		suffix := ""
+		if layer != "" && layer != string(LayerL2Physical) {
+			suffix = "|" + layer
 		}
-		return l.Target + "->" + l.Source
+		if l.Source <= l.Target {
+			return l.Source + "->" + l.Target + suffix
+		}
+		return l.Target + "->" + l.Source + suffix
 	}
 
 	fromLinks := make(map[string]NetJSONLink, len(from.Links))
@@ -461,6 +505,91 @@ func propInt(props map[string]any, key string) (int, bool) {
 		return int(n), true
 	default:
 		return 0, false
+	}
+}
+
+func propBool(props map[string]any, key string) bool {
+	if props == nil {
+		return false
+	}
+	v, ok := props[key]
+	if !ok || v == nil {
+		return false
+	}
+	b, _ := v.(bool)
+	return b
+}
+
+func propFloat(props map[string]any, key string) float64 {
+	if props == nil {
+		return 0
+	}
+	v, ok := props[key]
+	if !ok || v == nil {
+		return 0
+	}
+	switch n := v.(type) {
+	case float64:
+		return n
+	case float32:
+		return float64(n)
+	case int:
+		return float64(n)
+	case int64:
+		return float64(n)
+	default:
+		return 0
+	}
+}
+
+func propStringSlice(props map[string]any, key string) []string {
+	if props == nil {
+		return nil
+	}
+	v, ok := props[key]
+	if !ok || v == nil {
+		return nil
+	}
+	switch s := v.(type) {
+	case []string:
+		return append([]string(nil), s...)
+	case []any:
+		out := make([]string, 0, len(s))
+		for _, item := range s {
+			if str, ok := item.(string); ok && str != "" {
+				out = append(out, str)
+			}
+		}
+		return out
+	default:
+		return nil
+	}
+}
+
+func propIntSlice(props map[string]any, key string) []int {
+	if props == nil {
+		return nil
+	}
+	v, ok := props[key]
+	if !ok || v == nil {
+		return nil
+	}
+	switch s := v.(type) {
+	case []int:
+		return append([]int(nil), s...)
+	case []any:
+		out := make([]int, 0, len(s))
+		for _, item := range s {
+			switch n := item.(type) {
+			case float64:
+				out = append(out, int(n))
+			case int:
+				out = append(out, n)
+			}
+		}
+		return out
+	default:
+		return nil
 	}
 }
 

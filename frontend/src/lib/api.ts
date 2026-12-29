@@ -53,6 +53,8 @@ export interface NodeEnt {
   SSHUser?: string;
   PublicKey?: string;
   Loc?: string;
+  manual_locked?: boolean;
+  ManualLocked?: boolean;
 }
 
 export interface LineEnt {
@@ -88,6 +90,27 @@ export interface LineEnt {
   flow_dir?: number;
   FlowDir?: number;
   Port?: string;
+  layer?: string;
+  Layer?: string;
+  confidence_score?: number;
+  ConfidenceScore?: number;
+  origin?: string;
+  Origin?: string;
+  status?: string;
+  Status?: string;
+  manual_locked?: boolean;
+  ManualLocked?: boolean;
+  lag_members?: string[];
+  LAGMembers?: string[];
+  vlans?: number[];
+  VLANs?: number[];
+}
+
+export interface EvidenceSummary {
+  source: string;
+  score: number;
+  detail?: string;
+  observed_at?: number;
 }
 
 export function formatLineDisplayInfo(l: LineEnt | null | undefined): string {
@@ -100,7 +123,8 @@ export function formatLineDisplayInfo(l: LineEnt | null | undefined): string {
 
 export interface NeighborLineEnt extends LineEnt {
   Confidence?: string; // "strict" | "speculative"
-  Reason?: string;     // "LLDP" | "CDP" | "STP" | "FDB-Edge" | "Subnet Heuristic" | "AI"
+  Reason?: string;     // "LLDP (Bidir)" | "CDP (Bidir)" | "OSPF" | "BGP" | "FDB" | "ARP" | "Subnet"
+  Evidences?: EvidenceSummary[];
 }
 
 export interface FindNeighborNetworksAndLinesResp {
@@ -870,6 +894,8 @@ export function normalizeLine(raw: any): LineEnt {
   const bps = typeof raw.bps === 'number' ? raw.bps : (typeof raw.Bps === 'number' ? raw.Bps : 0);
   const flow_dir = typeof raw.flow_dir === 'number' ? raw.flow_dir : (typeof raw.FlowDir === 'number' ? raw.FlowDir : 1);
   const port = raw.port || raw.Port || '';
+  const status = raw.status || raw.Status || '';
+  const origin = raw.origin || raw.Origin || '';
 
   return {
     ...raw,
@@ -888,6 +914,8 @@ export function normalizeLine(raw: any): LineEnt {
     bps, Bps: bps,
     flow_dir, FlowDir: flow_dir,
     port, Port: port,
+    status, Status: status,
+    origin, Origin: origin,
   };
 }
 
@@ -1301,6 +1329,17 @@ export async function saveLine(line: Partial<LineEnt>): Promise<LineEnt> {
 export async function deleteLine(id: string): Promise<void> {
   const res = await apiFetch(`${API_BASE}/lines/${id}`, { method: 'DELETE' });
   if (!res.ok) throw new Error(`Delete line failed: ${res.statusText}`);
+}
+
+export async function approveLine(id: string): Promise<LineEnt> {
+  const res = await apiFetch(`${API_BASE}/lines/${id}/approve`, { method: 'POST' });
+  if (!res.ok) throw new Error(`Approve line failed: ${res.statusText}`);
+  return normalizeLine(await res.json());
+}
+
+export async function rejectLine(id: string): Promise<void> {
+  const res = await apiFetch(`${API_BASE}/lines/${id}/reject`, { method: 'POST' });
+  if (!res.ok) throw new Error(`Reject line failed: ${res.statusText}`);
 }
 
 export async function fetchNeighbors(id: string): Promise<FindNeighborNetworksAndLinesResp> {
@@ -3167,6 +3206,10 @@ export interface SnmpConfEnt {
 export interface DiscoverConfEnt {
   StartIP: string;
   EndIP: string;
+  Mode?: string;
+  SeedIPs?: string[];
+  MaxHops?: number;
+  AllowedCIDRs?: string[];
   Timeout: number;
   Retry: number;
   X: number;

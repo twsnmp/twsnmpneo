@@ -89,7 +89,11 @@ func GetDefaultEngine() *Engine {
 func (e *Engine) GetDiscoverStats() DiscoverStat {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	return e.stat
+	st := e.stat
+	if st.Running {
+		st.Now = time.Now().Unix()
+	}
+	return st
 }
 
 // StopDiscover cancels running discovery process.
@@ -177,6 +181,46 @@ func (e *Engine) StartDiscover(ctx context.Context, store datastore.DataStore, c
 	if e.stat.Running {
 		e.mu.Unlock()
 		return fmt.Errorf("discovery is already running")
+	}
+
+	if strings.EqualFold(strings.TrimSpace(conf.Mode), "seed_bfs") {
+		if len(conf.SeedIPs) == 0 {
+			e.mu.Unlock()
+			return fmt.Errorf("seed_bfs mode requires at least one seed IP")
+		}
+		validSeed := false
+		for _, s := range conf.SeedIPs {
+			if net.ParseIP(strings.TrimSpace(s)) != nil {
+				validSeed = true
+				break
+			}
+		}
+		if !validSeed {
+			e.mu.Unlock()
+			return fmt.Errorf("no valid IP address in SeedIPs")
+		}
+		e.store = store
+		e.stop = false
+		e.stat = DiscoverStat{
+			Total:     uint32(len(conf.SeedIPs)),
+			Running:   true,
+			StartTime: time.Now().Unix(),
+			Now:       time.Now().Unix(),
+		}
+		e.posX = (1 + conf.X/GRID) * GRID
+		e.posY = (1 + conf.Y/GRID) * GRID
+
+		scanCtx, cancel := context.WithCancel(context.Background())
+		e.cancel = cancel
+		e.mu.Unlock()
+
+		_ = store.AddEventLog(scanCtx, &datastore.EventLogEnt{
+			Type:  "system",
+			Level: "info",
+			Event: fmt.Sprintf("Start seed BFS discover (seeds: %s, maxHops: %d)", strings.Join(conf.SeedIPs, ","), conf.MaxHops),
+		})
+		go e.runSeedBFSScan(scanCtx, conf)
+		return nil
 	}
 
 	sip, err := ipToUint32(conf.StartIP)
@@ -541,20 +585,23 @@ func (e *Engine) trySnmp(target string, snmpConf *datastore.SnmpConfEnt, timeout
 
 	hasInfo := false
 	for _, variable := range result.Variables {
+		if !isValidSNMPPDU(variable) {
+			continue
+		}
 		switch variable.Name {
 		case ".1.3.6.1.2.1.1.5.0":
-			dent.SysName = mibToString(variable.Value)
-			if dent.SysName != "" {
+			if s := mibToString(variable.Value); s != "" {
+				dent.SysName = s
 				hasInfo = true
 			}
 		case ".1.3.6.1.2.1.1.2.0":
-			dent.SysObjectID = mibToString(variable.Value)
-			if dent.SysObjectID != "" {
+			if s := mibToString(variable.Value); s != "" {
+				dent.SysObjectID = s
 				hasInfo = true
 			}
 		case ".1.3.6.1.2.1.1.1.0":
-			dent.SysDescr = mibToString(variable.Value)
-			if dent.SysDescr != "" {
+			if s := mibToString(variable.Value); s != "" {
+				dent.SysDescr = s
 				hasInfo = true
 			}
 		}
@@ -585,6 +632,9 @@ func (e *Engine) trySnmp(target string, snmpConf *datastore.SnmpConfEnt, timeout
 
 	// Collect interface names via ifName (.1.3.6.1.2.1.31.1.1.1.1)
 	_ = agent.Walk(".1.3.6.1.2.1.31.1.1.1.1", func(variable gosnmp.SnmpPDU) error {
+		if !isValidSNMPPDU(variable) {
+			return nil
+		}
 		name := mib.OIDToName(variable.Name)
 		a := strings.Split(name, ".")
 		idxStr := ""
@@ -595,7 +645,9 @@ func (e *Engine) trySnmp(target string, snmpConf *datastore.SnmpConfEnt, timeout
 			idxStr = parts[len(parts)-1]
 		}
 		if _, ok := dent.IfMap[idxStr]; ok {
-			dent.IfMap[idxStr] = mibToString(variable.Value)
+			if s := mibToString(variable.Value); s != "" {
+				dent.IfMap[idxStr] = s
+			}
 		}
 		return nil
 	})
@@ -610,22 +662,33 @@ func (e *Engine) trySnmp(target string, snmpConf *datastore.SnmpConfEnt, timeout
 	}
 	if needDescr {
 		_ = agent.Walk(".1.3.6.1.2.1.2.2.1.2", func(variable gosnmp.SnmpPDU) error {
+			if !isValidSNMPPDU(variable) {
+				return nil
+			}
 			parts := strings.Split(variable.Name, ".")
 			idxStr := parts[len(parts)-1]
 			if v, ok := dent.IfMap[idxStr]; ok && strings.HasPrefix(v, "#") {
-				dent.IfMap[idxStr] = mibToString(variable.Value)
+				if s := mibToString(variable.Value); s != "" {
+					dent.IfMap[idxStr] = s
+				}
 			}
 			return nil
 		})
 	}
 
-	// Check if switch/bridge
+	// Check if switch/bridge (only when a valid non-empty PDU is returned)
 	_ = agent.Walk(".1.0.8802.1.1.2", func(pdu gosnmp.SnmpPDU) error {
+		if !isValidSNMPPDU(pdu) {
+			return nil
+		}
 		dent.ServerList["lldp"] = true
 		return fmt.Errorf("found")
 	})
 	if !dent.ServerList["lldp"] {
 		_ = agent.Walk(".1.3.6.1.2.1.17.1.1", func(pdu gosnmp.SnmpPDU) error {
+			if !isValidSNMPPDU(pdu) {
+				return nil
+			}
 			dent.ServerList["bridge"] = true
 			return fmt.Errorf("found")
 		})
@@ -634,14 +697,28 @@ func (e *Engine) trySnmp(target string, snmpConf *datastore.SnmpConfEnt, timeout
 	return true
 }
 
+func isValidSNMPPDU(v gosnmp.SnmpPDU) bool {
+	if v.Value == nil {
+		return false
+	}
+	switch v.Type {
+	case gosnmp.NoSuchObject, gosnmp.NoSuchInstance, gosnmp.EndOfMibView, gosnmp.Null:
+		return false
+	}
+	return true
+}
+
 func mibToString(val interface{}) string {
+	if val == nil {
+		return ""
+	}
 	switch v := val.(type) {
 	case string:
-		return v
+		return strings.TrimSpace(v)
 	case []byte:
-		return string(v)
+		return strings.TrimSpace(string(v))
 	default:
-		return fmt.Sprintf("%v", v)
+		return strings.TrimSpace(fmt.Sprintf("%v", v))
 	}
 }
 
@@ -835,6 +912,7 @@ func (e *Engine) addFoundNode(ctx context.Context, dent *discoverInfoEnt, conf *
 		nw := &datastore.NetworkEnt{
 			Name:      node.Name,
 			IP:        node.IP,
+			NodeID:    node.ID,
 			X:         node.X + GRID,
 			Y:         node.Y,
 			SnmpMode:  node.SnmpMode,
@@ -953,6 +1031,7 @@ func (e *Engine) updateNode(ctx context.Context, n *datastore.NodeEnt, dent *dis
 			newNet := &datastore.NetworkEnt{
 				Name:      n.Name,
 				IP:        n.IP,
+				NodeID:    n.ID,
 				X:         n.X + GRID,
 				Y:         n.Y,
 				SnmpMode:  n.SnmpMode,
@@ -975,6 +1054,9 @@ func (e *Engine) updateNode(ctx context.Context, n *datastore.NodeEnt, dent *dis
 			}
 			_ = e.store.SaveNetwork(ctx, newNet)
 		} else if len(existingNet.Ports) < 1 || existingNet.Error != "" {
+			if existingNet.NodeID == "" {
+				existingNet.NodeID = n.ID
+			}
 			if dent.SnmpConf != nil {
 				existingNet.SnmpMode = dent.SnmpConf.SnmpMode
 				existingNet.Community = dent.SnmpConf.Community
