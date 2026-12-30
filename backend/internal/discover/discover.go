@@ -34,6 +34,8 @@ var (
 // DiscoverStat holds statistics of discovery process.
 type DiscoverStat struct {
 	Running   bool   `json:"Running"`
+	Mode      string `json:"Mode"`
+	Phase     string `json:"Phase"`
 	Total     uint32 `json:"Total"`
 	Sent      uint32 `json:"Sent"`
 	Found     uint32 `json:"Found"`
@@ -45,6 +47,9 @@ type DiscoverStat struct {
 	RDP       uint32 `json:"RDP"`
 	LDAP      uint32 `json:"LDAP"`
 	Wait      int    `json:"Wait"`
+	Depth     int    `json:"Depth"`
+	MaxDepth  int    `json:"MaxDepth"`
+	MaxNodes  int    `json:"MaxNodes"`
 	StartTime int64  `json:"StartTime"`
 	Now       int64  `json:"Now"`
 }
@@ -100,6 +105,10 @@ func (e *Engine) GetDiscoverStats() DiscoverStat {
 func (e *Engine) StopDiscover() {
 	e.mu.Lock()
 	e.stop = true
+	if e.stat.Running {
+		e.stat.Phase = "stopping"
+		e.stat.Now = time.Now().Unix()
+	}
 	if e.cancel != nil {
 		e.cancel()
 	}
@@ -199,13 +208,25 @@ func (e *Engine) StartDiscover(ctx context.Context, store datastore.DataStore, c
 			e.mu.Unlock()
 			return fmt.Errorf("no valid IP address in SeedIPs")
 		}
+		maxHops := conf.MaxHops
+		if maxHops <= 0 {
+			maxHops = defaultSeedMaxHops
+		}
+		if maxHops > maxAllowedSeedHops {
+			maxHops = maxAllowedSeedHops
+		}
 		e.store = store
 		e.stop = false
+		nowUnix := time.Now().Unix()
 		e.stat = DiscoverStat{
+			Mode:      "seed_bfs",
+			Phase:     "scanning",
 			Total:     uint32(len(conf.SeedIPs)),
+			MaxDepth:  maxHops,
+			MaxNodes:  maxSeedBFSDevices,
 			Running:   true,
-			StartTime: time.Now().Unix(),
-			Now:       time.Now().Unix(),
+			StartTime: nowUnix,
+			Now:       nowUnix,
 		}
 		e.posX = (1 + conf.X/GRID) * GRID
 		e.posY = (1 + conf.Y/GRID) * GRID
@@ -240,7 +261,10 @@ func (e *Engine) StartDiscover(ctx context.Context, store datastore.DataStore, c
 
 	e.store = store
 	e.stop = false
+	nowUnix := time.Now().Unix()
 	e.stat = DiscoverStat{
+		Mode:      "range",
+		Phase:     "scanning",
 		Total:     eip - sip + 1,
 		Sent:      0,
 		Found:     0,
@@ -253,8 +277,8 @@ func (e *Engine) StartDiscover(ctx context.Context, store datastore.DataStore, c
 		LDAP:      0,
 		Wait:      0,
 		Running:   true,
-		StartTime: time.Now().Unix(),
-		Now:       time.Now().Unix(),
+		StartTime: nowUnix,
+		Now:       nowUnix,
 	}
 
 	e.posX = (1 + conf.X/GRID) * GRID
@@ -279,13 +303,16 @@ func (e *Engine) runScan(ctx context.Context, conf *datastore.DiscoverConfEnt, s
 	defer func() {
 		e.mu.Lock()
 		e.stat.Running = false
+		e.stat.Phase = ""
+		e.stat.Wait = 0
 		e.stat.Now = time.Now().Unix()
+		foundCount := e.stat.Found
 		e.mu.Unlock()
 
 		_ = e.store.AddEventLog(context.Background(), &datastore.EventLogEnt{
 			Type:  "system",
 			Level: "info",
-			Event: fmt.Sprintf("End discover %s - %s (found: %d)", conf.StartIP, conf.EndIP, e.stat.Found),
+			Event: fmt.Sprintf("End discover %s - %s (found: %d)", conf.StartIP, conf.EndIP, foundCount),
 		})
 	}()
 
@@ -309,12 +336,22 @@ func (e *Engine) runScan(ctx context.Context, conf *datastore.DiscoverConfEnt, s
 			return
 		}
 		e.stat.Sent++
+		e.stat.Wait = len(sem)
 		e.stat.Now = time.Now().Unix()
 		e.mu.Unlock()
 
-		sem <- struct{}{}
+		select {
+		case <-ctx.Done():
+			return
+		case sem <- struct{}{}:
+		}
 		go func(ipNum uint32) {
-			defer func() { <-sem }()
+			defer func() {
+				<-sem
+				e.mu.Lock()
+				e.stat.Wait = len(sem)
+				e.mu.Unlock()
+			}()
 
 			e.mu.Lock()
 			if e.stop {
@@ -384,12 +421,12 @@ func (e *Engine) runScan(ctx context.Context, conf *datastore.DiscoverConfEnt, s
 			e.getSnmpInfo(ipStr, conf, mapConf, dent)
 
 			// 6. Port scan
-			if conf.PortScan {
+			if conf.PortScan && ctx.Err() == nil {
 				select {
 				case <-ctx.Done():
 					return
 				case portScanSem <- struct{}{}:
-					e.checkServer(dent, conf.Timeout)
+					e.checkServer(ctx, dent, conf.Timeout)
 					<-portScanSem
 				}
 			}
@@ -463,13 +500,35 @@ func (e *Engine) runScan(ctx context.Context, conf *datastore.DiscoverConfEnt, s
 		e.mu.Unlock()
 	}
 
+	e.mu.Lock()
+	stopped := e.stop || ctx.Err() != nil
+	e.mu.Unlock()
+	if stopped {
+		return
+	}
+
 	// Auto Line Connection
 	if conf.AutoLine > datastore.AutoLineNone {
+		e.mu.Lock()
+		e.stat.Phase = "autoline"
+		e.stat.Now = time.Now().Unix()
+		e.mu.Unlock()
 		_, _, _ = topology.AutoConnectLines(ctx, e.store, conf.AutoLine)
+	}
+
+	e.mu.Lock()
+	stopped = e.stop || ctx.Err() != nil
+	e.mu.Unlock()
+	if stopped {
+		return
 	}
 
 	// Auto Layout
 	if conf.AutoLayout > datastore.AutoLayoutNone {
+		e.mu.Lock()
+		e.stat.Phase = "autolayout"
+		e.stat.Now = time.Now().Unix()
+		e.mu.Unlock()
 		_, _ = layout.OptimizeLayout(ctx, e.store, conf.AutoLayout)
 	}
 }
@@ -722,7 +781,10 @@ func mibToString(val interface{}) string {
 	}
 }
 
-func (e *Engine) checkServer(dent *discoverInfoEnt, timeoutSec int) {
+func (e *Engine) checkServer(ctx context.Context, dent *discoverInfoEnt, timeoutSec int) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	if timeoutSec <= 0 {
 		timeoutSec = 1
 	}
@@ -745,6 +807,9 @@ func (e *Engine) checkServer(dent *discoverInfoEnt, timeoutSec int) {
 	}
 
 	for s, p := range checkList {
+		if ctx.Err() != nil {
+			return
+		}
 		e.mu.Lock()
 		if e.stop {
 			e.mu.Unlock()
@@ -753,19 +818,22 @@ func (e *Engine) checkServer(dent *discoverInfoEnt, timeoutSec int) {
 		e.mu.Unlock()
 
 		d := net.Dialer{Timeout: timeout}
-		conn, err := d.Dial("tcp", net.JoinHostPort(dent.IP, p))
+		conn, err := d.DialContext(ctx, "tcp", net.JoinHostPort(dent.IP, p))
 		if err == nil {
 			_ = conn.Close()
 			dent.ServerList[s] = true
 		}
 	}
 
-	if dent.ServerList["http"] || dent.ServerList["https"] {
-		e.checkWebInfo(dent, timeoutSec)
+	if ctx.Err() == nil && (dent.ServerList["http"] || dent.ServerList["https"]) {
+		e.checkWebInfo(ctx, dent, timeoutSec)
 	}
 }
 
-func (e *Engine) checkWebInfo(dent *discoverInfoEnt, timeoutSec int) {
+func (e *Engine) checkWebInfo(ctx context.Context, dent *discoverInfoEnt, timeoutSec int) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	schemes := []string{}
 	if dent.ServerList["http"] {
 		schemes = append(schemes, "http")
@@ -789,6 +857,9 @@ func (e *Engine) checkWebInfo(dent *discoverInfoEnt, timeoutSec int) {
 	}
 
 	for _, scheme := range schemes {
+		if ctx.Err() != nil {
+			return
+		}
 		e.mu.Lock()
 		if e.stop {
 			e.mu.Unlock()
@@ -797,7 +868,7 @@ func (e *Engine) checkWebInfo(dent *discoverInfoEnt, timeoutSec int) {
 		e.mu.Unlock()
 
 		url := fmt.Sprintf("%s://%s", scheme, dent.IP)
-		req, err := http.NewRequest("GET", url, nil)
+		req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
 		if err != nil {
 			continue
 		}

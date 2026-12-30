@@ -375,6 +375,19 @@ func (r *EntityResolver) LookupBySysName(name string) *CanonicalDevice {
 	if len(list) == 1 {
 		return list[0]
 	}
+	// If multiple canonical entries share the same normalized hostname (e.g., a NodeEnt
+	// and a NetworkEnt with different management IPs), prefer the single NetworkEnt.
+	if len(list) > 1 {
+		var netMatches []*CanonicalDevice
+		for _, d := range list {
+			if d.NetworkID != "" {
+				netMatches = append(netMatches, d)
+			}
+		}
+		if len(netMatches) == 1 {
+			return netMatches[0]
+		}
+	}
 	return nil
 }
 

@@ -35,6 +35,12 @@ func (p *SNMPPoller) Poll(_ context.Context, pe *datastore.PollingEnt, node *dat
 		timeoutSec = 2
 	}
 	agent := BuildSNMPAgent(node, timeoutSec, pe.Retry)
+	if agent == nil {
+		return &Result{
+			State:   StateUnknown,
+			Message: "SNMP is disabled on this node",
+		}, nil
+	}
 
 	start := time.Now()
 	if err := agent.Connect(); err != nil {
@@ -990,6 +996,9 @@ func formatSNMPValue(v gosnmp.SnmpPDU) string {
 
 // BuildSNMPAgent creates a configured GoSNMP client for a node.
 func BuildSNMPAgent(node *datastore.NodeEnt, timeoutSec int, retries int) *gosnmp.GoSNMP {
+	if node == nil || strings.EqualFold(strings.TrimSpace(node.SnmpMode), "none") {
+		return nil
+	}
 	port := uint16(node.SnmpPort)
 	if port == 0 {
 		port = 161

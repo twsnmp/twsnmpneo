@@ -2175,81 +2175,101 @@ func NewServer(cfg Config) (*Server, error) {
 			return c.JSON(http.StatusOK, map[string]string{"status": "rejected"})
 		})
 
-		// Topology Discovery
-		apiGroup.GET("/topology/neighbors/:id", func(c echo.Context) error {
-			rawID := c.Param("id")
+		// Topology Discovery (JSON + SSE progress stream)
+		runNeighborDiscovery := func(ctx context.Context, rawID string, onProgress topology.ProgressCallback) *topology.FindNeighborNetworksAndLinesResp {
 			id, err := url.PathUnescape(rawID)
 			if err != nil {
 				id = rawID
 			}
 			id = strings.ReplaceAll(id, "%3A", ":")
 
-			// Check if discovery for ALL networks is requested
-			if strings.EqualFold(id, "ALL") {
-				resp, err := topology.FindAllTopology(c.Request().Context(), cfg.Store)
-				if err != nil {
-					return c.JSON(http.StatusOK, &topology.FindNeighborNetworksAndLinesResp{
-						Networks: []*datastore.NetworkEnt{},
-						Lines:    []topology.NeighborLineEnt{},
-					})
+			emptyResp := func() *topology.FindNeighborNetworksAndLinesResp {
+				return &topology.FindNeighborNetworksAndLinesResp{
+					Networks:    []*datastore.NetworkEnt{},
+					Lines:       []topology.NeighborLineEnt{},
+					Diagnostics: []topology.CollectionDiagnostic{},
 				}
-				return c.JSON(http.StatusOK, resp)
 			}
 
-			// 1. If ID has NET: prefix, or is found as a Network
+			if strings.EqualFold(id, "ALL") {
+				resp, err := topology.FindAllTopologyWithProgress(ctx, cfg.Store, onProgress)
+				if err != nil || resp == nil {
+					return emptyResp()
+				}
+				return resp
+			}
+
 			if strings.HasPrefix(id, "NET:") {
 				netID := strings.TrimPrefix(id, "NET:")
-				nw, err := cfg.Store.GetNetwork(c.Request().Context(), netID)
-				if err == nil && nw != nil {
-					resp, err := topology.FindTopologyForNetwork(c.Request().Context(), cfg.Store, nw)
-					if err != nil {
-						return c.JSON(http.StatusOK, &topology.FindNeighborNetworksAndLinesResp{
-							Networks: []*datastore.NetworkEnt{},
-							Lines:    []topology.NeighborLineEnt{},
-						})
+				if nw, err := cfg.Store.GetNetwork(ctx, netID); err == nil && nw != nil {
+					resp, err := topology.FindTopologyForNetworkWithProgress(ctx, cfg.Store, nw, onProgress)
+					if err != nil || resp == nil {
+						return emptyResp()
 					}
-					return c.JSON(http.StatusOK, resp)
+					return resp
 				}
-				// Fallback: check if netID is a node ID
-				if node, err := cfg.Store.GetNode(c.Request().Context(), netID); err == nil && node != nil {
-					lines, _ := topology.FindNodeConnection(c.Request().Context(), cfg.Store, node.ID)
-					return c.JSON(http.StatusOK, &topology.FindNeighborNetworksAndLinesResp{
-						Networks: []*datastore.NetworkEnt{},
-						Lines:    lines,
-					})
+				if node, err := cfg.Store.GetNode(ctx, netID); err == nil && node != nil {
+					resp, err := topology.FindTopologyForNodeWithProgress(ctx, cfg.Store, node.ID, onProgress)
+					if err != nil || resp == nil {
+						return emptyResp()
+					}
+					return resp
 				}
-				return c.JSON(http.StatusOK, &topology.FindNeighborNetworksAndLinesResp{
-					Networks: []*datastore.NetworkEnt{},
-					Lines:    []topology.NeighborLineEnt{},
-				})
+				return emptyResp()
 			}
 
-			// 2. If ID has NODE: prefix, or is found as a Node
 			cleanID := strings.TrimPrefix(id, "NODE:")
-			node, err := cfg.Store.GetNode(c.Request().Context(), cleanID)
-			if err == nil && node != nil {
-				lines, err := topology.FindNodeConnection(c.Request().Context(), cfg.Store, cleanID)
+			if node, err := cfg.Store.GetNode(ctx, cleanID); err == nil && node != nil {
+				resp, err := topology.FindTopologyForNodeWithProgress(ctx, cfg.Store, cleanID, onProgress)
+				if err != nil || resp == nil {
+					return emptyResp()
+				}
+				return resp
+			}
+
+			if nw, err := cfg.Store.GetNetwork(ctx, cleanID); err == nil && nw != nil {
+				resp, err := topology.FindTopologyForNetworkWithProgress(ctx, cfg.Store, nw, onProgress)
+				if err != nil || resp == nil {
+					return emptyResp()
+				}
+				return resp
+			}
+
+			return emptyResp()
+		}
+
+		apiGroup.GET("/topology/neighbors/:id", func(c echo.Context) error {
+			resp := runNeighborDiscovery(c.Request().Context(), c.Param("id"), nil)
+			return c.JSON(http.StatusOK, resp)
+		})
+
+		apiGroup.GET("/topology/neighbors/:id/stream", func(c echo.Context) error {
+			w := c.Response().Writer
+			c.Response().Header().Set(echo.HeaderContentType, "text/event-stream")
+			c.Response().Header().Set(echo.HeaderCacheControl, "no-cache")
+			c.Response().Header().Set("Connection", "keep-alive")
+			c.Response().WriteHeader(http.StatusOK)
+
+			flusher, hasFlusher := w.(http.Flusher)
+			var writeMu sync.Mutex
+			writeEvent := func(event string, payload any) {
+				b, err := json.Marshal(payload)
 				if err != nil {
-					lines = []topology.NeighborLineEnt{}
+					return
 				}
-				return c.JSON(http.StatusOK, &topology.FindNeighborNetworksAndLinesResp{
-					Networks: []*datastore.NetworkEnt{},
-					Lines:    lines,
-				})
+				writeMu.Lock()
+				_, _ = fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event, b)
+				if hasFlusher {
+					flusher.Flush()
+				}
+				writeMu.Unlock()
 			}
 
-			// 3. Fallback: check if cleanID is actually a Network ID
-			if nw, err := cfg.Store.GetNetwork(c.Request().Context(), cleanID); err == nil && nw != nil {
-				resp, _ := topology.FindTopologyForNetwork(c.Request().Context(), cfg.Store, nw)
-				if resp != nil {
-					return c.JSON(http.StatusOK, resp)
-				}
-			}
-
-			return c.JSON(http.StatusOK, &topology.FindNeighborNetworksAndLinesResp{
-				Networks: []*datastore.NetworkEnt{},
-				Lines:    []topology.NeighborLineEnt{},
+			resp := runNeighborDiscovery(c.Request().Context(), c.Param("id"), func(ev topology.CollectionProgressEvent) {
+				writeEvent("progress", ev)
 			})
+			writeEvent("result", resp)
+			return nil
 		})
 
 		apiGroup.POST("/topology/connect-lines", func(c echo.Context) error {
@@ -2390,7 +2410,7 @@ func NewServer(cfg Config) (*Server, error) {
 			}
 			// Auto-fetch configuration and ports via SNMP for managed networks without ports
 			if !n.Unmanaged && !strings.EqualFold(n.SnmpMode, "none") && n.IP != "" && len(n.Ports) == 0 && net.ParseIP(n.IP) != nil {
-				ports, err := topology.FetchNetworkPorts(c.Request().Context(), &n, 2, 0)
+				ports, err := topology.FetchNetworkPortsMultiProtocol(c.Request().Context(), cfg.Store, &n, 2, 0)
 				if err == nil && len(ports) > 0 {
 					n.Ports = ports
 					n.Error = ""
@@ -2422,7 +2442,7 @@ func NewServer(cfg Config) (*Server, error) {
 			if err != nil || nw == nil {
 				return c.JSON(http.StatusNotFound, map[string]string{"error": "network not found"})
 			}
-			ports, err := topology.FetchNetworkPorts(c.Request().Context(), nw, 3, 1)
+			ports, err := topology.FetchNetworkPortsMultiProtocol(c.Request().Context(), cfg.Store, nw, 3, 1)
 			if err != nil {
 				return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			}
@@ -2468,7 +2488,7 @@ func NewServer(cfg Config) (*Server, error) {
 					}
 					nw.Error = ""
 				} else {
-					ports, err := topology.FetchNetworkPorts(c.Request().Context(), nw, 3, 1)
+					ports, err := topology.FetchNetworkPortsMultiProtocol(c.Request().Context(), cfg.Store, nw, 3, 1)
 					if err != nil {
 						nw.Error = err.Error()
 						_ = cfg.Store.SaveNetwork(c.Request().Context(), nw)

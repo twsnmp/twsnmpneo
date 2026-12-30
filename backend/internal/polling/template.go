@@ -84,6 +84,9 @@ func GenerateAutoPollings(ctx context.Context, node *datastore.NodeEnt, pt *Poll
 func getAutoSnmpIFPollings(node *datastore.NodeEnt, pt *PollingTemplateEnt) []*datastore.PollingEnt {
 	var ret []*datastore.PollingEnt
 	agent := BuildSNMPAgent(node, 2, 1)
+	if agent == nil {
+		return nil
+	}
 	if err := agent.Connect(); err != nil {
 		return nil
 	}

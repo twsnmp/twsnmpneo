@@ -14,9 +14,12 @@ import (
 )
 
 const (
-	ocPathLLDP             = "/lldp/interfaces/interface/neighbors"
-	ocPathInterfaces       = "/interfaces/interface"
-	ocPathNetworkInstances = "/network-instances/network-instance"
+	ocPathLLDP             = "/lldp"
+	ocPathLLDPLegacy       = "/lldp/interfaces/interface/neighbors"
+	ocPathInterfaces       = "/interfaces"
+	ocPathInterfacesLegacy = "/interfaces/interface"
+	ocPathNetworkInstances = "/network-instances"
+	ocPathNetworkInstLeg   = "/network-instances/network-instance"
 )
 
 // GNMIGetter abstracts OpenConfig gNMI JSON_IETF Get requests for production and unit tests.
@@ -27,6 +30,9 @@ type GNMIGetter interface {
 type openConfigGNMIGetter struct {
 	node     *datastore.NodeEnt
 	encoding string
+	client   interface {
+		Get(context.Context, ...any) (any, error)
+	}
 }
 
 func newOpenConfigGNMIGetter(node *datastore.NodeEnt) *openConfigGNMIGetter {
@@ -52,6 +58,7 @@ func (g *openConfigGNMIGetter) GetJSON(ctx context.Context, path string) ([]byte
 		gnmiapi.Username(g.node.GNMIUser),
 		gnmiapi.Password(g.node.GNMIPassword),
 		gnmiapi.SkipVerify(true),
+		gnmiapi.Timeout(10*time.Second),
 	)
 	if err != nil {
 		return nil, err
@@ -83,14 +90,36 @@ func (g *openConfigGNMIGetter) GetJSON(ctx context.Context, path string) ([]byte
 	return nil, fmt.Errorf("gnmi response contained no json payload for path %s", path)
 }
 
+func isFatalGNMIError(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	for _, pat := range []string{
+		"unauthenticated",
+		"permissiondenied",
+		"permission denied",
+		"unavailable",
+		"connection refused",
+		"deadline exceeded",
+		"context deadline",
+		"handshake",
+		"tls",
+		"no route to host",
+		"i/o timeout",
+	} {
+		if strings.Contains(msg, pat) {
+			return true
+		}
+	}
+	return false
+}
+
 // CollectGNMITopology gathers structured L2 (LLDP, interfaces, LAGs, VLANs) and L3
 // (network-instances BGP/OSPF/VRF) topology data via OpenConfig gNMI.
 func CollectGNMITopology(ctx context.Context, getter GNMIGetter, node *datastore.NodeEnt, now int64) (*CollectResult, error) {
 	if node == nil {
 		return nil, fmt.Errorf("node is nil")
-	}
-	if getter == nil {
-		getter = newOpenConfigGNMIGetter(node)
 	}
 	if now <= 0 {
 		now = time.Now().UnixNano()
@@ -107,8 +136,39 @@ func CollectGNMITopology(ctx context.Context, getter GNMIGetter, node *datastore
 		localIPs[norm] = true
 	}
 
+	// Production path: reuse a single gNMI connection and check Capabilities so wrong
+	// credentials / port / TLS errors fail fast and surface in diagnostics.
+	if getter == nil {
+		return collectGNMILive(ctx, node, srcRef, localIPs, now)
+	}
+
+	var lastErr error
+	gotAny := false
+	tryPaths := func(paths ...string) ([]byte, error) {
+		var err error
+		for _, p := range paths {
+			raw, e := getter.GetJSON(ctx, p)
+			if e == nil && len(raw) > 0 {
+				return raw, nil
+			}
+			if e != nil {
+				err = e
+				if isFatalGNMIError(e) {
+					return nil, e
+				}
+			}
+		}
+		return nil, err
+	}
+
 	// 1. openconfig-interfaces (Identity: IPs/MACs + LAG bundles + VLANs)
-	if raw, err := getter.GetJSON(ctx, ocPathInterfaces); err == nil && len(raw) > 0 {
+	if raw, err := tryPaths(ocPathInterfaces, ocPathInterfacesLegacy); err != nil {
+		lastErr = err
+		if isFatalGNMIError(err) {
+			return nil, err
+		}
+	} else if len(raw) > 0 {
+		gotAny = true
 		id, lags, vlans := ParseOpenConfigInterfaces(srcRef, node.ID, "", raw)
 		if node.IP != "" {
 			id.IPs = append(id.IPs, node.IP)
@@ -127,17 +187,184 @@ func CollectGNMITopology(ctx context.Context, getter GNMIGetter, node *datastore
 	}
 
 	// 2. openconfig-lldp
-	if raw, err := getter.GetJSON(ctx, ocPathLLDP); err == nil && len(raw) > 0 {
+	if raw, err := tryPaths(ocPathLLDP, ocPathLLDPLegacy); err != nil {
+		lastErr = err
+		if isFatalGNMIError(err) {
+			return nil, err
+		}
+	} else if len(raw) > 0 {
+		gotAny = true
 		evs := ParseOpenConfigLLDP(srcRef, raw, now)
 		res.Evidences = append(res.Evidences, evs...)
 	}
 
 	// 3. openconfig-network-instance (BGP / OSPF / VRF)
-	if raw, err := getter.GetJSON(ctx, ocPathNetworkInstances); err == nil && len(raw) > 0 {
+	if raw, err := tryPaths(ocPathNetworkInstances, ocPathNetworkInstLeg); err != nil {
+		lastErr = err
+		if isFatalGNMIError(err) {
+			return nil, err
+		}
+	} else if len(raw) > 0 {
+		gotAny = true
 		evs := ParseOpenConfigNetworkInstances(srcRef, localIPs, raw, now)
 		res.Evidences = append(res.Evidences, evs...)
 	}
 
+	if !gotAny && lastErr != nil {
+		return nil, lastErr
+	}
+	return res, nil
+}
+
+func collectGNMILive(ctx context.Context, node *datastore.NodeEnt, srcRef string, localIPs map[string]bool, now int64) (*CollectResult, error) {
+	if strings.TrimSpace(node.IP) == "" {
+		return nil, fmt.Errorf("gnmi node IP is empty")
+	}
+	port := strings.TrimSpace(node.GNMIPort)
+	if port == "" {
+		port = "57400"
+	}
+	enc := strings.TrimSpace(node.GNMIEncoding)
+	if enc == "" {
+		enc = "json_ietf"
+	}
+	addr := net.JoinHostPort(node.IP, port)
+	client, err := gnmiapi.NewTarget(
+		gnmiapi.Name(node.Name),
+		gnmiapi.Address(addr),
+		gnmiapi.Username(node.GNMIUser),
+		gnmiapi.Password(node.GNMIPassword),
+		gnmiapi.SkipVerify(true),
+		gnmiapi.Timeout(10*time.Second),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("gnmi %s: %w", addr, err)
+	}
+	if err := client.CreateGNMIClient(ctx); err != nil {
+		_ = client.Close()
+		return nil, fmt.Errorf("gnmi %s: %w", addr, err)
+	}
+	defer client.Close()
+
+	hasLLDP, hasInterfaces, hasNetInst := true, true, true
+	var lastErr error
+	capResp, capErr := client.Capabilities(ctx)
+	if capErr != nil {
+		lastErr = capErr
+		if isFatalGNMIError(capErr) {
+			return nil, fmt.Errorf("gnmi %s: %w", addr, capErr)
+		}
+	} else if capResp != nil && len(capResp.GetSupportedModels()) > 0 {
+		hasLLDP, hasInterfaces, hasNetInst = false, false, false
+		for _, m := range capResp.GetSupportedModels() {
+			mn := strings.ToLower(m.GetName())
+			if strings.Contains(mn, "openconfig-lldp") {
+				hasLLDP = true
+			}
+			if strings.Contains(mn, "openconfig-interfaces") {
+				hasInterfaces = true
+			}
+			if strings.Contains(mn, "openconfig-network-instance") {
+				hasNetInst = true
+			}
+		}
+	}
+
+	fetchJSON := func(paths ...string) ([]byte, error) {
+		var err error
+		for _, p := range paths {
+			req, rErr := gnmiapi.NewGetRequest(gnmiapi.Path(p), gnmiapi.Encoding(enc))
+			if rErr != nil {
+				err = rErr
+				continue
+			}
+			resp, gErr := client.Get(ctx, req)
+			if gErr != nil {
+				err = gErr
+				if isFatalGNMIError(gErr) {
+					return nil, gErr
+				}
+				continue
+			}
+			for _, not := range resp.GetNotification() {
+				for _, u := range not.GetUpdate() {
+					if raw := u.GetVal().GetJsonIetfVal(); len(raw) > 0 {
+						return raw, nil
+					}
+					if raw := u.GetVal().GetJsonVal(); len(raw) > 0 {
+						return raw, nil
+					}
+				}
+			}
+		}
+		return nil, err
+	}
+
+	res := &CollectResult{}
+	gotAny := false
+
+	if hasInterfaces {
+		raw, err := fetchJSON(ocPathInterfaces, ocPathInterfacesLegacy)
+		if err != nil {
+			lastErr = err
+			if isFatalGNMIError(err) {
+				return nil, fmt.Errorf("gnmi %s: %w", addr, err)
+			}
+		} else if len(raw) > 0 {
+			gotAny = true
+			netID := ""
+			nodeID := node.ID
+			if strings.HasPrefix(node.ID, "NET:") {
+				netID = strings.TrimPrefix(node.ID, "NET:")
+				nodeID = ""
+			}
+			id, lags, vlans := ParseOpenConfigInterfaces(srcRef, nodeID, netID, raw)
+			if node.IP != "" {
+				id.IPs = append(id.IPs, node.IP)
+			}
+			if id.SysName == "" {
+				id.SysName = node.Name
+			}
+			for _, ip := range id.IPs {
+				if norm := normalizeRoutableIP(ip); norm != "" {
+					localIPs[norm] = true
+				}
+			}
+			res.Identities = append(res.Identities, id)
+			res.LAGs = append(res.LAGs, lags...)
+			res.VLANs = append(res.VLANs, vlans...)
+		}
+	}
+
+	if hasLLDP {
+		raw, err := fetchJSON(ocPathLLDP, ocPathLLDPLegacy)
+		if err != nil {
+			lastErr = err
+			if isFatalGNMIError(err) {
+				return nil, fmt.Errorf("gnmi %s: %w", addr, err)
+			}
+		} else if len(raw) > 0 {
+			gotAny = true
+			res.Evidences = append(res.Evidences, ParseOpenConfigLLDP(srcRef, raw, now)...)
+		}
+	}
+
+	if hasNetInst {
+		raw, err := fetchJSON(ocPathNetworkInstances, ocPathNetworkInstLeg)
+		if err != nil {
+			lastErr = err
+			if isFatalGNMIError(err) {
+				return nil, fmt.Errorf("gnmi %s: %w", addr, err)
+			}
+		} else if len(raw) > 0 {
+			gotAny = true
+			res.Evidences = append(res.Evidences, ParseOpenConfigNetworkInstances(srcRef, localIPs, raw, now)...)
+		}
+	}
+
+	if !gotAny && lastErr != nil {
+		return nil, fmt.Errorf("gnmi %s: %w", addr, lastErr)
+	}
 	return res, nil
 }
 
@@ -470,6 +697,16 @@ func ocString(m map[string]any, key string) string {
 		return ""
 	}
 	v, ok := m[key]
+	if !ok || v == nil {
+		suffix := ":" + key
+		for k, val := range m {
+			if strings.HasSuffix(k, suffix) && val != nil {
+				v = val
+				ok = true
+				break
+			}
+		}
+	}
 	if !ok || v == nil {
 		return ""
 	}

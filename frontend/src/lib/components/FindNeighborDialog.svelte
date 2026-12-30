@@ -1,11 +1,13 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import {
-    fetchNeighbors,
+    streamNeighbors,
     connectLines,
     type NeighborLineEnt,
     type NetworkEnt,
     type NodeEnt,
+    type CollectionDiagnostic,
+    type CollectionProgressEvent,
   } from "../api";
   import { _ } from "svelte-i18n";
   import {
@@ -65,6 +67,10 @@
   let successMsg = $state("");
   let candidateLines = $state<NeighborLineEnt[]>([]);
   let candidateNetworks = $state<NetworkEnt[]>([]);
+  let diagnostics = $state<CollectionDiagnostic[]>([]);
+  let progressEvents = $state<CollectionProgressEvent[]>([]);
+  let currentProgress = $state<CollectionProgressEvent | null>(null);
+  let activeAbort: AbortController | null = null;
   let selectedIndices = $state<number[]>([]);
   let searchQuery = $state("");
   let onlyStrict = $state(false);
@@ -258,11 +264,21 @@
 
   const loadNeighbors = async () => {
     if (!targetId) return;
+    if (activeAbort) {
+      activeAbort.abort();
+      activeAbort = null;
+    }
+    const controller = new AbortController();
+    activeAbort = controller;
+
     loading = true;
     errorMsg = "";
     successMsg = "";
     candidateLines = [];
     candidateNetworks = [];
+    diagnostics = [];
+    progressEvents = [];
+    currentProgress = null;
     selectedIndices = [];
     searchQuery = "";
     onlyStrict = false;
@@ -272,15 +288,29 @@
     liveStatus = "";
 
     try {
-      const resp = await fetchNeighbors(targetId);
+      const resp = await streamNeighbors(
+        targetId,
+        (ev) => {
+          currentProgress = ev;
+          if (ev.Phase === "collect" && (ev.Status === "ok" || ev.Status === "error" || ev.Status === "skipped")) {
+            progressEvents = [...progressEvents.slice(-19), ev];
+          }
+        },
+        controller.signal
+      );
+      if (controller.signal.aborted) return;
       candidateLines = resp.Lines || [];
       candidateNetworks = resp.Networks || [];
-      // Default to no lines selected
+      diagnostics = resp.Diagnostics || [];
       selectedIndices = [];
     } catch (e: any) {
+      if (controller.signal.aborted) return;
       errorMsg = "Error: " + (e.message || e);
     } finally {
-      loading = false;
+      if (activeAbort === controller) {
+        activeAbort = null;
+        loading = false;
+      }
     }
   };
 
@@ -302,6 +332,10 @@
     } else if (!isShowing) {
       lastOpened = false;
       lastTargetId = "";
+      if (activeAbort) {
+        activeAbort.abort();
+        activeAbort = null;
+      }
       if (filterAnnounceTimer) {
         clearTimeout(filterAnnounceTimer);
         filterAnnounceTimer = null;
@@ -505,17 +539,94 @@
         {/if}
 
         {#if loading}
-          <div class="flex flex-col items-center justify-center py-12 space-y-3 text-slate-500 dark:text-slate-400">
+          <div class="flex flex-col items-center justify-center py-8 space-y-3 text-slate-500 dark:text-slate-400">
             <div class="h-8 w-8 animate-spin rounded-full border-2 border-cyan-500 border-t-transparent"></div>
-            <p class="text-xs font-medium">{$_('neighbor.searching')}</p>
+            <p class="text-xs font-semibold text-slate-700 dark:text-slate-200">
+              {#if currentProgress?.Phase === "infer"}
+                {$_('neighbor.progressInferring') || "トポロジー候補を推論中..."}
+              {:else if currentProgress?.TargetName}
+                {currentProgress.TargetName} ({(currentProgress.Protocol || "").toUpperCase()}) — {currentProgress.Message || $_('neighbor.searching')}
+              {:else}
+                {$_('neighbor.searching')}
+              {/if}
+            </p>
+            {#if currentProgress && currentProgress.Total && currentProgress.Total > 1}
+              <div class="w-full max-w-md space-y-1">
+                <div class="flex justify-between text-[11px] font-mono">
+                  <span>{$_('neighbor.progressStep') || "探索進捗"}</span>
+                  <span>{currentProgress.Current || 0} / {currentProgress.Total}</span>
+                </div>
+                <div class="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                  <div
+                    class="h-full bg-cyan-500 transition-all duration-200"
+                    style="width: {Math.min(100, Math.round(((currentProgress.Current || 0) / currentProgress.Total) * 100))}%"
+                  ></div>
+                </div>
+              </div>
+            {/if}
+            {#if progressEvents.length > 0}
+              <div class="w-full max-w-2xl max-h-36 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950/70 p-2.5 space-y-1 font-mono text-[11px]">
+                {#each progressEvents as ev}
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="truncate">
+                      <span class="font-bold uppercase text-slate-700 dark:text-slate-300">[{ev.Protocol}]</span>
+                      {ev.TargetName || ev.TargetIP}: {ev.Message}
+                    </span>
+                    <span class="shrink-0 font-semibold {ev.Status === 'error' ? 'text-rose-600 dark:text-rose-400' : ev.Status === 'skipped' ? 'text-slate-400' : 'text-emerald-600 dark:text-emerald-400'}">
+                      {ev.Status}{ev.DurationMs ? ` (${ev.DurationMs}ms)` : ''}
+                    </span>
+                  </div>
+                {/each}
+              </div>
+            {/if}
           </div>
         {:else if candidateLines.length === 0}
-          <div class="flex flex-col items-center justify-center py-12 text-slate-400 dark:text-slate-500">
+          <div class="flex flex-col items-center justify-center py-8 text-slate-400 dark:text-slate-500">
             <Search class="h-10 w-10 mb-3 opacity-30" />
-            <p class="text-sm font-semibold">{$_('neighbor.notFound')}</p>
+            <p class="text-sm font-semibold text-slate-700 dark:text-slate-300">{$_('neighbor.notFound')}</p>
             <p class="text-xs text-slate-500 mt-1">{$_('neighbor.notFoundDesc')}</p>
           </div>
+          {#if diagnostics.length > 0}
+            <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950/60 p-3.5 space-y-2 max-h-56 overflow-y-auto">
+              <div class="text-xs font-bold text-slate-700 dark:text-slate-200">
+                {$_('neighbor.diagnosticsTitle') || "プロトコル別収集診断"}
+              </div>
+              <div class="space-y-1.5">
+                {#each diagnostics as d}
+                  <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-100 dark:border-slate-800/80 px-2.5 py-1.5 text-[11px]">
+                    <div class="flex items-center gap-2 min-w-0">
+                      <span class="rounded px-1.5 py-0.5 font-mono font-bold uppercase text-[10px] {d.Status === 'error' ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300' : d.Status === 'skipped' ? 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400' : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'}">
+                        {d.Protocol}
+                      </span>
+                      <span class="font-semibold text-slate-700 dark:text-slate-200 truncate">{d.TargetName || d.TargetIP}</span>
+                      <span class="text-slate-500 dark:text-slate-400 break-all">{d.Message}</span>
+                    </div>
+                    {#if d.DurationMs > 0}
+                      <span class="font-mono text-[10px] text-slate-400 shrink-0">{d.DurationMs}ms</span>
+                    {/if}
+                  </div>
+                {/each}
+              </div>
+            </div>
+          {/if}
         {:else}
+          {#if diagnostics.length > 0}
+            <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+              {#each diagnostics as d}
+                <span
+                  title={`${d.TargetName || d.TargetIP}: ${d.Message}${d.DurationMs ? ` (${d.DurationMs}ms)` : ''}`}
+                  class="inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-mono {d.Status === 'error'
+                    ? 'border-rose-300 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300'
+                    : d.Status === 'skipped'
+                      ? 'border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900 text-slate-500 dark:text-slate-400'
+                      : 'border-emerald-300 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300'}"
+                >
+                  <span class="font-bold uppercase">{d.Protocol}:</span>
+                  <span class="max-w-[260px] truncate">{d.Message}</span>
+                </span>
+              {/each}
+            </div>
+          {/if}
           <!-- Header & Select All -->
           <div class="flex flex-wrap items-center justify-between gap-2 px-1 shrink-0">
             <div class="flex items-center gap-2">

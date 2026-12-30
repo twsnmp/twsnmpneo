@@ -86,7 +86,7 @@ func FuseEvidences(resolver *EntityResolver, evidences []TopologyEvidence, opts 
 		srcDev := resolver.ResolveRef(ev.SrcDevice)
 		dstDev := resolver.ResolveRef(ev.DstDevice)
 		if dstDev == nil && ev.Metadata != nil {
-			for _, key := range []string{"man_ip", "ip", "sys_name", "chassis_id", "mac", "peer_ip", "nexthop"} {
+			for _, key := range []string{"man_ip", "ip", "sys_name", "device_id", "chassis_id", "mac", "peer_ip", "nexthop"} {
 				if v := strings.TrimSpace(ev.Metadata[key]); v != "" {
 					if d := resolver.ResolveRef(v); d != nil {
 						dstDev = d

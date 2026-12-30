@@ -179,13 +179,16 @@ func (e *Engine) runSeedBFSScan(ctx context.Context, conf *datastore.DiscoverCon
 	defer func() {
 		e.mu.Lock()
 		e.stat.Running = false
+		e.stat.Phase = ""
+		e.stat.Wait = 0
 		e.stat.Now = time.Now().Unix()
+		foundCount := e.stat.Found
 		e.mu.Unlock()
 
 		_ = e.store.AddEventLog(context.Background(), &datastore.EventLogEnt{
 			Type:  "system",
 			Level: "info",
-			Event: fmt.Sprintf("End seed BFS discover (seeds: %s, found: %d)", strings.Join(conf.SeedIPs, ","), e.stat.Found),
+			Event: fmt.Sprintf("End seed BFS discover (seeds: %s, found: %d)", strings.Join(conf.SeedIPs, ","), foundCount),
 		})
 	}()
 
@@ -252,6 +255,10 @@ func (e *Engine) runSeedBFSScan(ctx context.Context, conf *datastore.DiscoverCon
 		}
 		processed++
 		e.stat.Sent++
+		if curr.Hop > e.stat.Depth {
+			e.stat.Depth = curr.Hop
+		}
+		e.stat.Wait = len(queue)
 		e.stat.Now = time.Now().Unix()
 		e.mu.Unlock()
 
@@ -308,10 +315,33 @@ func (e *Engine) runSeedBFSScan(ctx context.Context, conf *datastore.DiscoverCon
 		}
 	}
 
+	e.mu.Lock()
+	stopped := e.stop || ctx.Err() != nil
+	e.mu.Unlock()
+	if stopped {
+		return
+	}
+
 	if conf.AutoLine > datastore.AutoLineNone {
+		e.mu.Lock()
+		e.stat.Phase = "autoline"
+		e.stat.Now = time.Now().Unix()
+		e.mu.Unlock()
 		_, _, _ = topology.AutoConnectLines(ctx, e.store, conf.AutoLine)
 	}
+
+	e.mu.Lock()
+	stopped = e.stop || ctx.Err() != nil
+	e.mu.Unlock()
+	if stopped {
+		return
+	}
+
 	if conf.AutoLayout > datastore.AutoLayoutNone {
+		e.mu.Lock()
+		e.stat.Phase = "autolayout"
+		e.stat.Now = time.Now().Unix()
+		e.mu.Unlock()
 		_, _ = layout.OptimizeLayout(ctx, e.store, conf.AutoLayout)
 	}
 }
@@ -368,8 +398,8 @@ func (e *Engine) scanSingleIP(ctx context.Context, ipStr string, conf *datastore
 	}
 
 	e.getSnmpInfo(ipStr, conf, mapConf, dent)
-	if conf.PortScan {
-		e.checkServer(dent, conf.Timeout)
+	if conf.PortScan && ctx.Err() == nil {
+		e.checkServer(ctx, dent, conf.Timeout)
 	}
 
 	e.mu.Lock()

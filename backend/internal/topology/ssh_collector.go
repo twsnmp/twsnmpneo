@@ -97,11 +97,16 @@ var (
 	reCiscoEtherChannel = regexp.MustCompile(`(?i)^\s*\d+\s+(Po\d+)\([^)]*\)\s+\S+\s+(.+)$`)
 	reCiscoPortToken    = regexp.MustCompile(`([A-Za-z]+[\d/\.]+)\([^)]*\)`)
 	reIPv4              = regexp.MustCompile(`\b(\d{1,3}(?:\.\d{1,3}){3})\b`)
+	reDashDivider       = regexp.MustCompile(`(?m)^-{5,}`)
+	reAristaLLDPIf      = regexp.MustCompile(`^Interface\s+(\S+)\s+detected\s+(\d+)\s+LLDP\s+neighbors:`)
 )
 
-// ParseCiscoLLDPNeighborsDetail parses `show lldp neighbors detail` output into L2 evidences.
+// ParseCiscoLLDPNeighborsDetail parses Cisco IOS/NX-OS and Arista EOS `show lldp neighbors detail` output into L2 evidences.
 func ParseCiscoLLDPNeighborsDetail(srcRef, output string, now int64) []TopologyEvidence {
-	blocks := strings.Split(output, "------------------------------------------------")
+	if strings.Contains(output, " LLDP neighbors:") {
+		return ParseAristaLLDPNeighborsDetail(srcRef, output, now)
+	}
+	blocks := reDashDivider.Split(output, -1)
 	var out []TopologyEvidence
 
 	for _, blk := range blocks {
@@ -118,7 +123,7 @@ func ParseCiscoLLDPNeighborsDetail(srcRef, output string, now int64) []TopologyE
 				remPort = strings.TrimSpace(line[len("port id:"):])
 			case strings.HasPrefix(lower, "system name:"):
 				sysName = strings.TrimSpace(line[len("system name:"):])
-			case strings.HasPrefix(lower, "ip:") || strings.HasPrefix(lower, "ipv4:"):
+			case strings.HasPrefix(lower, "ip:") || strings.HasPrefix(lower, "ipv4:") || strings.HasPrefix(lower, "management address:"):
 				if m := reIPv4.FindStringSubmatch(line); len(m) > 1 {
 					mgmtIP = m[1]
 				}
@@ -135,6 +140,9 @@ func ParseCiscoLLDPNeighborsDetail(srcRef, output string, now int64) []TopologyE
 		if mgmtIP != "" {
 			meta["man_ip"] = mgmtIP
 		}
+		if chassisID != "" {
+			meta["chassis_id"] = chassisID
+		}
 		out = append(out, TopologyEvidence{
 			Layer:      LayerL2Physical,
 			Source:     SourceSSHCLI,
@@ -149,6 +157,100 @@ func ParseCiscoLLDPNeighborsDetail(srcRef, output string, now int64) []TopologyE
 			Metadata:   meta,
 		})
 	}
+	return out
+}
+
+// ParseAristaLLDPNeighborsDetail parses Arista EOS `show lldp neighbors detail` output into L2 evidences.
+func ParseAristaLLDPNeighborsDetail(srcRef, output string, now int64) []TopologyEvidence {
+	var out []TopologyEvidence
+	var currentIf string
+	var chassisID, remPort, sysName, mgmtIP string
+	inNeighbor := false
+
+	flush := func() {
+		if !inNeighbor || currentIf == "" {
+			inNeighbor = false
+			return
+		}
+		dstRef := firstNonEmpty(chassisID, mgmtIP, sysName)
+		if dstRef != "" {
+			meta := map[string]string{"collector": "ssh_cli", "vendor": "arista"}
+			if sysName != "" {
+				meta["sys_name"] = sysName
+			}
+			if mgmtIP != "" {
+				meta["man_ip"] = mgmtIP
+			}
+			if chassisID != "" {
+				meta["chassis_id"] = chassisID
+			}
+			out = append(out, TopologyEvidence{
+				Layer:      LayerL2Physical,
+				Source:     SourceSSHCLI,
+				SrcDevice:  srcRef,
+				SrcPort:    currentIf,
+				DstDevice:  dstRef,
+				DstPort:    remPort,
+				Direction:  "a_to_b",
+				BaseScore:  DefaultBaseScore(SourceSSHCLI),
+				ObservedAt: now,
+				TTLSeconds: 3600,
+				Metadata:   meta,
+			})
+		}
+		inNeighbor = false
+		chassisID, remPort, sysName, mgmtIP = "", "", "", ""
+	}
+
+	unquote := func(s string) string {
+		return strings.Trim(strings.TrimSpace(s), `"`)
+	}
+
+	for _, rawLine := range strings.Split(output, "\n") {
+		line := strings.TrimSpace(rawLine)
+		if line == "" {
+			continue
+		}
+		if m := reAristaLLDPIf.FindStringSubmatch(line); len(m) >= 2 {
+			flush()
+			currentIf = m[1]
+			continue
+		}
+		if strings.HasPrefix(line, "Neighbor ") && currentIf != "" {
+			flush()
+			inNeighbor = true
+			continue
+		}
+		if !inNeighbor {
+			continue
+		}
+		cleaned := strings.TrimSpace(strings.TrimPrefix(line, "-"))
+		idx := strings.Index(cleaned, ":")
+		if idx <= 0 {
+			continue
+		}
+		key := strings.ToLower(strings.TrimSpace(cleaned[:idx]))
+		val := unquote(cleaned[idx+1:])
+		switch key {
+		case "chassis id":
+			if val != "" {
+				chassisID = val
+			}
+		case "port id":
+			if val != "" {
+				remPort = val
+			}
+		case "system name":
+			if val != "" {
+				sysName = val
+			}
+		case "management address":
+			if m := reIPv4.FindStringSubmatch(val); len(m) > 1 && mgmtIP == "" {
+				mgmtIP = m[1]
+			}
+		}
+	}
+	flush()
 	return out
 }
 
@@ -189,6 +291,10 @@ func ParseCiscoCDPNeighborsDetail(srcRef, output string, now int64) []TopologyEv
 		meta := map[string]string{"collector": "ssh_cli", "proto": "cdp"}
 		if deviceID != "" {
 			meta["device_id"] = deviceID
+			meta["sys_name"] = deviceID
+		}
+		if ipAddr != "" {
+			meta["ip"] = ipAddr
 		}
 		out = append(out, TopologyEvidence{
 			Layer:      LayerL2Physical,

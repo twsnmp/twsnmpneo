@@ -217,6 +217,35 @@ type EvidenceSummary struct {
 	ObservedAt int64          `json:"observed_at,omitempty"`
 }
 
+// CollectionDiagnostic records the per-protocol collection outcome (including auth/connect errors)
+// for a single target during topology / neighbor discovery.
+type CollectionDiagnostic struct {
+	TargetID   string `json:"TargetID"`
+	TargetName string `json:"TargetName"`
+	TargetIP   string `json:"TargetIP"`
+	Protocol   string `json:"Protocol"` // "snmp" | "gnmi" | "ssh" | "engine"
+	Status     string `json:"Status"`   // "ok" | "error" | "skipped"
+	Message    string `json:"Message"`
+	DurationMs int64  `json:"DurationMs"`
+}
+
+// CollectionProgressEvent is streamed to clients while neighbor/topology discovery is running.
+type CollectionProgressEvent struct {
+	Phase      string `json:"Phase"` // "collect" | "infer" | "done"
+	TargetID   string `json:"TargetID,omitempty"`
+	TargetName string `json:"TargetName,omitempty"`
+	TargetIP   string `json:"TargetIP,omitempty"`
+	Protocol   string `json:"Protocol,omitempty"`
+	Status     string `json:"Status,omitempty"` // "running" | "ok" | "error" | "skipped"
+	Message    string `json:"Message,omitempty"`
+	Current    int    `json:"Current,omitempty"`
+	Total      int    `json:"Total,omitempty"`
+	DurationMs int64  `json:"DurationMs,omitempty"`
+}
+
+// ProgressCallback receives live CollectionProgressEvent updates during topology discovery.
+type ProgressCallback func(CollectionProgressEvent)
+
 // ResolvedLink is the fused topology link produced by EvidenceFusionEngine.
 type ResolvedLink struct {
 	Layer           LayerType

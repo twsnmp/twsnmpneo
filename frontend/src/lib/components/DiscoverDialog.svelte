@@ -309,6 +309,21 @@
     if (!d || d <= 0) return 0;
     return Math.min(100, Math.max(0, Math.round((n / d) * 100)));
   };
+
+  const getPhaseLabel = (phase?: string): string => {
+    switch (phase) {
+      case "scanning":
+        return $_("Discover.PhaseScanning") || "探索中";
+      case "autoline":
+        return $_("Discover.PhaseAutoLine") || "ライン自動接続中";
+      case "autolayout":
+        return $_("Discover.PhaseAutoLayout") || "自動レイアウト中";
+      case "stopping":
+        return $_("Discover.PhaseStopping") || "停止処理中...";
+      default:
+        return stats.Running ? ($_("Discover.PhaseScanning") || "探索中") : ($_("Discover.PhaseDone") || "完了");
+    }
+  };
 </script>
 
 {#if show}
@@ -358,10 +373,42 @@
       {:else if showStats}
         <!-- Running Progress Statistics -->
         <div class="space-y-4 py-2">
+          <!-- Phase badge & Seed BFS hop info -->
+          <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/60 px-3.5 py-2">
+            <div class="flex items-center gap-2">
+              <span
+                class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold {stats.Phase === 'stopping'
+                  ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300'
+                  : stats.Running
+                    ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300'
+                    : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300'}"
+              >
+                {#if stats.Running}
+                  <Loader2 class="h-3 w-3 animate-spin" />
+                {/if}
+                {getPhaseLabel(stats.Phase)}
+              </span>
+              {#if stats.Wait > 0}
+                <span class="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                  Wait: {stats.Wait}
+                </span>
+              {/if}
+            </div>
+            {#if stats.Mode === "seed_bfs"}
+              <div class="flex items-center gap-2 text-xs font-mono text-slate-600 dark:text-slate-400">
+                <span>{$_("Discover.Hop") || "ホップ"}: {stats.Depth ?? 0}/{stats.MaxDepth ?? conf.MaxHops}</span>
+                {#if stats.MaxNodes}
+                  <span class="text-slate-300 dark:text-slate-700">|</span>
+                  <span>{$_("Discover.MaxLimit") || "上限"}: {stats.MaxNodes}</span>
+                {/if}
+              </div>
+            {/if}
+          </div>
+
           <!-- Total Sent Progress -->
           <div class="space-y-1.5">
             <div class="flex justify-between text-xs font-semibold">
-              <span>{$_("Discover.Total") || "送信進捗"}</span>
+              <span>{stats.Mode === "seed_bfs" ? ($_("Discover.SeedTotal") || "シード探索進捗") : ($_("Discover.Total") || "送信進捗")}</span>
               <span class="font-mono">{stats.Sent} / {stats.Total} ({calcPercent(stats.Sent, stats.Total)}%)</span>
             </div>
             <div class="w-full h-3 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">

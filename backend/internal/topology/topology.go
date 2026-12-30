@@ -22,10 +22,11 @@ type NeighborLineEnt struct {
 	Evidences  []EvidenceSummary `json:"Evidences,omitempty"` // Underlying multi-source evidence details
 }
 
-// FindNeighborNetworksAndLinesResp returns detected candidate lines and neighboring networks.
+// FindNeighborNetworksAndLinesResp returns detected candidate lines, neighboring networks, and protocol diagnostics.
 type FindNeighborNetworksAndLinesResp struct {
-	Networks []*datastore.NetworkEnt `json:"Networks"`
-	Lines    []NeighborLineEnt       `json:"Lines"`
+	Networks    []*datastore.NetworkEnt `json:"Networks"`
+	Lines       []NeighborLineEnt       `json:"Lines"`
+	Diagnostics []CollectionDiagnostic  `json:"Diagnostics,omitempty"`
 }
 
 // FDBTableEnt represents a Forwarding Database entry.
@@ -42,9 +43,16 @@ type FDBTableEnt struct {
 // FindTopologyForNetwork searches for candidate connections and adjacent networks for a switch
 // using the integrated EntityResolver + EvidenceFusion pipeline (including peer verification when available).
 func FindTopologyForNetwork(ctx context.Context, store datastore.DataStore, nw *datastore.NetworkEnt) (*FindNeighborNetworksAndLinesResp, error) {
+	return FindTopologyForNetworkWithProgress(ctx, store, nw, nil)
+}
+
+// FindTopologyForNetworkWithProgress searches neighbor networks, candidate lines, and protocol diagnostics
+// for a single NetworkEnt using configured SNMP, gNMI, and SSH credentials while streaming progress events.
+func FindTopologyForNetworkWithProgress(ctx context.Context, store datastore.DataStore, nw *datastore.NetworkEnt, onProgress ProgressCallback) (*FindNeighborNetworksAndLinesResp, error) {
 	ret := &FindNeighborNetworksAndLinesResp{
-		Networks: []*datastore.NetworkEnt{},
-		Lines:    []NeighborLineEnt{},
+		Networks:    []*datastore.NetworkEnt{},
+		Lines:       []NeighborLineEnt{},
+		Diagnostics: []CollectionDiagnostic{},
 	}
 
 	if nw == nil {
@@ -75,11 +83,26 @@ func FindTopologyForNetwork(ctx context.Context, store datastore.DataStore, nw *
 
 	if !nw.Unmanaged && nw.IP != "" {
 		inheritNetworkSNMPFromNode(ctx, store, nw, allNodes)
-		if col, ok := collectOneManagedNetwork(nw, now); ok {
-			resolver.AddIdentity(col.Identity)
-			allEvidences = append(allEvidences, col.Evidences...)
-			allLAGs = append(allLAGs, col.LAGBundles...)
-			candidateUnregNets = append(candidateUnregNets, col.UnregisteredNets...)
+		outcome := CollectNetworkMultiProtocol(ctx, store, nw, now, 1, 1, onProgress)
+		ret.Diagnostics = append(ret.Diagnostics, outcome.Diagnostics...)
+		if len(outcome.Diagnostics) == 0 {
+			msg := "No SNMP, gNMI, or SSH credentials configured on this network"
+			nw.Error = msg
+			ret.Diagnostics = append(ret.Diagnostics, CollectionDiagnostic{
+				TargetID: "NET:" + nw.ID, TargetName: firstNonEmpty(nw.Name, nw.IP), TargetIP: nw.IP,
+				Protocol: "engine", Status: "error", Message: msg,
+			})
+		}
+		if outcome.AnySucceeded {
+			for _, id := range outcome.Identities {
+				resolver.AddIdentity(id)
+			}
+			allEvidences = append(allEvidences, outcome.Evidences...)
+			allLAGs = append(allLAGs, outcome.LAGBundles...)
+			for _, rn := range outcome.UnregisteredNets {
+				inheritUnregCredsFromNetwork(rn, nw)
+				candidateUnregNets = append(candidateUnregNets, rn)
+			}
 
 			resolver.Resolve()
 			if dev := resolver.LookupByEntityID("NET:" + nw.ID); dev != nil {
@@ -89,7 +112,7 @@ func FindTopologyForNetwork(ctx context.Context, store datastore.DataStore, nw *
 			// Opportunistically poll registered managed peer switches referenced by LLDP/CDP
 			// so bidirectional LLDP/CDP verification works even on single-switch discovery.
 			polledPeers := map[string]bool{nw.ID: true}
-			for _, ev := range col.Evidences {
+			for _, ev := range outcome.Evidences {
 				if neighborProto(ev.Source) == "" {
 					continue
 				}
@@ -103,10 +126,13 @@ func FindTopologyForNetwork(ctx context.Context, store datastore.DataStore, nw *
 				}
 				polledPeers[peerNet.ID] = true
 				inheritNetworkSNMPFromNode(ctx, store, peerNet, allNodes)
-				if peerCol, ok := collectOneManagedNetwork(peerNet, now); ok {
-					resolver.AddIdentity(peerCol.Identity)
-					allEvidences = append(allEvidences, peerCol.Evidences...)
-					allLAGs = append(allLAGs, peerCol.LAGBundles...)
+				peerOut := CollectNetworkMultiProtocol(ctx, store, peerNet, now, 1, 1, nil)
+				if peerOut.AnySucceeded {
+					for _, id := range peerOut.Identities {
+						resolver.AddIdentity(id)
+					}
+					allEvidences = append(allEvidences, peerOut.Evidences...)
+					allLAGs = append(allLAGs, peerOut.LAGBundles...)
 					resolver.Resolve()
 					if pDev := resolver.LookupByEntityID("NET:" + peerNet.ID); pDev != nil {
 						collectedDevices[pDev.ID] = true
@@ -115,6 +141,11 @@ func FindTopologyForNetwork(ctx context.Context, store datastore.DataStore, nw *
 			}
 		}
 	}
+
+	emitProgress(onProgress, CollectionProgressEvent{
+		Phase: "infer", TargetID: "NET:" + nw.ID, TargetName: firstNonEmpty(nw.Name, nw.IP), TargetIP: nw.IP,
+		Protocol: "engine", Status: "running", Message: "Inferring neighbor links...",
+	})
 
 	resolver.Resolve()
 
@@ -139,14 +170,13 @@ func FindTopologyForNetwork(ctx context.Context, store datastore.DataStore, nw *
 			if !ok {
 				continue
 			}
-			if !hasLineConnectionOnLayer(existingLines, line.NodeID1, line.NodeID2, line.Layer) &&
+			if !hasExistingCandidateLine(existingLines, &line.LineEnt) &&
 				!hasNeighborLine(ret.Lines, &line.LineEnt) {
 				ret.Lines = append(ret.Lines, line)
 			}
 		}
 
-		// Keep genuinely unregistered neighboring networks (not resolved to any existing node or network)
-		seenUnreg := make(map[string]bool)
+		// Keep genuinely unregistered neighboring networks (deduplicated by IP / SystemID)
 		for _, rn := range candidateUnregNets {
 			if rn == nil || (rn.IP == "" && rn.SystemID == "" && rn.Name == "") {
 				continue
@@ -154,16 +184,14 @@ func FindTopologyForNetwork(ctx context.Context, store datastore.DataStore, nw *
 			if resolver.ResolveRef(firstNonEmpty(rn.SystemID, rn.IP, rn.Name)) != nil {
 				continue
 			}
-			k := firstNonEmpty(rn.SystemID, rn.IP, rn.Name)
-			if !seenUnreg[k] {
-				seenUnreg[k] = true
+			if !isDuplicateUnregNet(ret.Networks, rn) {
 				ret.Networks = append(ret.Networks, rn)
 			}
 		}
 	}
 
-	// Fallback to Subnet Heuristics if SNMP yielded no lines
-	if len(ret.Lines) == 0 {
+	// Fallback to Subnet Heuristics only when multi-protocol collection produced no evidences
+	if len(ret.Lines) == 0 && len(allEvidences) == 0 {
 		networkIPs := make(map[string]bool, len(allNets))
 		networkNodeIDs := make(map[string]bool, len(allNets))
 		for _, n := range allNets {
@@ -186,12 +214,21 @@ func FindTopologyForNetwork(ctx context.Context, store datastore.DataStore, nw *
 		}
 	}
 
+	emitProgress(onProgress, CollectionProgressEvent{
+		Phase: "done", Protocol: "engine", Status: "ok",
+	})
 	return ret, nil
 }
 
-// FindAllTopology searches for candidate connections across all networks and SNMP-enabled router nodes
+// FindAllTopology searches for candidate connections across all networks and SNMP/gNMI/SSH-enabled nodes
 // with full cross-device Entity Resolution and 2-pass bidirectional LLDP/CDP verification.
 func FindAllTopology(ctx context.Context, store datastore.DataStore) (*FindNeighborNetworksAndLinesResp, error) {
+	return FindAllTopologyWithProgress(ctx, store, nil)
+}
+
+// FindAllTopologyWithProgress runs full-map multi-protocol topology discovery while streaming progress events
+// and returning per-protocol diagnostics.
+func FindAllTopologyWithProgress(ctx context.Context, store datastore.DataStore, onProgress ProgressCallback) (*FindNeighborNetworksAndLinesResp, error) {
 	allNets, err := store.ListNetworks(ctx)
 	if err != nil {
 		return nil, err
@@ -201,8 +238,9 @@ func FindAllTopology(ctx context.Context, store datastore.DataStore) (*FindNeigh
 	existingLines, _ := store.ListLines(ctx)
 
 	resp := &FindNeighborNetworksAndLinesResp{
-		Networks: []*datastore.NetworkEnt{},
-		Lines:    []NeighborLineEnt{},
+		Networks:    []*datastore.NetworkEnt{},
+		Lines:       []NeighborLineEnt{},
+		Diagnostics: []CollectionDiagnostic{},
 	}
 
 	resolver := NewEntityResolver()
@@ -217,6 +255,7 @@ func FindAllTopology(ctx context.Context, store datastore.DataStore) (*FindNeigh
 
 	netByID := make(map[string]*datastore.NetworkEnt, len(allNets))
 	managedNetIPs := make(map[string]bool)
+	var targetNets []*datastore.NetworkEnt
 	for _, nw := range allNets {
 		if nw == nil {
 			continue
@@ -225,49 +264,87 @@ func FindAllTopology(ctx context.Context, store datastore.DataStore) (*FindNeigh
 		if nw.IP != "" {
 			managedNetIPs[nw.IP] = true
 		}
-		if nw.Unmanaged || nw.IP == "" {
+		if !nw.Unmanaged && nw.IP != "" {
+			targetNets = append(targetNets, nw)
+		}
+	}
+	var targetNodes []*datastore.NodeEnt
+	for _, nd := range allNodes {
+		if nd == nil || nd.IP == "" || managedNetIPs[nd.IP] {
 			continue
 		}
+		if canUseNodeSNMP(nd) || canUseGNMI(nd.IP, nd.GNMIPort, nd.GNMIUser) || canUseSSH(nd.IP, nd.SSHUser, nd.CredentialID, nd.SSHAuthMode) {
+			targetNodes = append(targetNodes, nd)
+		}
+	}
+	totalTargets := len(targetNets) + len(targetNodes)
+	curIdx := 0
+
+	for _, nw := range targetNets {
+		if ctx.Err() != nil {
+			break
+		}
+		curIdx++
 		inheritNetworkSNMPFromNode(ctx, store, nw, allNodes)
-		if col, ok := collectOneManagedNetwork(nw, now); ok {
-			resolver.AddIdentity(col.Identity)
-			allEvidences = append(allEvidences, col.Evidences...)
-			allLAGs = append(allLAGs, col.LAGBundles...)
-			candidateUnregNets = append(candidateUnregNets, col.UnregisteredNets...)
+		outcome := CollectNetworkMultiProtocol(ctx, store, nw, now, curIdx, totalTargets, onProgress)
+		resp.Diagnostics = append(resp.Diagnostics, outcome.Diagnostics...)
+		if outcome.AnySucceeded {
+			for _, id := range outcome.Identities {
+				resolver.AddIdentity(id)
+			}
+			allEvidences = append(allEvidences, outcome.Evidences...)
+			allLAGs = append(allLAGs, outcome.LAGBundles...)
+			for _, rn := range outcome.UnregisteredNets {
+				inheritUnregCredsFromNetwork(rn, nw)
+				candidateUnregNets = append(candidateUnregNets, rn)
+			}
 			collectedEntityIDs["NET:"+nw.ID] = true
 
 			confirmedUplinks := make(map[int]bool)
-			for _, ev := range col.Evidences {
+			for _, ev := range outcome.Evidences {
 				if ev.Source == SourceLLDPUnidir || ev.Source == SourceCDPUnidir || ev.Source == SourceSTP {
 					if idx, ok := parsePortIfIndex(ev.SrcPort); ok {
 						confirmedUplinks[idx] = true
 					}
 				}
 			}
-			fdbSnapshots = append(fdbSnapshots, SwitchFDBSnapshot{
-				Network:              nw,
-				FDBEntries:           col.FDBEntries,
-				ConfirmedUplinkPorts: confirmedUplinks,
-				IfNames:              col.IfNames,
-			})
+			if len(outcome.FDBEntries) > 0 {
+				fdbSnapshots = append(fdbSnapshots, SwitchFDBSnapshot{
+					Network:              nw,
+					FDBEntries:           outcome.FDBEntries,
+					ConfirmedUplinkPorts: confirmedUplinks,
+					IfNames:              outcome.IfNames,
+				})
+			}
 		}
 	}
 
-	// Also collect L3 routing & identity from SNMP-enabled standalone router/L3 nodes not already covered by NetworkEnt
-	for _, nd := range allNodes {
-		if nd == nil || nd.IP == "" || managedNetIPs[nd.IP] {
-			continue
+	// Also collect L2/L3 topology from SNMP/gNMI/SSH-enabled standalone nodes not already covered by NetworkEnt
+	for _, nd := range targetNodes {
+		if ctx.Err() != nil {
+			break
 		}
-		if nd.SnmpMode == "" || nd.SnmpMode == "none" {
-			continue
-		}
-		if col, ok := collectOneSNMPNode(nd, now); ok {
-			resolver.AddIdentity(col.Identity)
-			allEvidences = append(allEvidences, col.Evidences...)
-			allLAGs = append(allLAGs, col.LAGBundles...)
+		curIdx++
+		outcome := CollectNodeMultiProtocol(ctx, store, nd, now, curIdx, totalTargets, onProgress)
+		resp.Diagnostics = append(resp.Diagnostics, outcome.Diagnostics...)
+		if outcome.AnySucceeded {
+			for _, id := range outcome.Identities {
+				resolver.AddIdentity(id)
+			}
+			allEvidences = append(allEvidences, outcome.Evidences...)
+			allLAGs = append(allLAGs, outcome.LAGBundles...)
+			for _, rn := range outcome.UnregisteredNets {
+				inheritUnregCredsFromNode(rn, nd)
+				candidateUnregNets = append(candidateUnregNets, rn)
+			}
 			collectedEntityIDs[nd.ID] = true
 		}
 	}
+
+	emitProgress(onProgress, CollectionProgressEvent{
+		Phase: "infer", Protocol: "engine", Status: "running", Message: "Inferring topology links...",
+		Current: totalTargets, Total: totalTargets,
+	})
 
 	resolver.Resolve()
 	collectedDevices := make(map[string]bool, len(collectedEntityIDs))
@@ -368,6 +445,10 @@ func FindAllTopology(ctx context.Context, store datastore.DataStore) (*FindNeigh
 		}
 	}
 
+	emitProgress(onProgress, CollectionProgressEvent{
+		Phase: "done", Protocol: "engine", Status: "ok",
+		Current: totalTargets, Total: totalTargets,
+	})
 	return resp, nil
 }
 
@@ -420,44 +501,240 @@ func FindPassiveTopology(ctx context.Context, store datastore.DataStore) ([]Neig
 
 // FindNodeConnection searches candidate switch connections for a specific regular node.
 func FindNodeConnection(ctx context.Context, store datastore.DataStore, nodeID string) ([]NeighborLineEnt, error) {
+	resp, err := FindTopologyForNodeWithProgress(ctx, store, nodeID, nil)
+	if err != nil || resp == nil {
+		return nil, err
+	}
+	return resp.Lines, nil
+}
+
+// FindTopologyForNodeWithProgress searches neighbor lines, unregistered networks, and protocol diagnostics
+// for a regular NodeEnt, directly probing the node's own SNMP/gNMI/SSH settings first and falling back to
+// managed switch topology inference and subnet heuristics.
+func FindTopologyForNodeWithProgress(ctx context.Context, store datastore.DataStore, nodeID string, onProgress ProgressCallback) (*FindNeighborNetworksAndLinesResp, error) {
+	ret := &FindNeighborNetworksAndLinesResp{
+		Networks:    []*datastore.NetworkEnt{},
+		Lines:       []NeighborLineEnt{},
+		Diagnostics: []CollectionDiagnostic{},
+	}
 	cleanID := strings.TrimPrefix(nodeID, "NODE:")
 	node, err := store.GetNode(ctx, cleanID)
 	if err != nil || node == nil {
-		return nil, fmt.Errorf("node not found: %s", cleanID)
+		return ret, fmt.Errorf("node not found: %s", cleanID)
 	}
 
-	existingLines, _ := store.ListLines(ctx)
+	allNodes, _ := store.ListNodes(ctx)
 	allNets, _ := store.ListNetworks(ctx)
-	var candidates []NeighborLineEnt
+	allPollings, _ := store.ListPollings(ctx)
+	existingLines, _ := store.ListLines(ctx)
 
-	// 1. Scan switches with SNMP
+	netByID := make(map[string]*datastore.NetworkEnt, len(allNets))
 	for _, nw := range allNets {
-		if nw.Unmanaged || nw.IP == "" {
-			continue
+		if nw != nil {
+			netByID[nw.ID] = nw
 		}
-		top, err := FindTopologyForNetwork(ctx, store, nw)
-		if err == nil && top != nil {
-			for _, l := range top.Lines {
-				if l.NodeID2 == node.ID || l.NodeID1 == node.ID {
-					if !hasNeighborLine(candidates, &l.LineEnt) && !hasLineConnectionOnLayer(existingLines, l.NodeID1, l.NodeID2, l.Layer) {
-						candidates = append(candidates, l)
+	}
+
+	now := time.Now().UnixNano()
+	resolver := NewEntityResolver()
+	resolver.SeedFromDatastore(allNodes, allNets)
+
+	// 1. Directly probe the node itself via configured SNMP / gNMI / SSH
+	nodeOut := CollectNodeMultiProtocol(ctx, store, node, now, 1, 1, onProgress)
+	ret.Diagnostics = append(ret.Diagnostics, nodeOut.Diagnostics...)
+
+	if nodeOut.AnySucceeded && len(nodeOut.Evidences) > 0 {
+		for _, id := range nodeOut.Identities {
+			resolver.AddIdentity(id)
+		}
+		resolver.Resolve()
+		collectedDevices := make(map[string]bool)
+		if dev := resolver.LookupByEntityID(node.ID); dev != nil {
+			collectedDevices[dev.ID] = true
+		}
+
+		fusion := FuseEvidences(resolver, nodeOut.Evidences, FusionOptions{
+			Now:              time.Unix(0, now),
+			CollectedDevices: collectedDevices,
+			LAGBundles:       nodeOut.LAGBundles,
+		})
+		targetCanon := resolver.LookupByEntityID(node.ID)
+		targetCanonID := ""
+		if targetCanon != nil {
+			targetCanonID = targetCanon.ID
+		}
+		for _, rl := range fusion.Links {
+			// When the user explicitly invoked "Find Node Connection" on a regular NodeEnt,
+			// keep that NodeEnt as the local endpoint even if a NetworkEnt with the same IP exists.
+			if targetCanonID != "" {
+				if rl.SrcCanonicalID == targetCanonID && strings.HasPrefix(rl.SrcMapID, "NET:") {
+					rl.SrcMapID = node.ID
+				}
+				if rl.DstCanonicalID == targetCanonID && strings.HasPrefix(rl.DstMapID, "NET:") {
+					rl.DstMapID = node.ID
+				}
+			}
+			line, ok := resolvedLinkToNeighborLine(rl, resolver, allNodes, netByID, allPollings)
+			if !ok {
+				continue
+			}
+			if !hasExistingCandidateLine(existingLines, &line.LineEnt) &&
+				!hasNeighborLine(ret.Lines, &line.LineEnt) {
+				ret.Lines = append(ret.Lines, line)
+			}
+		}
+
+		for _, rn := range nodeOut.UnregisteredNets {
+			if rn == nil || (rn.IP == "" && rn.SystemID == "" && rn.Name == "") {
+				continue
+			}
+			if resolver.ResolveRef(firstNonEmpty(rn.SystemID, rn.IP, rn.Name)) != nil {
+				continue
+			}
+			inheritUnregCredsFromNode(rn, node)
+			if !isDuplicateUnregNet(ret.Networks, rn) {
+				ret.Networks = append(ret.Networks, rn)
+			}
+		}
+	}
+
+	// 2. If direct node probe yielded no lines, scan managed switches for upstream port (FDB/ARP/LLDP)
+	if len(ret.Lines) == 0 && ctx.Err() == nil {
+		hasOwnError := false
+		for _, d := range ret.Diagnostics {
+			if d.Status == "error" {
+				hasOwnError = true
+				break
+			}
+		}
+		var managedNets []*datastore.NetworkEnt
+		for _, nw := range allNets {
+			if nw != nil && !nw.Unmanaged && nw.IP != "" {
+				managedNets = append(managedNets, nw)
+			}
+		}
+		for idx, nw := range managedNets {
+			if ctx.Err() != nil {
+				break
+			}
+			emitProgress(onProgress, CollectionProgressEvent{
+				Phase: "collect", TargetID: "NET:" + nw.ID, TargetName: firstNonEmpty(nw.Name, nw.IP), TargetIP: nw.IP,
+				Protocol: "engine", Status: "running", Message: "Scanning switch for node...",
+				Current: idx + 1, Total: len(managedNets),
+			})
+			top, err := FindTopologyForNetwork(ctx, store, nw)
+			if err == nil && top != nil {
+				if len(ret.Diagnostics) == 0 {
+					ret.Diagnostics = append(ret.Diagnostics, top.Diagnostics...)
+				} else if !hasOwnError {
+					for _, d := range top.Diagnostics {
+						if d.Status == "error" {
+							ret.Diagnostics = append(ret.Diagnostics, d)
+						}
+					}
+				}
+				for _, l := range top.Lines {
+					if l.NodeID2 == node.ID || l.NodeID1 == node.ID {
+						if !hasNeighborLine(ret.Lines, &l.LineEnt) && !hasLineConnectionOnLayer(existingLines, l.NodeID1, l.NodeID2, l.Layer) {
+							ret.Lines = append(ret.Lines, l)
+						}
 					}
 				}
 			}
 		}
 	}
 
-	// 2. If no SNMP connections found, use subnet heuristic matching
-	if len(candidates) == 0 {
+	// 3. Final fallback: subnet heuristic matching
+	if len(ret.Lines) == 0 {
 		subLines := inferSubnetLinesForNode(node, allNets)
 		for _, l := range subLines {
-			if !hasNeighborLine(candidates, &l.LineEnt) && !hasLineConnectionOnLayer(existingLines, l.NodeID1, l.NodeID2, l.Layer) {
-				candidates = append(candidates, l)
+			if !hasNeighborLine(ret.Lines, &l.LineEnt) && !hasLineConnectionOnLayer(existingLines, l.NodeID1, l.NodeID2, l.Layer) {
+				ret.Lines = append(ret.Lines, l)
 			}
 		}
 	}
 
-	return candidates, nil
+	emitProgress(onProgress, CollectionProgressEvent{
+		Phase: "done", Protocol: "engine", Status: "ok",
+	})
+	return ret, nil
+}
+
+func inheritUnregCredsFromNetwork(rn *datastore.NetworkEnt, src *datastore.NetworkEnt) {
+	if rn == nil || src == nil {
+		return
+	}
+	if rn.SnmpMode == "" {
+		rn.SnmpMode = src.SnmpMode
+		rn.SnmpPort = src.SnmpPort
+		rn.Community = src.Community
+		rn.SnmpUser = src.SnmpUser
+		rn.SnmpPassword = src.SnmpPassword
+		rn.User = src.User
+		rn.Password = src.Password
+	}
+	if rn.GNMIPort == "" {
+		rn.GNMIPort = src.GNMIPort
+		rn.GNMIEncoding = src.GNMIEncoding
+		rn.GNMIUser = src.GNMIUser
+		rn.GNMIPassword = src.GNMIPassword
+	}
+	if rn.SSHUser == "" && rn.CredentialID == "" {
+		rn.SSHUser = src.SSHUser
+		rn.SSHPassword = src.SSHPassword
+		rn.SSHAuthMode = src.SSHAuthMode
+		rn.CredentialID = src.CredentialID
+		rn.PublicKey = src.PublicKey
+	}
+}
+
+func inheritUnregCredsFromNode(rn *datastore.NetworkEnt, src *datastore.NodeEnt) {
+	if rn == nil || src == nil {
+		return
+	}
+	if rn.SnmpMode == "" {
+		rn.SnmpMode = src.SnmpMode
+		rn.SnmpPort = src.SnmpPort
+		rn.Community = src.Community
+		rn.SnmpUser = src.SnmpUser
+		rn.SnmpPassword = src.SnmpPassword
+		rn.User = src.User
+		rn.Password = src.Password
+	}
+	if rn.GNMIPort == "" {
+		rn.GNMIPort = src.GNMIPort
+		rn.GNMIEncoding = src.GNMIEncoding
+		rn.GNMIUser = src.GNMIUser
+		rn.GNMIPassword = src.GNMIPassword
+	}
+	if rn.SSHUser == "" && rn.CredentialID == "" {
+		rn.SSHUser = src.SSHUser
+		rn.SSHPassword = src.SSHPassword
+		rn.SSHAuthMode = src.SSHAuthMode
+		rn.CredentialID = src.CredentialID
+		rn.PublicKey = src.PublicKey
+	}
+}
+
+func isDuplicateUnregNet(list []*datastore.NetworkEnt, cand *datastore.NetworkEnt) bool {
+	if cand == nil {
+		return true
+	}
+	for _, existing := range list {
+		if existing == nil {
+			continue
+		}
+		if cand.IP != "" && existing.IP == cand.IP {
+			return true
+		}
+		if cand.SystemID != "" && strings.EqualFold(existing.SystemID, cand.SystemID) {
+			return true
+		}
+		if cand.IP == "" && cand.SystemID == "" && cand.Name != "" && existing.Name == cand.Name {
+			return true
+		}
+	}
+	return false
 }
 
 // ConnectCandidateLines saves a batch of candidate lines into the datastore while preserving ManualLocked lines.
@@ -711,29 +988,44 @@ func inheritNetworkSNMPFromNode(ctx context.Context, store datastore.DataStore, 
 }
 
 func collectOneManagedNetwork(nw *datastore.NetworkEnt, now int64) (*SwitchSNMPCollection, bool) {
+	col, err := collectOneManagedNetworkWithErr(nw, now)
+	return col, err == nil && col != nil
+}
+
+func collectOneManagedNetworkWithErr(nw *datastore.NetworkEnt, now int64) (*SwitchSNMPCollection, error) {
 	agent := GetSNMPAgentForNetwork(nw, 4, 1)
 	if agent == nil {
-		return nil, false
+		return nil, fmt.Errorf("invalid or disabled SNMP config")
 	}
 	if err := agent.Connect(); err != nil {
 		nw.Error = fmt.Sprintf("SNMP connect err=%s", err)
-		return nil, false
+		return nil, err
 	}
 	defer func() {
 		if agent.Conn != nil {
 			_ = agent.Conn.Close()
 		}
 	}()
+	// Fast reachability & auth check so wrong community / SNMPv3 auth errors surface immediately in diagnostics
+	if _, err := agent.Get([]string{".1.3.6.1.2.1.1.2.0"}); err != nil {
+		nw.Error = fmt.Sprintf("SNMP get err=%s", err)
+		return nil, err
+	}
 	adapter := &goSNMPAdapter{agent: agent, nw: nw}
-	return CollectSwitchEvidenceSNMP(adapter, nw, now), true
+	return CollectSwitchEvidenceSNMP(adapter, nw, now), nil
 }
 
 func collectOneSNMPNode(nd *datastore.NodeEnt, now int64) (*SwitchSNMPCollection, bool) {
+	col, err := collectOneSNMPNodeWithErr(nd, now)
+	return col, err == nil && col != nil
+}
+
+func collectOneSNMPNodeWithErr(nd *datastore.NodeEnt, now int64) (*SwitchSNMPCollection, error) {
 	tmpNet := &datastore.NetworkEnt{
-		ID:        nd.ID,
-		Name:      nd.Name,
-		IP:        nd.IP,
-		NodeID:    nd.ID,
+		ID:           nd.ID,
+		Name:         nd.Name,
+		IP:           nd.IP,
+		NodeID:       nd.ID,
 		SnmpMode:     nd.SnmpMode,
 		Community:    nd.Community,
 		SnmpUser:     nd.EffectiveSnmpUser(),
@@ -744,16 +1036,19 @@ func collectOneSNMPNode(nd *datastore.NodeEnt, now int64) (*SwitchSNMPCollection
 	}
 	agent := GetSNMPAgentForNetwork(tmpNet, 2, 0)
 	if agent == nil {
-		return nil, false
+		return nil, fmt.Errorf("invalid or disabled SNMP config")
 	}
 	if err := agent.Connect(); err != nil {
-		return nil, false
+		return nil, err
 	}
 	defer func() {
 		if agent.Conn != nil {
 			_ = agent.Conn.Close()
 		}
 	}()
+	if _, err := agent.Get([]string{".1.3.6.1.2.1.1.2.0"}); err != nil {
+		return nil, err
+	}
 	adapter := &goSNMPAdapter{agent: agent, nw: tmpNet}
 	identity, ifNames, ifTypes := CollectDeviceIdentitySNMP(adapter, nd.ID, nd.ID, "", nd.IP, nd.Name)
 	localIPs := make(map[string]bool, len(identity.IPs))
@@ -770,7 +1065,7 @@ func collectOneSNMPNode(nd *datastore.NodeEnt, now int64) (*SwitchSNMPCollection
 	col.Evidences = append(col.Evidences, CollectL3RoutingSNMP(adapter, nd.ID, localIPs, now)...)
 	col.collectLLDPEvidence(adapter, tmpNet, nd.ID, now)
 	col.collectCDPEvidence(adapter, nd.ID, now)
-	return col, true
+	return col, nil
 }
 
 func resolvedLinkToNeighborLine(
@@ -983,6 +1278,39 @@ func hasLineConnectionOnLayer(lines []*datastore.LineEnt, n1, n2, layer string) 
 		}
 		if (l.NodeID1 == n1 && l.NodeID2 == n2) || (l.NodeID1 == n2 && l.NodeID2 == n1) {
 			return true
+		}
+	}
+	return false
+}
+
+// hasExistingCandidateLine checks whether an active (non-rejected) line matching l1 already exists.
+// For NET:<->NET: switch pairs, ports (PollingID1/PollingID2) are also compared so parallel or
+// newly discovered ports/LAGs are not hidden by another existing line between the same switches.
+func hasExistingCandidateLine(lines []*datastore.LineEnt, l1 *datastore.LineEnt) bool {
+	if l1 == nil {
+		return false
+	}
+	targetLayer := normalizeLayerStr(l1.Layer)
+	isNetPair := strings.HasPrefix(l1.NodeID1, "NET:") && strings.HasPrefix(l1.NodeID2, "NET:")
+	for _, l2 := range lines {
+		if l2 == nil || strings.EqualFold(l2.Status, "rejected") {
+			continue
+		}
+		if normalizeLayerStr(l2.Layer) != targetLayer {
+			continue
+		}
+		if isNetPair {
+			if (l1.NodeID1 == l2.NodeID1 && l1.PollingID1 == l2.PollingID1 &&
+				l1.NodeID2 == l2.NodeID2 && l1.PollingID2 == l2.PollingID2) ||
+				(l1.NodeID1 == l2.NodeID2 && l1.PollingID1 == l2.PollingID2 &&
+					l1.NodeID2 == l2.NodeID1 && l1.PollingID2 == l2.PollingID1) {
+				return true
+			}
+		} else {
+			if (l1.NodeID1 == l2.NodeID1 && l1.NodeID2 == l2.NodeID2) ||
+				(l1.NodeID1 == l2.NodeID2 && l1.NodeID2 == l2.NodeID1) {
+				return true
+			}
 		}
 	}
 	return false

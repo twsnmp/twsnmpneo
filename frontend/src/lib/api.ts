@@ -137,9 +137,33 @@ export interface NeighborLineEnt extends LineEnt {
   Evidences?: EvidenceSummary[];
 }
 
+export interface CollectionDiagnostic {
+  TargetID: string;
+  TargetName: string;
+  TargetIP: string;
+  Protocol: string; // "snmp" | "gnmi" | "ssh" | "engine"
+  Status: string;   // "ok" | "error" | "skipped"
+  Message: string;
+  DurationMs: number;
+}
+
+export interface CollectionProgressEvent {
+  Phase: string; // "collect" | "infer" | "done"
+  TargetID?: string;
+  TargetName?: string;
+  TargetIP?: string;
+  Protocol?: string;
+  Status?: string; // "running" | "ok" | "error" | "skipped"
+  Message?: string;
+  Current?: number;
+  Total?: number;
+  DurationMs?: number;
+}
+
 export interface FindNeighborNetworksAndLinesResp {
   Networks: NetworkEnt[];
   Lines: NeighborLineEnt[];
+  Diagnostics?: CollectionDiagnostic[];
 }
 
 export interface PollingEnt {
@@ -1410,19 +1434,86 @@ export async function rejectLine(id: string): Promise<void> {
   if (!res.ok) throw new Error(`Reject line failed: ${res.statusText}`);
 }
 
-export async function fetchNeighbors(id: string): Promise<FindNeighborNetworksAndLinesResp> {
-  const cleanId = id.trim();
-  const res = await apiFetch(`${API_BASE}/topology/neighbors/${cleanId}`);
-  if (!res.ok) throw new Error(`Fetch neighbors failed: ${res.statusText}`);
-  const data = await res.json();
+function normalizeNeighborResp(data: any): FindNeighborNetworksAndLinesResp {
   return {
-    Networks: (data.Networks || []).map(normalizeNetwork),
-    Lines: (data.Lines || []).map((l: any) => ({
+    Networks: (data?.Networks || []).map(normalizeNetwork),
+    Lines: (data?.Lines || []).map((l: any) => ({
       ...normalizeLine(l),
       Confidence: l.Confidence || 'speculative',
       Reason: l.Reason || l.Info || '',
     })),
+    Diagnostics: Array.isArray(data?.Diagnostics) ? data.Diagnostics : [],
   };
+}
+
+export async function fetchNeighbors(id: string): Promise<FindNeighborNetworksAndLinesResp> {
+  const cleanId = id.trim();
+  const res = await apiFetch(`${API_BASE}/topology/neighbors/${encodeURIComponent(cleanId)}`);
+  if (!res.ok) throw new Error(`Fetch neighbors failed: ${res.statusText}`);
+  return normalizeNeighborResp(await res.json());
+}
+
+export async function streamNeighbors(
+  id: string,
+  onProgress?: (ev: CollectionProgressEvent) => void,
+  signal?: AbortSignal
+): Promise<FindNeighborNetworksAndLinesResp> {
+  const cleanId = id.trim();
+  const res = await apiFetch(`${API_BASE}/topology/neighbors/${encodeURIComponent(cleanId)}/stream`, {
+    headers: { Accept: 'text/event-stream' },
+    signal,
+  });
+  if (!res.ok || !res.body) {
+    return fetchNeighbors(id);
+  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let finalResult: FindNeighborNetworksAndLinesResp | null = null;
+
+  const processBlock = (block: string) => {
+    let eventName = 'message';
+    const dataLines: string[] = [];
+    for (const rawLine of block.split('\n')) {
+      const line = rawLine.trimEnd();
+      if (line.startsWith('event:')) {
+        eventName = line.slice(6).trim();
+      } else if (line.startsWith('data:')) {
+        dataLines.push(line.slice(5).trim());
+      }
+    }
+    if (dataLines.length === 0) return;
+    try {
+      const payload = JSON.parse(dataLines.join('\n'));
+      if (eventName === 'progress' && onProgress) {
+        onProgress(payload as CollectionProgressEvent);
+      } else if (eventName === 'result') {
+        finalResult = normalizeNeighborResp(payload);
+      }
+    } catch {
+      // ignore malformed SSE chunk
+    }
+  };
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let idx = buffer.indexOf('\n\n');
+    while (idx !== -1) {
+      const block = buffer.slice(0, idx);
+      buffer = buffer.slice(idx + 2);
+      processBlock(block);
+      idx = buffer.indexOf('\n\n');
+    }
+  }
+  if (buffer.trim()) {
+    processBlock(buffer);
+  }
+  if (finalResult) {
+    return finalResult;
+  }
+  return { Networks: [], Lines: [], Diagnostics: [] };
 }
 
 export async function connectLines(lines: Partial<LineEnt>[]): Promise<{ connected: number }> {
@@ -3306,6 +3397,8 @@ export interface DiscoverConfEnt {
 
 export interface DiscoverStat {
   Running: boolean;
+  Mode?: string;
+  Phase?: string;
   Total: number;
   Sent: number;
   Found: number;
@@ -3317,6 +3410,9 @@ export interface DiscoverStat {
   RDP: number;
   LDAP: number;
   Wait: number;
+  Depth?: number;
+  MaxDepth?: number;
+  MaxNodes?: number;
   StartTime: number;
   Now: number;
 }

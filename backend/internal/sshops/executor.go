@@ -95,9 +95,22 @@ func ResolveSSHConfig(ctx context.Context, store datastore.DataStore, node *data
 		hostKeyCallback = ssh.FixedHostKey(pubkey)
 	} else {
 		hostKeyCallback = func(_ string, _ net.Addr, key ssh.PublicKey) error {
-			node.PublicKey = strings.TrimSpace(string(ssh.MarshalAuthorizedKey(key)))
+			pubStr := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(key)))
+			node.PublicKey = pubStr
 			if store != nil && node.ID != "" {
-				_ = store.SaveNode(context.Background(), node)
+				bgCtx := context.Background()
+				if strings.HasPrefix(node.ID, "NET:") {
+					netID := strings.TrimPrefix(node.ID, "NET:")
+					if nw, err := store.GetNetwork(bgCtx, netID); err == nil && nw != nil {
+						nw.PublicKey = pubStr
+						_ = store.SaveNetwork(bgCtx, nw)
+					}
+				} else if existing, err := store.GetNode(bgCtx, node.ID); err == nil && existing != nil {
+					// Update only PublicKey on the persisted node so temporary/synthetic NodeEnt copies
+					// never overwrite unrelated fields or create phantom nodes.
+					existing.PublicKey = pubStr
+					_ = store.SaveNode(bgCtx, existing)
+				}
 			}
 			return nil
 		}
