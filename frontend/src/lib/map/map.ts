@@ -30,6 +30,15 @@ import {
   formatLineDisplayInfo,
 } from "../api";
 import { gauge, line, bar, kpi, classicGauge } from "./chart/drawitem";
+import {
+  computeDevicePanelLayout,
+  drawDevicePanelNetwork,
+  drawHoveredPortTooltip,
+  hitTestDevicePanelPort,
+  invalidateDeviceImageCache,
+  loadDeviceCatalogCache,
+  type ResolvedPortSlot,
+} from "./devicePanel";
 import portImgUrl from "../../assets/images/port.png";
 
 let mapSizeX = 2500;
@@ -80,7 +89,14 @@ let mapState = 0;
 let editDrawItems = false;
 let showNodeInfo = false;
 let hoveredLineId = "";
+let hoveredDevicePort: { netId: string; slot: ResolvedPortSlot } | null = null;
 let hasAnimatedLines = false;
+
+export const refreshDeviceCatalog = async (modelId?: string) => {
+  invalidateDeviceImageCache(modelId || null);
+  await loadDeviceCatalogCache(true, publicDashboardKey);
+  mapRedraw = true;
+};
 let activeLayerFilter = "all";
 
 export const setMapLayerFilter = (layer: string) => {
@@ -892,6 +908,11 @@ export const updateMAP = async (preloaded?: MapPreloadedData) => {
         ? fetchBackImage().catch(() => null)
         : Promise.resolve(backImage),
   ]);
+  loadDeviceCatalogCache(false, publicDashboardKey)
+    .then(() => {
+      mapRedraw = true;
+    })
+    .catch(() => {});
 
   if (fetchedMapConf) {
     mapConf = fetchedMapConf;
@@ -1188,6 +1209,19 @@ const getLinePos = (id: string, polling: string) => {
     if (a.length !== 2) return undefined;
     const net = networks[a[1]];
     if (!net) return undefined;
+    const displayMode = net.display_mode || (net as any).DisplayMode || "";
+    if (displayMode === "device") {
+      const layout = computeDevicePanelLayout(net);
+      if (polling && layout.portCoords.has(polling)) {
+        return layout.portCoords.get(polling);
+      }
+      const nx = net.x ?? (net as any).X ?? 0;
+      const ny = net.y ?? (net as any).Y ?? 0;
+      return {
+        X: nx + layout.totalW / 2,
+        Y: ny + layout.totalH,
+      };
+    }
     const ports = net.ports || (net as any).Ports || [];
     let pi = -1;
     if (polling) {
@@ -1657,6 +1691,13 @@ const mapMain = (p5: P5) => {
       drawLines(p5, dark);
       // 4. Draw nodes (rendered in front)
       drawNodes(p5, dark);
+      if (hoveredDevicePort && networks[hoveredDevicePort.netId]) {
+        drawHoveredPortTooltip(
+          p5,
+          networks[hoveredDevicePort.netId],
+          hoveredDevicePort.slot
+        );
+      }
 
       // Draw selection box in dragMode 1
       if (dragMode === 1) {
@@ -1717,14 +1758,49 @@ const mapMain = (p5: P5) => {
   };
 
   const drawNetworks = (p5: P5, dark: boolean) => {
+    const portlessNetIds = new Set<string>();
+    for (const l of lines || []) {
+      const st = (l as any).status || (l as any).Status || "";
+      if (st === "rejected") continue;
+      const n1 = l.node_id1 || (l as any).NodeID1 || "";
+      const p1 = l.polling_id1 || (l as any).PollingID1 || "";
+      const n2 = l.node_id2 || (l as any).NodeID2 || "";
+      const p2 = l.polling_id2 || (l as any).PollingID2 || "";
+      if (n1.startsWith("NET:") && !p1) {
+        portlessNetIds.add(n1.slice(4));
+      }
+      if (n2.startsWith("NET:") && !p2) {
+        portlessNetIds.add(n2.slice(4));
+      }
+    }
     for (const k in networks) {
       const net = networks[k];
+      const netId = net.id || (net as any).ID;
+      const displayMode = net.display_mode || (net as any).DisplayMode || "";
+      if (displayMode === "device") {
+        const hoveredPortId =
+          hoveredDevicePort && hoveredDevicePort.netId === netId
+            ? hoveredDevicePort.slot.port?.ID || hoveredDevicePort.slot.port?.id || ""
+            : "";
+        drawDevicePanelNetwork(
+          p5,
+          net,
+          selectedNetwork === netId,
+          scale,
+          fontSize,
+          hoveredPortId,
+          portlessNetIds.has(netId),
+          () => {
+            mapRedraw = true;
+          }
+        );
+        continue;
+      }
       p5.push();
       const nx = net.x ?? (net as any).X ?? 0;
       const ny = net.y ?? (net as any).Y ?? 0;
       p5.translate(nx, ny);
 
-      const netId = net.id || (net as any).ID;
       const ports = net.ports || (net as any).Ports || [];
       const { w: nw, h: nh } = getNetworkSize(net);
 
@@ -1972,8 +2048,7 @@ const mapMain = (p5: P5) => {
       const net = networks[k];
       const nx = net.x ?? (net as any).X ?? 0;
       const ny = net.y ?? (net as any).Y ?? 0;
-      const nw = net.w || (net as any).W || 320;
-      const nh = net.h || (net as any).H || 140;
+      const { w: nw, h: nh } = getNetworkSize(net);
       if (mx >= nx && mx <= nx + nw && my >= ny && my <= ny + nh) return true;
     }
     return false;
@@ -1981,8 +2056,9 @@ const mapMain = (p5: P5) => {
 
   const handleCanvasMouseMove = (e: MouseEvent) => {
     if (dragMode !== 0) {
-      if (hoveredLineId) {
+      if (hoveredLineId || hoveredDevicePort) {
         hoveredLineId = "";
+        hoveredDevicePort = null;
         mapRedraw = true;
         if (mapCallBack) mapCallBack({ type: "lineHover", Cmd: "lineHover", line: null });
       }
@@ -1992,14 +2068,36 @@ const mapMain = (p5: P5) => {
     const rect = canvasEl ? canvasEl.getBoundingClientRect() : { left: 0, top: 0 };
     const mx = (e.clientX - rect.left) / scale;
     const my = (e.clientY - rect.top) / scale;
-    const hit = isPointOnNodeOrNet(mx, my) ? null : hitTestLine(mx, my);
+    let nextHoveredPort: { netId: string; slot: ResolvedPortSlot } | null = null;
+    for (const k in networks) {
+      const net = networks[k];
+      const displayMode = net?.display_mode || (net as any)?.DisplayMode || "";
+      if (net && displayMode === "device") {
+        const slot = hitTestDevicePanelPort(net, mx, my);
+        if (slot) {
+          nextHoveredPort = { netId: net.id || (net as any).ID || k, slot };
+          break;
+        }
+      }
+    }
+    const prevKey = hoveredDevicePort
+      ? `${hoveredDevicePort.netId}:${hoveredDevicePort.slot.port?.ID || hoveredDevicePort.slot.port?.id || ""}`
+      : "";
+    const nextKey = nextHoveredPort
+      ? `${nextHoveredPort.netId}:${nextHoveredPort.slot.port?.ID || nextHoveredPort.slot.port?.id || ""}`
+      : "";
+    if (prevKey !== nextKey) {
+      hoveredDevicePort = nextHoveredPort;
+      mapRedraw = true;
+    }
+    const hit = nextHoveredPort || isPointOnNodeOrNet(mx, my) ? null : hitTestLine(mx, my);
     const hitId = hit ? (hit.id || (hit as any).ID || "") : "";
     if (hitId !== hoveredLineId) {
       hoveredLineId = hitId;
       mapRedraw = true;
     }
     if (canvasEl) {
-      canvasEl.style.cursor = hit ? "pointer" : "";
+      canvasEl.style.cursor = hit || nextHoveredPort ? "pointer" : "";
     }
     if (mapCallBack) {
       mapCallBack({
@@ -2015,6 +2113,10 @@ const mapMain = (p5: P5) => {
   const handleCanvasMouseLeave = () => {
     if (hoveredLineId) {
       hoveredLineId = "";
+      mapRedraw = true;
+    }
+    if (hoveredDevicePort) {
+      hoveredDevicePort = null;
       mapRedraw = true;
     }
     if (mapCallBack) {
@@ -2406,6 +2508,8 @@ const mapMain = (p5: P5) => {
     if (selectedNetwork !== "" && networks[selectedNetwork]) {
       networks[selectedNetwork].x = (networks[selectedNetwork].x ?? (networks[selectedNetwork] as any).X ?? 0) + dx;
       networks[selectedNetwork].y = (networks[selectedNetwork].y ?? (networks[selectedNetwork] as any).Y ?? 0) + dy;
+      (networks[selectedNetwork] as any).X = networks[selectedNetwork].x;
+      (networks[selectedNetwork] as any).Y = networks[selectedNetwork].y;
       checkNetworkPos(networks[selectedNetwork]);
       draggedNetwork = selectedNetwork;
       activeDraggedNetwork = selectedNetwork;
@@ -2502,6 +2606,11 @@ const mapMain = (p5: P5) => {
   };
 
   const getNetworkSize = (net: NetworkEnt): { w: number; h: number } => {
+    const displayMode = net.display_mode || (net as any).DisplayMode || "";
+    if (displayMode === "device") {
+      const layout = computeDevicePanelLayout(net);
+      return { w: layout.totalW, h: layout.totalH };
+    }
     const ports = net.ports || (net as any).Ports || [];
     let calcW = 200;
     let calcH = 80;
@@ -2524,6 +2633,11 @@ const mapMain = (p5: P5) => {
   };
 
   const findNetworkPortAt = (net: NetworkEnt, x: number, y: number): string => {
+    const displayMode = net.display_mode || (net as any).DisplayMode || "";
+    if (displayMode === "device") {
+      const slot = hitTestDevicePanelPort(net, x, y);
+      return slot?.port?.ID || slot?.port?.id || "";
+    }
     const nx = net.x ?? (net as any).X ?? 0;
     const ny = net.y ?? (net as any).Y ?? 0;
     const ports = net.ports || (net as any).Ports || [];

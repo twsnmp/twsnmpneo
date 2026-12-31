@@ -167,6 +167,9 @@ func New(dbPath string) (*Store, error) {
 		flushDoneCh: make(chan struct{}),
 	}
 
+	datastore.SetDeviceCatalogDataDir(filepath.Dir(dbPath))
+	datastore.LoadDeviceCatalog()
+
 	// Initialize default buckets
 	err = db.Update(func(tx *bbolt.Tx) error {
 		buckets := [][]byte{
@@ -1593,24 +1596,7 @@ func (s *Store) ListNetworks(_ context.Context) ([]*datastore.NetworkEnt, error)
 }
 
 func checkNetwork(n *datastore.NetworkEnt) {
-	xMax := 5 // 最小幅は5ポート分
-	yMax := 0 // 最小の高さは1ポート分
-	for _, p := range n.Ports {
-		if xMax < p.X {
-			xMax = p.X
-		}
-		if yMax < p.Y {
-			yMax = p.Y
-		}
-	}
-	n.W = (xMax+1)*45 + 20
-	n.H = (yMax+1)*55 + 12 + 20
-	if n.HPorts < 1 {
-		n.HPorts = 24
-	}
-	if n.SystemID == "" {
-		n.SystemID = n.IP
-	}
+	datastore.NormalizeNetworkDimensions(n)
 }
 
 func (s *Store) SaveNetwork(_ context.Context, nw *datastore.NetworkEnt) error {

@@ -4112,22 +4112,27 @@ func NewServer(cfg Config) (*Server, error) {
 			ports := []datastore.PortEnt{}
 			for _, p := range nw.Ports {
 				ports = append(ports, datastore.PortEnt{
-					ID:    p.ID,
-					Name:  p.Name,
-					Index: p.Index,
-					X:     p.X,
-					Y:     p.Y,
-					State: p.State,
+					ID:         p.ID,
+					Name:       p.Name,
+					Index:      p.Index,
+					X:          p.X,
+					Y:          p.Y,
+					State:      p.State,
+					IsLAG:      p.IsLAG,
+					LAGMembers: p.LAGMembers,
 				})
 			}
 			networks[nw.ID] = &datastore.NetworkEnt{
-				ID:    nw.ID,
-				Name:  nw.Name,
-				X:     nw.X,
-				Y:     nw.Y,
-				W:     nw.W,
-				H:     nw.H,
-				Ports: ports,
+				ID:            nw.ID,
+				Name:          nw.Name,
+				X:             nw.X,
+				Y:             nw.Y,
+				W:             nw.W,
+				H:             nw.H,
+				Ports:         ports,
+				DisplayMode:   nw.DisplayMode,
+				DeviceModelID: nw.DeviceModelID,
+				ImageWidth:    nw.ImageWidth,
 			}
 			return true
 		})
@@ -4433,6 +4438,7 @@ func NewServer(cfg Config) (*Server, error) {
 	apiGroup.GET("/public/map/:key", handlePublicMap)
 	apiGroup.GET("/public/dashboard/:key/image/:name", handlePublicImage)
 	apiGroup.GET("/public/dashboard/:key/icon/:id", handlePublicIcon)
+	registerDeviceRoutes(apiGroup, cfg, verifyPublicDashboardKey)
 
 	// 2. On root router e: /public/api/...
 	e.GET("/public/api/dashboard/:key", handlePublicDashboard)

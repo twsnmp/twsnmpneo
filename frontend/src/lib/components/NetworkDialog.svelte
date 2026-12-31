@@ -4,10 +4,13 @@
     saveNetwork,
     refreshNetworkPorts,
     fetchCredentials,
+    fetchDeviceCatalog,
+    detectNetworkDeviceModel,
     type NetworkEnt,
     type CredentialEnt,
+    type DeviceCatalogEnt,
   } from "../api";
-  import { checkNetworkPos } from "../map/map";
+  import { checkNetworkPos, refreshDeviceCatalog } from "../map/map";
   import { _ } from "svelte-i18n";
   import {
     X,
@@ -18,11 +21,16 @@
     AlertTriangle,
     Shield,
     Terminal,
+    HardDrive,
+    Sparkles,
+    Plus,
+    Pencil,
   } from "@lucide/svelte";
   import WebUrlListEditor from "./shared/WebUrlListEditor.svelte";
   import SnmpConfigFields from "./shared/SnmpConfigFields.svelte";
   import SshConfigFields from "./shared/SshConfigFields.svelte";
   import GnmiConfigFields from "./shared/GnmiConfigFields.svelte";
+  import DeviceCalibrationModal from "./DeviceCalibrationModal.svelte";
 
   let {
     show = $bindable(false),
@@ -71,15 +79,39 @@
   let gnmiUser = $state("");
   let gnmiPassword = $state("");
 
+  // Display Mode & Device Panel
+  let displayMode = $state<"grid" | "device">("grid");
+  let deviceModelId = $state("");
+  let imageWidth = $state(480);
+  let deviceCatalog = $state<DeviceCatalogEnt[]>([]);
+  let detectingModel = $state(false);
+  let detectMsg = $state("");
+  let showCalibration = $state(false);
+  let editingCustomModel = $state<DeviceCatalogEnt | undefined>(undefined);
+
   let saveError = $state("");
   let isSubmitting = $state(false);
   let refreshingPorts = $state(false);
+
+  const selectedModel = $derived(
+    deviceCatalog.find((m) => m.id === deviceModelId) || null
+  );
+
+  const loadCatalog = async () => {
+    try {
+      deviceCatalog = (await fetchDeviceCatalog()) || [];
+    } catch {
+      deviceCatalog = [];
+    }
+  };
 
   $effect(() => {
     if (show) {
       untrack(() => {
         saveError = "";
+        detectMsg = "";
         isSubmitting = false;
+        loadCatalog();
         fetchCredentials()
           .then((list) => {
             credentialsList = list;
@@ -109,6 +141,9 @@
           errorMsg = network.error || network.Error || "";
           ports = Array.isArray(rawPorts) ? JSON.parse(JSON.stringify(rawPorts)) : [];
           if (ports.length === 0 && unmanaged) generateDefaultPorts();
+          displayMode = (network.display_mode || network.DisplayMode) === "device" ? "device" : "grid";
+          deviceModelId = network.device_model_id || network.DeviceModelID || "";
+          imageWidth = Number(network.image_width || network.ImageWidth) || 480;
 
           // SNMP (fallback to legacy user/password for unmigrated SNMPv3)
           const rawSnmpMode = network.snmp_mode || network.SnmpMode || "";
@@ -189,6 +224,9 @@
           errorMsg = "";
           ports = Array.isArray(network?.ports) ? JSON.parse(JSON.stringify(network.ports)) : [];
           if (ports.length === 0 && unmanaged) generateDefaultPorts();
+          displayMode = (network?.display_mode || network?.DisplayMode) === "device" ? "device" : "grid";
+          deviceModelId = network?.device_model_id || network?.DeviceModelID || "";
+          imageWidth = Number(network?.image_width || network?.ImageWidth) || 480;
 
           enableSsh = false;
           sshAuthMode = "custom";
@@ -257,7 +295,57 @@
       arp_watch: arpWatch,
       lldp,
       h_ports: Number(hPorts) || 8,
+      display_mode: displayMode,
+      device_model_id: deviceModelId,
+      image_width: Math.max(240, Math.min(1200, Number(imageWidth) || 480)),
     };
+  };
+
+  const handleDetectDeviceModel = async () => {
+    const netId = network?.id || network?.ID;
+    if (!netId || detectingModel) return;
+    detectingModel = true;
+    detectMsg = "";
+    try {
+      const res = await detectNetworkDeviceModel(netId);
+      if (res.Error) {
+        detectMsg = res.Error;
+      } else if (res.ModelID) {
+        deviceModelId = res.ModelID;
+        detectMsg = $_("network.detectSuccess", {
+          values: {
+            vendor: res.Vendor || "",
+            model: res.ModelName || res.ModelID,
+            by: res.MatchedBy || "local",
+          },
+        });
+      } else {
+        detectMsg = $_("network.detectNotFound");
+      }
+    } catch (e: any) {
+      detectMsg = String(e?.message || e);
+    } finally {
+      detectingModel = false;
+    }
+  };
+
+  const onCreateCustomModel = () => {
+    editingCustomModel = undefined;
+    showCalibration = true;
+  };
+
+  const onEditCustomModel = () => {
+    if (!selectedModel || selectedModel.source !== "user") return;
+    editingCustomModel = selectedModel;
+    showCalibration = true;
+  };
+
+  const onCalibrationSaved = async (savedId: string) => {
+    await refreshDeviceCatalog(savedId || undefined);
+    await loadCatalog();
+    if (savedId) {
+      deviceModelId = savedId;
+    }
   };
 
   const handleSave = async () => {
@@ -504,6 +592,106 @@
               </div>
             </div>
 
+            <!-- Section 1.5: Display Mode (Grid / Real Device Panel) -->
+            <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 p-5 shadow-sm dark:shadow-lg space-y-3.5">
+              <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2.5">
+                <h3 class="text-xs font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                  <HardDrive class="w-4 h-4 text-cyan-500 dark:text-cyan-400" />
+                  {$_("network.displayMode")}
+                </h3>
+                <div class="inline-flex rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-950 p-0.5 text-[11px] font-semibold">
+                  <button
+                    type="button"
+                    onclick={() => (displayMode = "grid")}
+                    class="px-3 py-1 rounded-lg transition-colors cursor-pointer {displayMode === 'grid' ? 'bg-cyan-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'}"
+                  >
+                    {$_("network.displayModeGrid")}
+                  </button>
+                  <button
+                    type="button"
+                    onclick={() => (displayMode = "device")}
+                    class="px-3 py-1 rounded-lg transition-colors cursor-pointer {displayMode === 'device' ? 'bg-cyan-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'}"
+                  >
+                    {$_("network.displayModeDevice")}
+                  </button>
+                </div>
+              </div>
+
+              {#if displayMode === "device"}
+                <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                  <div class="sm:col-span-8">
+                    <label for="net-device-model" class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">
+                      {$_("network.deviceModel")}
+                    </label>
+                    <select
+                      id="net-device-model"
+                      bind:value={deviceModelId}
+                      class="w-full rounded-xl border border-slate-300 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs font-medium text-slate-800 dark:text-slate-200 focus:border-cyan-500 focus:outline-none"
+                    >
+                      <option value="">{$_("network.deviceModelAuto")}</option>
+                      {#each deviceCatalog as m (m.id)}
+                        <option value={m.id}>
+                          {m.source === "user" ? `[${$_("network.customTag")}] ` : ""}{m.vendor ? `${m.vendor} ` : ""}{m.model}
+                        </option>
+                      {/each}
+                    </select>
+                  </div>
+                  <div class="sm:col-span-4">
+                    <label for="net-image-width" class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">
+                      {$_("network.panelWidth")} (px)
+                    </label>
+                    <input
+                      id="net-image-width"
+                      type="number"
+                      min={240}
+                      max={1200}
+                      step={20}
+                      bind:value={imageWidth}
+                      class="w-full rounded-xl border border-slate-300 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs font-mono text-cyan-600 dark:text-cyan-400 focus:border-cyan-500 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2 pt-1">
+                  {#if network?.id || network?.ID}
+                    <button
+                      type="button"
+                      onclick={handleDetectDeviceModel}
+                      disabled={detectingModel}
+                      class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-50 dark:bg-cyan-950/60 hover:bg-cyan-100 dark:hover:bg-cyan-900/60 border border-cyan-300 dark:border-cyan-800/50 text-cyan-700 dark:text-cyan-300 text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      <Sparkles class="w-3.5 h-3.5 {detectingModel ? 'animate-spin' : ''}" />
+                      {detectingModel ? $_("network.detecting") : $_("network.detectModel")}
+                    </button>
+                  {/if}
+                  <button
+                    type="button"
+                    onclick={onCreateCustomModel}
+                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-semibold transition-colors cursor-pointer"
+                  >
+                    <Plus class="w-3.5 h-3.5" />
+                    {$_("network.customModelNew")}
+                  </button>
+                  {#if selectedModel && selectedModel.source === "user"}
+                    <button
+                      type="button"
+                      onclick={onEditCustomModel}
+                      class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-indigo-300 dark:border-indigo-700 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-[11px] font-semibold transition-colors cursor-pointer"
+                    >
+                      <Pencil class="w-3.5 h-3.5" />
+                      {$_("network.customModelEdit")}
+                    </button>
+                  {/if}
+                </div>
+
+                {#if detectMsg}
+                  <div class="text-[11px] text-cyan-700 dark:text-cyan-300 bg-cyan-500/10 border border-cyan-500/20 rounded-lg px-3 py-1.5">
+                    {detectMsg}
+                  </div>
+                {/if}
+              {/if}
+            </div>
+
             <!-- Section 2: Web URLs (Shared with NodeDialog) -->
             <WebUrlListEditor bind:urlList idPrefix="network" />
 
@@ -718,3 +906,10 @@
     </div>
   </div>
 {/if}
+
+<DeviceCalibrationModal
+  bind:show={showCalibration}
+  deviceDef={editingCustomModel}
+  networkPorts={ports}
+  onSaved={onCalibrationSaved}
+/>

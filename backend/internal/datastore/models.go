@@ -242,51 +242,56 @@ type LineEnt struct {
 
 // PortEnt represents a port within a NetworkEnt.
 type PortEnt struct {
-	ID      string `json:"ID"`
-	Name    string `json:"Name"`
-	Polling string `json:"Polling"`
-	Index   string `json:"Index"`
-	X       int    `json:"X"`
-	Y       int    `json:"Y"`
-	State   string `json:"State"`
+	ID         string   `json:"ID"`
+	Name       string   `json:"Name"`
+	Polling    string   `json:"Polling"`
+	Index      string   `json:"Index"`
+	X          int      `json:"X"`
+	Y          int      `json:"Y"`
+	State      string   `json:"State"`
+	IsLAG      bool     `json:"IsLAG,omitempty"`
+	LAGMembers []string `json:"LAGMembers,omitempty"`
 }
 
 // NetworkEnt represents a network cloud or switch segment.
 type NetworkEnt struct {
-	ID           string    `json:"ID"`
-	Name         string    `json:"Name"`
-	Descr        string    `json:"Descr"`
-	IP           string    `json:"IP"`
-	NodeID       string    `json:"NodeID,omitempty"`
-	SnmpMode     string    `json:"SnmpMode"`
-	Community    string    `json:"Community"`
-	SnmpUser     string    `json:"SnmpUser,omitempty"`
-	SnmpPassword string    `json:"SnmpPassword,omitempty"`
-	User         string    `json:"User"`
-	Password     string    `json:"Password"`
-	SnmpPort     int       `json:"SnmpPort"`
-	SSHUser      string    `json:"SSHUser,omitempty"`
-	SSHPassword  string    `json:"SSHPassword,omitempty"`
-	SSHAuthMode  string    `json:"SSHAuthMode,omitempty"` // "" (legacy), "custom", "profile"
-	CredentialID string    `json:"CredentialID,omitempty"`
-	PublicKey    string    `json:"PublicKey,omitempty"`
-	GNMIPort     string    `json:"GNMIPort,omitempty"`
-	GNMIEncoding string    `json:"GNMIEncoding,omitempty"`
-	GNMIUser     string    `json:"GNMIUser,omitempty"`
-	GNMIPassword string    `json:"GNMIPassword,omitempty"`
-	URL          string    `json:"URL"`
-	ArpWatch     bool      `json:"ArpWatch"`
-	Unmanaged    bool      `json:"Unmanaged"`
-	ManualLocked bool      `json:"ManualLocked,omitempty"`
-	HPorts       int       `json:"HPorts"`
-	X            int       `json:"X"`
-	Y            int       `json:"Y"`
-	W            int       `json:"W"`
-	H            int       `json:"H"`
-	SystemID     string    `json:"SystemID"`
-	Error        string    `json:"Error"`
-	LLDP         bool      `json:"LLDP"`
-	Ports        []PortEnt `json:"Ports"`
+	ID            string    `json:"ID"`
+	Name          string    `json:"Name"`
+	Descr         string    `json:"Descr"`
+	IP            string    `json:"IP"`
+	NodeID        string    `json:"NodeID,omitempty"`
+	SnmpMode      string    `json:"SnmpMode"`
+	Community     string    `json:"Community"`
+	SnmpUser      string    `json:"SnmpUser,omitempty"`
+	SnmpPassword  string    `json:"SnmpPassword,omitempty"`
+	User          string    `json:"User"`
+	Password      string    `json:"Password"`
+	SnmpPort      int       `json:"SnmpPort"`
+	SSHUser       string    `json:"SSHUser,omitempty"`
+	SSHPassword   string    `json:"SSHPassword,omitempty"`
+	SSHAuthMode   string    `json:"SSHAuthMode,omitempty"` // "" (legacy), "custom", "profile"
+	CredentialID  string    `json:"CredentialID,omitempty"`
+	PublicKey     string    `json:"PublicKey,omitempty"`
+	GNMIPort      string    `json:"GNMIPort,omitempty"`
+	GNMIEncoding  string    `json:"GNMIEncoding,omitempty"`
+	GNMIUser      string    `json:"GNMIUser,omitempty"`
+	GNMIPassword  string    `json:"GNMIPassword,omitempty"`
+	URL           string    `json:"URL"`
+	ArpWatch      bool      `json:"ArpWatch"`
+	Unmanaged     bool      `json:"Unmanaged"`
+	ManualLocked  bool      `json:"ManualLocked,omitempty"`
+	HPorts        int       `json:"HPorts"`
+	X             int       `json:"X"`
+	Y             int       `json:"Y"`
+	W             int       `json:"W"`
+	H             int       `json:"H"`
+	SystemID      string    `json:"SystemID"`
+	Error         string    `json:"Error"`
+	LLDP          bool      `json:"LLDP"`
+	Ports         []PortEnt `json:"Ports"`
+	DisplayMode   string    `json:"DisplayMode,omitempty"`   // "" | "grid" | "device"
+	DeviceModelID string    `json:"DeviceModelID,omitempty"` // Device catalog ID
+	ImageWidth    int       `json:"ImageWidth,omitempty"`    // Panel display width in px (default 480)
 }
 
 // EffectiveSnmpUser returns the dedicated SNMPv3 user if set, falling back to legacy User.
@@ -362,8 +367,11 @@ func (nw *NetworkEnt) UnmarshalJSON(data []byte) error {
 		SnakeGNMIPassword *string `json:"gnmi_password"`
 		SnakeArpWatch     *bool   `json:"arp_watch"`
 		SnakeHPorts       *int    `json:"h_ports"`
-		SnakeSystemID     *string `json:"system_id"`
-		SnakeManualLocked *bool   `json:"manual_locked"`
+		SnakeSystemID      *string `json:"system_id"`
+		SnakeManualLocked  *bool   `json:"manual_locked"`
+		SnakeDisplayMode   *string `json:"display_mode"`
+		SnakeDeviceModelID *string `json:"device_model_id"`
+		SnakeImageWidth    *int    `json:"image_width"`
 		*Alias
 	}{
 		Alias: (*Alias)(nw),
@@ -421,6 +429,15 @@ func (nw *NetworkEnt) UnmarshalJSON(data []byte) error {
 	}
 	if aux.SnakeManualLocked != nil && !nw.ManualLocked {
 		nw.ManualLocked = *aux.SnakeManualLocked
+	}
+	if aux.SnakeDisplayMode != nil && nw.DisplayMode == "" {
+		nw.DisplayMode = *aux.SnakeDisplayMode
+	}
+	if aux.SnakeDeviceModelID != nil && nw.DeviceModelID == "" {
+		nw.DeviceModelID = *aux.SnakeDeviceModelID
+	}
+	if aux.SnakeImageWidth != nil && nw.ImageWidth == 0 {
+		nw.ImageWidth = *aux.SnakeImageWidth
 	}
 	return nil
 }

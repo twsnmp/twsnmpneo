@@ -242,6 +242,8 @@ export interface PortEnt {
   state: string;
   polling?: string;
   index?: string;
+  is_lag?: boolean;
+  lag_members?: string[];
 
   ID?: string;
   Name?: string;
@@ -249,6 +251,8 @@ export interface PortEnt {
   Y?: number;
   State?: string;
   Index?: string;
+  IsLAG?: boolean;
+  LAGMembers?: string[];
 }
 
 export interface NetworkEnt {
@@ -284,6 +288,9 @@ export interface NetworkEnt {
   lldp?: boolean;
   system_id?: string;
   error?: string;
+  display_mode?: string;
+  device_model_id?: string;
+  image_width?: number;
 
   // Compatibility aliases
   ID?: string;
@@ -313,6 +320,9 @@ export interface NetworkEnt {
   Password?: string;
   SnmpPort?: number;
   Unmanaged?: boolean;
+  DisplayMode?: string;
+  DeviceModelID?: string;
+  ImageWidth?: number;
   ArpWatch?: boolean;
   LLDP?: boolean;
   SystemID?: string;
@@ -883,6 +893,8 @@ export function normalizeNetwork(raw: any): NetworkEnt {
     const pstate = p.state || p.State || 'none';
     const pindex = p.index || p.Index || '';
     const ppolling = p.polling || p.Polling || '';
+    const pisLag = p.is_lag ?? p.IsLAG ?? false;
+    const plagMembers = p.lag_members || p.LAGMembers || undefined;
     return {
       id: pid, ID: pid,
       name: pname, Name: pname,
@@ -891,6 +903,8 @@ export function normalizeNetwork(raw: any): NetworkEnt {
       state: pstate, State: pstate,
       index: pindex, Index: pindex,
       polling: ppolling, Polling: ppolling,
+      is_lag: pisLag, IsLAG: pisLag,
+      lag_members: plagMembers, LAGMembers: plagMembers,
     };
   });
 
@@ -915,6 +929,12 @@ export function normalizeNetwork(raw: any): NetworkEnt {
     y, Y: y,
     w, W: w,
     h, H: h,
+    display_mode: raw.display_mode || raw.DisplayMode || '',
+    DisplayMode: raw.display_mode || raw.DisplayMode || '',
+    device_model_id: raw.device_model_id || raw.DeviceModelID || '',
+    DeviceModelID: raw.device_model_id || raw.DeviceModelID || '',
+    image_width: typeof raw.image_width === 'number' ? raw.image_width : (typeof raw.ImageWidth === 'number' ? raw.ImageWidth : 0),
+    ImageWidth: typeof raw.image_width === 'number' ? raw.image_width : (typeof raw.ImageWidth === 'number' ? raw.ImageWidth : 0),
     descr: raw.descr || raw.Descr || '',
     Descr: raw.descr || raw.Descr || '',
     url: raw.url || raw.URL || '',
@@ -1557,6 +1577,8 @@ export async function saveNetwork(net: Partial<NetworkEnt>): Promise<NetworkEnt>
     X: typeof p.x === 'number' ? p.x : (typeof p.X === 'number' ? p.X : idx % 8),
     Y: typeof p.y === 'number' ? p.y : (typeof p.Y === 'number' ? p.Y : Math.floor(idx / 8)),
     State: p.state || p.State || 'none',
+    IsLAG: p.is_lag ?? p.IsLAG ?? false,
+    LAGMembers: p.lag_members || p.LAGMembers || undefined,
   }));
 
   const payload = {
@@ -1590,6 +1612,9 @@ export async function saveNetwork(net: Partial<NetworkEnt>): Promise<NetworkEnt>
     Descr: (net as any).descr || (net as any).Descr || '',
     HPorts: net.h_ports || (net as any).HPorts || 24,
     LLDP: (net as any).lldp ?? (net as any).LLDP ?? false,
+    DisplayMode: (net as any).display_mode !== undefined ? (net as any).display_mode : ((net as any).DisplayMode || ''),
+    DeviceModelID: (net as any).device_model_id !== undefined ? (net as any).device_model_id : ((net as any).DeviceModelID || ''),
+    ImageWidth: typeof (net as any).image_width === 'number' ? (net as any).image_width : (typeof (net as any).ImageWidth === 'number' ? (net as any).ImageWidth : 0),
     Ports: ports,
   };
   const res = await apiFetch(`${API_BASE}/networks`, {
@@ -5572,4 +5597,144 @@ export async function analyzeSigmaLogs(
     throw new Error(`Failed to analyze sigma logs: ${res.statusText}`);
   }
   return await res.json();
+}
+
+// ============================================================
+// Device Catalog & Real Hardware Panel APIs
+// ============================================================
+
+export interface DevicePortDefEnt {
+  id: string;
+  label: string;
+  aliases?: string[];
+  type?: string;
+  x: number;
+  y: number;
+  row?: string;
+  coordinatesVerified?: boolean;
+}
+
+export interface DeviceCatalogEnt {
+  schemaVersion?: number;
+  id: string;
+  vendor: string;
+  model: string;
+  category?: string;
+  rackUnits?: number;
+  aspectRatio?: number;
+  style?: {
+    chassisColor?: string;
+    bezelColor?: string;
+    accentColor?: string;
+    rackEars?: boolean;
+    labelText?: string;
+  };
+  match?: {
+    snmp?: {
+      sysObjectIDs?: string[];
+      entPhysicalModelName?: string[];
+      sysDescr?: string[];
+      minPorts?: number;
+      maxPorts?: number;
+    };
+    gnmi?: {
+      partNo?: string[];
+    };
+    ssh?: {
+      command?: string;
+      pattern?: string;
+    };
+  };
+  image?: {
+    file?: string;
+  };
+  ports?: DevicePortDefEnt[];
+  source?: string;
+  hasImage?: boolean;
+}
+
+export interface DeviceMatchResult {
+  ModelID: string;
+  ModelName: string;
+  Vendor: string;
+  Score: number;
+  MatchedBy: string;
+  Error?: string;
+}
+
+export async function fetchDeviceCatalog(publicKey?: string): Promise<DeviceCatalogEnt[]> {
+  const url = publicKey
+    ? `${API_BASE}/public/devices/catalog/${encodeURIComponent(publicKey)}`
+    : `${API_BASE}/devices/catalog`;
+  const res = await apiFetch(url);
+  if (!res.ok) {
+    throw new Error(`Fetch device catalog failed: ${res.statusText}`);
+  }
+  const list = await res.json();
+  return Array.isArray(list) ? list : [];
+}
+
+export async function reloadDeviceCatalog(): Promise<DeviceCatalogEnt[]> {
+  const res = await apiFetch(`${API_BASE}/devices/catalog/reload`, { method: 'POST' });
+  if (!res.ok) {
+    throw new Error(`Reload device catalog failed: ${res.statusText}`);
+  }
+  const list = await res.json();
+  return Array.isArray(list) ? list : [];
+}
+
+export async function fetchDeviceImageDataURL(id: string, publicKey?: string): Promise<string> {
+  if (!id) return '';
+  const url = publicKey
+    ? `${API_BASE}/public/devices/catalog/${encodeURIComponent(publicKey)}/${encodeURIComponent(id)}/image?format=dataurl`
+    : `${API_BASE}/devices/catalog/${encodeURIComponent(id)}/image?format=dataurl`;
+  const res = await apiFetch(url);
+  if (!res.ok) return '';
+  const data = await res.json();
+  return data?.dataURL || '';
+}
+
+export async function saveUserDeviceModel(
+  def: DeviceCatalogEnt,
+  imageData?: string,
+  imageFilename?: string,
+  removeImage = false
+): Promise<{ id: string; error?: string }> {
+  const res = await apiFetch(`${API_BASE}/devices/catalog`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      def,
+      imageData: imageData || '',
+      imageFilename: imageFilename || '',
+      removeImage,
+    }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    return { id: data?.id || '', error: data?.error || res.statusText };
+  }
+  return { id: data?.id || def.id || '', error: data?.error };
+}
+
+export async function deleteUserDeviceModel(id: string): Promise<string> {
+  const res = await apiFetch(`${API_BASE}/devices/catalog/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    return data?.error || res.statusText;
+  }
+  return '';
+}
+
+export async function detectNetworkDeviceModel(networkId: string): Promise<DeviceMatchResult> {
+  const res = await apiFetch(`${API_BASE}/networks/${encodeURIComponent(networkId)}/detect-device`, {
+    method: 'POST',
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    return { ModelID: '', ModelName: '', Vendor: '', Score: 0, MatchedBy: '', Error: data?.error || res.statusText };
+  }
+  return data as DeviceMatchResult;
 }

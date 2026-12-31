@@ -24,6 +24,7 @@
   import ConfigTabDatabase from "./config/ConfigTabDatabase.svelte";
   import ConfigTabMib from "./config/ConfigTabMib.svelte";
   import ConfigTabIcons from "./config/ConfigTabIcons.svelte";
+  import ConfigTabDevicePanel from "./config/ConfigTabDevicePanel.svelte";
   import ConfigTabUsers from "./config/ConfigTabUsers.svelte";
   import ConfigTabLoc from "./config/ConfigTabLoc.svelte";
   import ConfigTabDashboard from "./config/ConfigTabDashboard.svelte";
@@ -50,6 +51,7 @@
     ArrowLeftRight,
     Shield,
     KeyRound,
+    HardDrive,
   } from "@lucide/svelte";
   import { _ } from "svelte-i18n";
   import { formatPermissionError } from "../stores/authStore.svelte";
@@ -63,10 +65,10 @@
     show: boolean;
     onSaved?: () => void;
     currentUser?: UserEnt | null;
-    initialTab?: "map" | "loc" | "dashboard" | "polling" | "receivers" | "notify" | "ai" | "database" | "mib" | "icons" | "users" | "ha" | "waf" | "ssh";
+    initialTab?: "map" | "loc" | "dashboard" | "polling" | "receivers" | "notify" | "ai" | "database" | "mib" | "icons" | "devicePanel" | "users" | "ha" | "waf" | "ssh";
   } = $props();
 
-  let activeTab = $state<"map" | "loc" | "dashboard" | "polling" | "receivers" | "notify" | "ai" | "database" | "mib" | "icons" | "users" | "ha" | "waf" | "ssh">("map");
+  let activeTab = $state<"map" | "loc" | "dashboard" | "polling" | "receivers" | "notify" | "ai" | "database" | "mib" | "icons" | "devicePanel" | "users" | "ha" | "waf" | "ssh">("map");
   let isSubmitting = $state(false);
 
   $effect(() => {
@@ -179,6 +181,7 @@
   // Tab Component refs for imperative triggers if needed
   let mibTabRef: { loadMIBModules: () => Promise<void> } | undefined = $state();
   let iconsTabRef: { loadIcons: () => Promise<void> } | undefined = $state();
+  let devicePanelTabRef: { loadDeviceModels: () => Promise<void> } | undefined = $state();
   let usersTabRef: { loadUsers: () => Promise<void> } | undefined = $state();
   let haTabRef: { loadHA: () => Promise<void> } | undefined = $state();
   let wafTabRef: { loadWAF: () => Promise<void> } | undefined = $state();
@@ -568,6 +571,15 @@
           </button>
           <button
             type="button"
+            data-testid="config-tab-device-panel"
+            onclick={() => { activeTab = "devicePanel"; devicePanelTabRef?.loadDeviceModels(); }}
+            class="flex w-full items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-xs font-semibold transition-all cursor-pointer {activeTab === 'devicePanel' ? 'bg-gradient-to-r from-cyan-600 to-cyan-500 text-white shadow-md shadow-cyan-600/30' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-slate-200'}"
+          >
+            <HardDrive class="h-4 w-4" />
+            {$_('config.devicePanel')}
+          </button>
+          <button
+            type="button"
             data-testid="config-tab-users"
             onclick={() => { activeTab = "users"; usersTabRef?.loadUsers(); }}
             class="flex w-full items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-xs font-semibold transition-all cursor-pointer {activeTab === 'users' ? 'bg-gradient-to-r from-cyan-600 to-cyan-500 text-white shadow-md shadow-cyan-600/30' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-slate-200'}"
@@ -750,6 +762,12 @@
           {:else if activeTab === "icons"}
             <ConfigTabIcons
               bind:this={iconsTabRef}
+              onSuccess={(msg) => (saveMsg = msg)}
+              onError={(err) => (saveError = err)}
+            />
+          {:else if activeTab === "devicePanel"}
+            <ConfigTabDevicePanel
+              bind:this={devicePanelTabRef}
               onSuccess={(msg) => (saveMsg = msg)}
               onError={(err) => (saveError = err)}
             />

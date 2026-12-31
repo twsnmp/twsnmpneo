@@ -276,9 +276,10 @@ The application provides a top navbar (or collapsible sidebar) allowing users to
   - Labels: Formatted node name, IP address, font scaling.
 * **Network Node (ネットワーク / Network Port Panel)**:
   - Container box rendered with border and background representing managed/unmanaged networks (switches, routers, subnets).
-  - Displays header with Network Name, error message or status.
-  - Renders grid of ports with `port.png` texture, LED circle (green for UP, grey for DOWN), port number/name labels.
-  - Line termination calculations (`getLinePos`) use specific port coordinates (`NET:<networkID>`) rather than center of container.
+  - Supports two switchable display modes (`DisplayMode`: `grid` / `device`):
+    - **Port Grid (`grid`)**: Displays header with Network Name, error message or status, and renders a grid of ports with `port.png` texture, LED circle (green for UP, grey for DOWN), and port number/name labels.
+    - **Real Device Panel (`device`)**: Ported from `twsnmpfk` (`devicePanel.ts` & embedded catalog of 12 vendors / 35+ popular models). Renders either a user-uploaded faceplate image (PNG/JPEG/WebP/sanitized SVG) or a parametric chassis with rack ears, RJ45/SFP port shapes, live Link UP/DOWN LEDs, LAG groups, interactive port hover tooltips, and configurable panel width (`ImageWidth`, 240–1200px). Includes SNMP/ENTITY-MIB/sysDescr auto-detection (`POST /api/networks/:id/detect-device`) and custom model/port calibration management (`ConfigTabDevicePanel.svelte` & `DeviceCalibrationModal.svelte`, `/api/devices/catalog*`).
+  - Line termination calculations (`getLinePos`) use specific port coordinates (`NET:<networkID>`) rather than center of container in both grid and real device panel modes.
 * **Lines (Connections)**:
   - Source-to-Destination drawing between nodes or between a node and a specific network port.
   - State color inheritance: Red for high, orange for low, blue/green for normal.
