@@ -303,13 +303,13 @@ func TestMCP_AddNodeNoAutoPollingAndCRUD(t *testing.T) {
 	})
 	defer cleanup()
 
-	// 1. Verify full tool and prompt inventory counts (46 tools, 32 prompts)
+	// 1. Verify full tool and prompt inventory counts (48 tools, 32 prompts)
 	toolsRes, err := cs.ListTools(ctx, &mcp.ListToolsParams{})
 	if err != nil {
 		t.Fatalf("ListTools failed: %v", err)
 	}
-	if len(toolsRes.Tools) != 46 {
-		t.Errorf("expected 46 registered tools, got %d", len(toolsRes.Tools))
+	if len(toolsRes.Tools) != 48 {
+		t.Errorf("expected 48 registered tools, got %d", len(toolsRes.Tools))
 	}
 	promptsRes, err := cs.ListPrompts(ctx, &mcp.ListPromptsParams{})
 	if err != nil {
