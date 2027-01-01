@@ -21,13 +21,14 @@ It consolidates the container portability of **TWSNMP FC** and the advanced visu
 
 ### Core Highlights
 - **Zero-Install Web Experience**: Full management capabilities accessible from any modern desktop or mobile browser.
-- **p5.js & 3D WebGL Canvas**: Hardware-accurate switching hub panels with real-time port LEDs and full 3D interactive hardware panels (`vpanel`).
+- **p5.js, Real-Device Panels & 3D WebGL Canvas**: Hardware-accurate switching hub panels with real-time port LEDs, **Real-Device Panel display mode** (35+ built-in vendor models across 12 vendors with SNMP auto-matching and custom chassis calibration), and full 3D interactive hardware panels (`vpanel`).
+- **Network Architecture Diagram (`nwdiag`) & PlantUML Export**: Dedicated `nwdiag`-style network diagram report (interactive SVG with subnet bus bars, VLAN grouping, multi-homed gateway bridges, leaf range collapsing, SVG/PNG export) and PlantUML `nwdiag` export.
 - **GIS Geographic Map (MapLibre)**: Plot network nodes across geographic tile layers (OpenStreetMap, GSI, CARTO, etc.) with real-time health status coloring and interactive positioning.
 - **Public Dashboard & Embed System**: Token-authenticated public view (`/dashboard/:key`) featuring multiple item rotations, twFathom-style KPI cards, TV drama alert overlay with audio hazard alarm, and iframe embedding.
 - **TWAgent & AI Security Telemetry (`twagentneo`)**: Zero-config cross-platform agent ingestion, live host telemetry, Sigma rule detection with local LLM verification, File Integrity Monitoring (FIM), and CIS Benchmark Security Configuration Assessment (SCA).
 - **Apache Parquet Columnar Storage & Fast Compaction**: Millions of Syslog, TRAP, NetFlow, and sFlow records stored with high compression ratios, in-memory caching, timestamp range filtering, and automated background file compaction.
 - **Enterprise Database Backup & Disaster Recovery**: Transaction-safe live snapshots via `bbolt.Tx.CopyFile`, automated recurring schedules, generation rotation, web-based archive management, and offline CLI disaster recovery & compaction.
-- **Native AI & Built-in MCP Server (46 Tools)**: Integrated multi-LLM client (`tensai`) and Model Context Protocol (MCP) server for instant root cause diagnosis, topology/polling automation, NetJSON topology & snapshot diffing, NetFlow & AI anomaly inspection, polling correlation analysis, OTel APM metrics/traces inspection, and natural language polling creation.
+- **Native AI & Built-in MCP Server (48 Tools)**: Integrated multi-LLM client (`tensai`) and Model Context Protocol (MCP) server for instant root cause diagnosis, topology/polling automation, NetJSON topology, snapshot diffing, multi-layer candidate discovery & link approval, NetFlow & AI anomaly inspection, polling correlation analysis, OTel APM metrics/traces inspection, and natural language polling creation.
 - **Self-Contained Private PKI & SSH Operations**: Issue, renew, and automate TLS certificates via ACME and SCEP directly within your network manager, deploy certificates via SSH, and execute concurrent SSH batch commands/configuration backups with shared credentials.
 - **NetJSON, Managed IPAM & RADIUS**: Standard NetJSON (`NetworkGraph` / `DeviceMonitoring`) interoperability, hierarchical IPv4/IPv6 IPAM with auto-allocation, active RADIUS / 802.1X polling, node groups, and maintenance windows.
 - **Active-Standby High Availability (HA)**: Built-in cross-platform Active/Standby redundancy with autonomous failover, Witness split-brain guard, HMAC-authenticated data replication, and planned switchover ([High Availability Guide](./ha.html)).
@@ -156,9 +157,11 @@ TWSNMP NEO is engineered as a responsive Single Page Application (SPA).
 ### Nodes and Networks (SW-HUB Port Panel)
 
 - **Nodes**: Physical servers, routers, endpoints, and appliances with status glows (Green: Normal, Yellow: Warning, Red: Critical, Gray: Inactive).
-- **Networks (SW-HUB Container)**: Visualizes physical switches with RJ45 port images, Link UP/DOWN status LEDs, port numbers, and auto-wrapping layout.
+- **Networks (SW-HUB Container & Real-Device Panel Mode)**: Visualizes physical switches either in classic grid mode (RJ45 port images, Link UP/DOWN status LEDs, port numbers, and auto-wrapping layout) or in **Real-Device Panel mode**, rendering realistic front chassis panels from a built-in catalog of 35+ models across 12 vendors (Cisco, Yamaha, Allied Telesis, Aruba, Buffalo, Fortinet, Juniper, MikroTik, NEC, TP-Link, Ubiquiti, Arista) with SNMP `sysObjectID` auto-matching, live port LEDs, and custom model calibration. For **unmanaged networks** (switches without SNMP/IP), each port automatically inherits the operational state of its connected peer (bound polling/node state, `up` between unmanaged hubs, or `unknown` when unconnected), matching TWSNMP FC/FK behavior.
 
 ![](./images/en/map_network_ports.png)
+
+![](./images/en/map_device_panel.png)
 
 Right-clicking any network (SW-HUB) container opens a dedicated context menu providing direct access to information inspection, PING, MIB browser, neighbor topology finder, container property edits, and batch port-line editing. Double-clicking a network (or selecting Info) opens the **Network Report Modal** with left-sidebar tabs for **Overview**, **Panel** (interactive VPanel with live port metrics), and **FDB** (MAC forwarding topology graph, searchable table, and AI explanation). The **Network Lines** dialog also supports search, sorting, and compact icon-only actions:
 
@@ -215,7 +218,7 @@ Right-click any switch node and select **Virtual Panel** to launch the 3D WebGL 
 Right-clicking the empty map background opens the canvas context menu:
 - **Instant Element Creation**: Quickly add nodes, networks, draw items, and lines directly to the canvas.
 - **Bulk Recheck & Auto-Discovery**: Immediate polling recheck and discovery sweeps.
-- **Automatic Layout**: Reorganize cluttered node topologies with algorithm-driven layouts (Hierarchical, Clustered, Categorized, Grid Alignment).
+- **Automatic Layout**: Reorganize cluttered node topologies with crossing-minimized algorithm-driven layouts (Hierarchical, Multi-Tier, Clustered, VLAN Cluster, Categorized, Grid Alignment).
 
 ![](./images/en/map_auto_layout_menu.png)
 
@@ -226,7 +229,8 @@ Configure global map appearance and underlying canvas properties:
 - **Node Icon Size**: 1 (Tiny) to 5 (Huge) slider adjustment.
 - **Background Image**: Overlay network topologies onto architectural blueprints or regional maps with custom coordinate offsets and dimensions.
 - **Import Map Data**: Restore or import layouts exported from TWSNMP FC, FK, NEO, or standard **NetJSON (`NetworkGraph`)** format.
-- **NetJSON Export & Topology Snapshots**: Download the current topology in NetJSON format (`GET /api/topology?format=netjson`), ingest NetJSON pushes (`POST /api/topology/receive`), save topology snapshots, and compare structural/state differences (`Diff`).
+- **NetJSON / PlantUML Export & Topology Snapshots**: Download the current topology in NetJSON format (`GET /api/topology?format=netjson`) or PlantUML `nwdiag` format, ingest NetJSON pushes (`POST /api/topology/receive`), save topology snapshots, and compare structural/state differences (`Diff`).
+- **Admin-Only Bulk Clear (Danger Zone)**: Administrators can clear all map elements (nodes, networks, draw items, lines, pollings, and optionally polling logs) with live element counts and strict confirmation (`CLEAR MAP` phrase + acknowledgment checkbox).
 
 ![](./images/en/settings_map.png)
 
@@ -249,20 +253,20 @@ Powered by MapLibre GL, the GIS Location view visualizes node physical distribut
 
 ## 5. Auto-Discovery & Topology Exploration
 
-### IP Range Auto-Discovery
+### IP Range & Seed-Based BFS Auto-Discovery
 
-Scan subnets (e.g., `192.168.1.0/24`) using simultaneous ICMP Ping, SNMP walk, and ARP discovery to populate maps automatically.
+Scan subnets (e.g., `192.168.1.0/24`) using simultaneous ICMP Ping, SNMP walk, and ARP discovery, or run **Seed-Based Streaming BFS Discovery** with CIDR validation to traverse neighbors hop-by-hop automatically.
 
 ![](./images/en/discover_dialog.png)
 
-During execution, real-time discovery progress and categorized service detection counters (SNMP, Web, SSH, Mail, File, RDP, LDAP) are displayed:
+During execution, real-time discovery progress (phase, hop count, limit indicators, and immediate stop) and categorized service detection counters (SNMP, Web, SSH, Mail, File, RDP, LDAP) are displayed:
 
 ![](./images/en/discover_running.png)
 
-### Neighbor Topology Finder (Find Neighbor)
+### Multi-Protocol Neighbor Topology Finder (Find Neighbor)
 
-Inspects switch ARP caches, Bridge MIB FDB tables, LLDP/CDP/STP neighbor tables, and subnet heuristics to automatically identify and suggest connections between nodes and switch ports.
-The widened dialog supports searching, sorting, and filtering ("Strict only"), allowing you to review detection reasons and confidence levels (`Strict` / `Speculative`) before selecting lines to connect (unselected by default to prevent unintended connections):
+Inspects switch ARP caches, Bridge/Q-BRIDGE MIB FDB tables (including Cisco VLAN indexing and unmanaged switch virtualization), LLDP/CDP/STP neighbor tables, LAG (`dot3ad`/`ifStackTable`), IPv6 NDP, L3 routing (OSPF/BGP/ISIS/NextHop), **gNMI OpenConfig**, **read-only SSH CLI**, and passive telemetry (Flow/`twagentneo`/`twpcap`/OTel/Wi-Fi) to automatically identify and suggest multi-layer connections for both networks and regular nodes.
+During discovery, progress streams in real time via **SSE** (`/api/topology/neighbors/:id/stream`) with per-protocol diagnostics. The widened dialog supports searching, sorting, layer filtering (`l2_physical`, `l3_logical`, `flow`, `otel`, `wireless`), and confidence filtering ("Strict only"), allowing you to review detection reasons, fused confidence scores, and evidence (`Strict` / `Speculative`) before approving lines to connect (unselected by default to prevent unintended connections):
 
 - **Detection Reasons & Confidence**:
   - **`LLDP` / `CDP` / `STP` (Strict)**: Direct neighbor or spanning-tree port connections identified via LLDP, Cisco CDP, or STP.
@@ -290,13 +294,15 @@ Clicking the **AI Node Health Diagnosis** button triggers an LLM evaluation of n
 
 ![](./images/en/node_health_ai.png)
 
-### Node Property Editor (2-Column & Shared Auth)
+### Unified Node & Network Property Editor (2-Column & Separated Protocol Auth)
 
-The node configuration dialog features an expansive two-column layout:
-- **Left Column (Primary Information)**: Hostname, IP address, MAC address, address mode, icon selector (MDI or custom graphics), node groups/tags (comma-separated), description, and auto-recheck option.
-- **Right Column (Protocols & Credentials)**: Protocol-sensitive input fields, multiple URL endpoints for web monitoring, SSH host public key verification (TOFU / fixed key), and one-click credential application from global Shared Credentials presets.
+Both the Node and Network configuration dialogs share a unified, expansive two-column layout with separated per-protocol credentials:
+- **Left Column (Primary Information)**: Hostname, IP address, MAC address, address mode, icon selector (MDI or custom graphics) or Real-Device Panel model selector (for networks), node groups/tags (comma-separated), description, and auto-recheck option.
+- **Right Column (Separated Protocols & Credentials)**: Dedicated configuration sections for **SNMP** (v1/v2c/v3 or `None`), **SSH** (with host public key verification TOFU / fixed key and shared credential profiles), **gNMI**, and multiple URL endpoints for web monitoring—preventing credential conflicts across protocols.
 
 ![](./images/en/node_dialog.png)
+
+![](./images/en/network_dialog.png)
 
 ### Extensive Polling Protocols
 
@@ -382,6 +388,16 @@ Execute directly from the node's right-click context menu on the map or via the 
 TWSNMP NEO incorporates 10 dedicated analytics engines:
 
 ![](./images/en/report_device_lan.png)
+
+### Network Architecture Diagram (`nwdiag`) & PlantUML Export
+Automatically generates a clean `nwdiag`-style logical network diagram from your live topology, organized into 3 tabs:
+- **Diagram**: Interactive SVG canvas with pan/zoom, subnet bus bars, optional VLAN grouping, multi-homed router/gateway bridges, automatic leaf range collapsing, live node state indicators, and one-click **SVG / PNG export**.
+- **PlantUML**: Live-generated PlantUML `nwdiag` source code with one-click copy and `.puml` file download.
+- **Subnets**: Customize subnet display names, color presets, ordering, and visibility to tailor architecture diagrams for documentation and operations.
+
+![](./images/en/report_nwdiag.png)
+
+![](./images/en/report_nwdiag_plantuml.png)
 
 ### Device Analytics (LAN / Wi-Fi / Bluetooth / FDB)
 Vendor OUI breakdown, signal strength, and rogue device tracking.
@@ -554,7 +570,7 @@ HTTP timeouts for local and external LLMs are extended to 15 minutes, with built
 ### Native Streamable HTTP MCP Server
 
 TWSNMP NEO provides a built-in **Model Context Protocol (MCP)** server over Streamable HTTP (`/api/mcp`). For security, MCP is disabled by default (`EnableMCP: false`) and defaults to JWT `auth` mode; enable it in AI & MCP settings when connecting external AI agents.
-46 diagnostic and management tools (node/line/polling CRUD, NetJSON topology & snapshot diff, immediate polling check, Ping/SNMP/MIB, NetFlow/Syslog/Trap/Event logs, AI anomaly scores, polling correlation analysis, OTel APM metrics/traces, report summaries, sensor filters) and 32 prompt templates are exposed directly to AI agents like Cursor, Claude Desktop, and Antigravity to inspect network status, query logs, manage monitoring configurations, and execute diagnostic tools autonomously.
+48 diagnostic and management tools (node/line/polling CRUD, NetJSON topology, snapshot diff, multi-layer candidate discovery & link approval, immediate polling check, Ping/SNMP/MIB, NetFlow/Syslog/Trap/Event logs, AI anomaly scores, polling correlation analysis, OTel APM metrics/traces, report summaries, sensor filters) and 32 prompt templates are exposed directly to AI agents like Cursor, Claude Desktop, and Antigravity to inspect network status, query logs, manage monitoring configurations, and execute diagnostic tools autonomously.
 
 Refer to the **[MCP Specification & Guide](mcp.html)** and **[AI Prompts Guide](prompt.html)** for architecture details.
 
@@ -658,6 +674,16 @@ Open the dedicated Backup Manager modal directly from the System Status tab to i
     ```bash
     twsnmpneo -datastore ./data -compact ./data/twsnmpneo_compacted.db
     ```
+
+### Device Panel Catalog & Custom Calibration
+
+Manage real-device front panel definitions from the **Device Panel** tab in System Settings:
+- **Built-in Catalog (35+ Models / 12 Vendors)**: Browse pre-calibrated switch and router front panels (Cisco, Yamaha, Allied Telesis, Aruba, Buffalo, Fortinet, Juniper, MikroTik, NEC, TP-Link, Ubiquiti, Arista) used for Real-Device Panel mode on the topology map.
+- **Custom Device Calibration Modal**: Upload a custom front-panel photo or diagram and visually calibrate port bounding boxes and Link/Speed LED positions on an interactive canvas, then assign the custom model to any Network container.
+
+![](./images/en/settings_device_panel.png)
+
+![](./images/en/device_calibration_modal.png)
 
 ### Icon Management & Custom Assets
 

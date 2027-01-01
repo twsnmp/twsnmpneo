@@ -40,7 +40,7 @@ TWSNMP NEO features a high-performance **Streamable HTTP** transport.
 
 ## 3. Available Tools
 
-The MCP server exposes 46 operational tools and 32 prompt templates:
+The MCP server exposes 48 operational tools and 32 prompt templates:
 
 ### 3.1 Topology & Map Operations
 
@@ -57,6 +57,8 @@ The MCP server exposes 46 operational tools and 32 prompt templates:
 | `delete_line` | Delete a topology connection line | `id` (required) |
 | `get_topology_netjson` | Retrieve the complete network topology graph in standard NetJSON `NetworkGraph` format | `include_metrics` |
 | `get_topology_diff` | Compare the current topology against a saved snapshot (or `'latest'`) | `snapshot_id` |
+| `get_topology_candidates` | Discover candidate topology links with fused confidence scores, layers (`l2_physical`, `l3_logical`, `flow`, `otel`, `wireless`), and supporting evidences | `include_active`, `layer` |
+| `approve_topology_links` | Approve and connect one or more candidate topology links onto the map (respecting `ManualLocked` lines) | `links` (required) |
 | `get_system_status` | Retrieve system health, memory/goroutines, `uptime`/`uptime_sec`, node/polling counters, and configured receiver statuses | None |
 | `diagnose_node` | Run live Ping, SNMP, and HTTP diagnostic probes | `node_id` (required) |
 

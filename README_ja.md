@@ -35,7 +35,8 @@
 ## 主な特徴と機能
 
 ### 1. モダンWeb & 3D ビジュアライゼーション
-- **p5.js マップキャンバス**: ノードアイコン（MDIフォント/カスタム画像）、SW-HUBネットワークポートパネル（LED点灯・折り返し表示）、トラフィックに応じた線の太さ・パケットフローアニメーション、全11種の描画アイテム（KPIカード、スパークライン、ゲージ、形状、画像）。
+- **p5.js マップキャンバス & 実機パネル表示**: ノードアイコン（MDIフォント/カスタム画像）、SW-HUBネットワークポートパネル（LED点灯・折り返し表示に加え、12ベンダー35機種以上の組み込みカタログ・SNMP `sysObjectID` 自動マッチング・カスタム筐体キャリブレーションを備えた**実機パネル表示モード**に対応）、トラフィックに応じた線の太さ・パケットフローアニメーション、交差最小化＆VLANクラスタ自動レイアウト、全11種の描画アイテム（KPIカード、スパークライン、ゲージ、形状、画像）。
+- **ネットワーク構成図（`nwdiag`）レポート & PlantUML エクスポート**: サブネットバスバー・VLANグルーピング・マルチホームルーター橋渡し・リーフ集約に対応したインタラクティブ SVG 構成図（パン/ズーム、サブネット名/色/順序カスタマイズ、SVG/PNG 出力）および PlantUML `nwdiag` コードエクスポート。
 - **MapLibre GIS 位置情報マップ**: 国土地理院・OpenStreetMap・OpenFreeMap 等の地図タイル上にノードを配置し、広域拠点網の地理的物理配置・ノード間接続ライン（リンクオーバーレイ）・リアルタイム稼働状態を監視。未配置ノード配置、マーカードラッグ＆ドロップ、表示位置保存に対応。
 - **ネットワークレポート & 3D 仮想ハードウェアパネル（`vpanel`）**: ネットワーク（SW-HUB）のダブルクリックで左サイドバータブ式のネットワークレポート（概要、ライブポートメトリクス付き 3D VPanel、FDB トポロジーグラフ/テーブル＋AI解説）を表示。WebGL による 3D スイッチングハブ描画（RJ45 ポート、Link/1Gbps+/POWER LED、マウス回転・自動回転）にも対応。
 - **Apache ECharts 分析チャート**: レスポンス推移、トラフィック量、IPAMヒートマップ、各種ログの時系列・ヒストグラム分析。
@@ -52,7 +53,7 @@
 - **Syslog プローブタグ柔軟解析 & DNS 逆引きキャッシュ**: 各種プローブログ（`twpcap`, `twWifiScan`, `twBlueScan`, `twwinlog`, `twagentneo` 等）のタグを自動判別・正規化し、レポート集計時は未登録ノードのホスト名を DNS 逆引きキャッシュで高速解決。
 
 ### 3. ネイティブ AI & 内蔵 MCP (Model Context Protocol) サーバー
-- **Streamable HTTP MCP サーバー (`/api/mcp`)**: 46種の運用・診断ツール（ノード/ライン/ポーリング CRUD、NetJSON トポロジー・スナップショット差分取得、即時チェック、NetFlow 検索、AI 異常検知スコア、ポーリング相関分析、OTel メトリクス/トレース、各種レポート、センサー種別フィルタ等）と32種のプロンプトテンプレートを AI エージェント（Cursor, Claude Desktop, Antigravity など）に提供（セキュリティ強化のため初期状態では無効、JWT `auth` モードがデフォルト）。
+- **Streamable HTTP MCP サーバー (`/api/mcp`)**: 48種の運用・診断ツール（ノード/ライン/ポーリング CRUD、NetJSON トポロジー・スナップショット差分取得、マルチレイヤー候補リンク探索・承認、即時チェック、NetFlow 検索、AI 異常検知スコア、ポーリング相関分析、OTel メトリクス/トレース、各種レポート、センサー種別フィルタ等）と32種のプロンプトテンプレートを AI エージェント（Cursor, Claude Desktop, Antigravity など）に提供（セキュリティ強化のため初期状態では無効、JWT `auth` モードがデフォルト）。
 - **マルチLLMエンジン (`tensai` v0.0.37+)**: Gemini（デフォルト `gemini-3.5-flash-lite`、429/5xx 一時エラーに対する指数バックオフ自動リトライ・思考パート除外対応）、OpenAI, Claude, ローカル Ollama およびカスタム OpenAI 互換プロバイダー（Base URL 指定対応）への接続、思考モデル（Thinking models）対応、タイムアウト延長（15分）、WebGPU オフライン推論、および Pure-Go ModernBERT テキスト埋め込み（`Ruri v3` 等）に対応。定期日報の AI 要約生成でも一時的な LLM エラー時に自動リトライを行います。
 - **ワンクリック AI 診断**: イベントログの原因分析、全レポート画面（Syslog, TRAP, NetFlow, IP, ARP, Sensor, MQTT, OTel 等）での統計データAI診断（Markdown表示、WAITアニメーション）、ノード健全性診断。
 - **OTel APM & AI/LLM ポーリング**: OTel メトリック集計・トレースエラー率/P95レイテンシ・ハートビート監視ポーリング、OTelView からのワンクリックポーリング作成、HTTP ポーリングによる OpenAI 互換 / Ollama API の死活・RTT・モデル数監視。
@@ -88,7 +89,7 @@
 - **組み込み Coraza WAF & 分析・ポーリング**: Pure-Go 版 **OWASP Coraza v3** + **CRS v4** を内蔵（`off` / `detection` / `on` モード切替、`TWSNMP Preset` による誤検知低減、`TrustedProxies` による IP スプーフィング対策、送信元 IP の GeoIP 位置情報 `src_loc` 解決）。検知ログを Apache Parquet に永続化し、統合ログビュー（WAF タブ）および専用 WAF レポートモーダル（時系列検知チャート、ブロック上位ルール・攻撃元 IP・1クリックルール無効化、国別集計 & GeoIP マップタブ、AI 診断）と内蔵 `waf` ポーリング（`stats` / `log` モード）による AI 異常検知に対応。詳細は **[組み込み WAF ガイド](https://twsnmp.github.io/twsnmpneo/waf_ja.html)** を参照してください。
 
 ### 7. NetJSON トポロジー・階層型 IPAM・SSH 一括運用 & エンタープライズ監視
-- **NetJSON トポロジー & スナップショット差分比較**: 標準 **NetJSON (`NetworkGraph`)** 形式でのトポロジーエクスポート/インポート（`GET /api/topology`, `POST /api/topology/receive`）、スナップショット保存・差分比較（`GET /api/topology/diff`）、および OpenWISP/OpenWrt 互換 **NetJSON `DeviceMonitoring`** 受信（`POST /api/monitoring/netjson`）に対応。
+- **マルチレイヤー・トポロジー探索、Seed BFS 自動発見 & NetJSON**: SNMP（LLDP/CDP/STP/Q-BRIDGE-MIB/LAG/IPv6 NDP/L3ルーティング）、gNMI OpenConfig、読み取り専用 SSH CLI、およびパッシブ情報（Flow/`twagentneo`/`twpcap`/OTel/Wi-Fi）を統合したマルチプロトコル隣接探索（SSE リアルタイム進捗・プロトコル別診断・確信度融合・候補リンク承認ワークフロー）、CIDR検証付き Seed ベース BFS 自動発見、プロトコル別認証分離（SNMP/SSH/gNMI）に対応した統合ノード/ネットワーク編集ダイアログ、標準 **NetJSON (`NetworkGraph`)** エクスポート/インポート（`GET /api/topology`, `POST /api/topology/receive`）、スナップショット差分比較（`GET /api/topology/diff`）、および OpenWISP/OpenWrt 互換 **NetJSON `DeviceMonitoring`** 受信（`POST /api/monitoring/netjson`）に対応。
 - **階層型 IPAM 管理**: 永続的な IPv4/IPv6 サブネット管理（VLAN ID・ゲートウェイ・アラート閾値）、空き IP 自動払い出し、ARP/ノード情報と照合した不正・重複 IP 検知、CSV インポート/エクスポートに対応。
 - **SSH 一括運用・設定バックアップ & PKI SSH デプロイ**: バックエンド自動生成の Ed25519 SSH クライアント鍵ペア、共有認証プロファイル管理、SSH ホスト公開鍵検証（TOFU / 固定鍵）、厳格な読み取り専用コマンドホワイトリスト（組み込みコマンド＋サーバー上の `<datadir>/ssh_allowed_commands.txt` によるシェルメタ文字フィルタ、Web UI からは編集不可の参照専用、SSH 一括実行・バックアップ・PKI 再読み込みコマンド・`ssh` ポーリングのすべてに適用）、`admin` ロール限定 RBAC と監査ログ記録、同時実行数上限（最大 50）およびアップロードパス/パーミッション検証、複数ノードへの SSH 一括コマンド実行、設定バックアップと行単位ドリフト（差分）検知、および PKI 画面からの証明書/CA ワンクリック SSH デプロイ（期限切れ警告バナー付き）に対応。
 - **RADIUS ポーラー・グループ/メンテナンスウィンドウ・許容時間設定**: アクティブ `radius` ポーリング（Access-Request / Status-Server）および 802.1X アカウンティングセッション監視、ノードグループ/タグ管理、計画メンテナンス中のアラート抑止ウィンドウ、フラッピング防止のための障害/復旧許容時間設定に対応。

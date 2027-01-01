@@ -48,7 +48,7 @@ Google Antigravity 2.0 must treat this document as the Single Source of Truth (S
      - Powered by Apache Parquet columnar storage for lightning-fast queries, filtering, and automated disk rotation.
   8. **Native AI & MCP (Model Context Protocol) Integration**:
      - Multi-LLM orchestration via `tensai` (Gemini, OpenAI, Claude, Ollama, Custom OpenAI-compatible endpoints such as LiteLLM).
-     - Native built-in MCP server over Streamable HTTP (`/api/mcp`) exposing 42 diagnostic/management tools and 31 prompt templates to external autonomous agents.
+     - Native built-in MCP server over Streamable HTTP (`/api/mcp`) exposing 48 diagnostic/management tools and 32 prompt templates to external autonomous agents.
      - Inline AI assistance dialogs (Log diagnosis, polling assistance, node health diagnosis).
   9. **Full Single-Binary Packaging**:
      - Embed the complete Svelte 5 frontend into the Go executable via `embed.FS`.
@@ -64,7 +64,7 @@ Google Antigravity 2.0 must treat this document as the Single Source of Truth (S
   * **Apache Parquet**: Syslog, SNMP TRAP, NetFlow/IPFIX, sFlow, and polling metric time-series logs (columnar compression, fast filtering, safe disk rotation).
 * **AI & Agent Integrations**:
   * `tensai`: Multi-LLM client (Gemini, OpenAI, Claude, Ollama, Custom OpenAI-compatible).
-  * Built-in **MCP Server** (`github.com/modelcontextprotocol/go-sdk`): 44 tools and 32 prompt templates for system health, topology CRUD, pollings, alerts, logs, NetFlow, correlation analytics, and diagnostics over Streamable HTTP (`/api/mcp`).
+  * Built-in **MCP Server** (`github.com/modelcontextprotocol/go-sdk`): 48 tools and 32 prompt templates for system health, topology CRUD, pollings, alerts, logs, NetFlow, correlation analytics, and diagnostics over Streamable HTTP (`/api/mcp`).
 * **Built-in Protocol Receivers & Servers**:
   * Syslog (UDP, TCP, TLS)
   * SNMP TRAP (v1, v2c, v3)
@@ -301,7 +301,7 @@ The application provides a top navbar (or collapsible sidebar) allowing users to
   - Node right-click operations: info (情報), 再確認, PING, MIBブラウザー, gNMIツール, Wake On Lan (MACアドレスがあるノードのみ表示), 編集, 接続先を探す, コピー, 削除, and configured URL open.
   - Dedicated full-featured dialogs ported from `twsnmpfk`: `PingDialog` (Normal, Smoke, Trace, and MTR modes with realtime response charts, hop flow diagrams, and statistics), `MIBBrowserDialog` (hierarchical MIB tree selector, SNMP Get/GetNext/Walk/Table queries, and polling generation), and `GNMIToolDialog` (gNMI capabilities, path Get queries, and polling generation).
   - SW-HUB right-click menu: info (情報), immediate recheck (再確認), PING, SNMP MIB Browser, neighbor discovery (接続先を探す), 編集, port-line editing (ライン編集), and 削除.
-  - SW-HUB reports summarize configured ports and connected lines; unmanaged networks recheck by PING and managed networks recheck port state via SNMP.
+  - SW-HUB reports summarize configured ports and connected lines; managed networks recheck port state via SNMP, while unmanaged networks inherit each port's state from its connected peer (bound polling or node state, `up` for unmanaged-to-unmanaged links, `unknown` when unconnected, matching TWSNMP FC/FK; optional IP PING check when an IP is configured).
   - Shift-click on two endpoints (node/network in any combination) always opens `LineDialog` to add a new line (supports multiple parallel lines between nodes and multiple ports between a network and a node; clicking a network port pre-selects that port). Line editing and disconnection are performed via the line right-click context menu, double-clicking a line, `NetworkLinesDialog`, or `LineList`.
   - Network (SW-HUB) context menu action for batch port line management (`NetworkLinesDialog`).
   - Network and Node context menu action for topology discovery to detect and auto-connect neighbors (`FindNeighborDialog`, `/api/topology/neighbors/:id`, `/api/topology/connect-lines`).
