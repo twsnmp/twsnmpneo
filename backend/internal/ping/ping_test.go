@@ -39,3 +39,29 @@ func TestResolveHostname(t *testing.T) {
 		t.Errorf("expected positive RTT for localhost, got %d", pe.Time)
 	}
 }
+
+func TestDoPing_InactiveEngineReturnsImmediately(t *testing.T) {
+	EnsureStarted()
+
+	pingMutex.Lock()
+	origActive := pingActive
+	origErr := pingInitErr
+	pingActive = false
+	pingInitErr = nil
+	pingMutex.Unlock()
+	defer func() {
+		pingMutex.Lock()
+		pingActive = origActive
+		pingInitErr = origErr
+		pingMutex.Unlock()
+	}()
+
+	start := time.Now()
+	pe := DoPing("192.168.1.2", 2, 0, 64, 64)
+	if time.Since(start) > time.Second {
+		t.Fatalf("DoPing blocked for %v when ping engine was inactive", time.Since(start))
+	}
+	if pe.Stat != PingOtherError {
+		t.Errorf("expected PingOtherError when inactive, got %v", pe.Stat)
+	}
+}

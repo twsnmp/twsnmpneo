@@ -88,33 +88,50 @@ type recvPacket struct {
 }
 
 var (
-	pingSendCh chan *PingEnt
-	randGen    *rand.Rand
-	pingMutex  sync.Mutex
-	pingMode   = ""
-	startOnce  sync.Once
-	pingActive bool
+	pingSendCh  chan *PingEnt
+	randGen     *rand.Rand
+	pingMutex   sync.Mutex
+	pingMode    = ""
+	startOnce   sync.Once
+	pingActive  bool
+	pingInitErr error
 )
 
 // EnsureStarted ensures the ping backend is started.
 func EnsureStarted() {
 	startOnce.Do(func() {
 		mode := "udp"
+		var conn *icmp.PacketConn
+		var err error
 		if runtime.GOOS != "darwin" {
 			// Test if ip4:icmp is allowed (requires root/CAP_NET_RAW)
-			if c, err := icmp.ListenPacket("ip4:icmp", "0.0.0.0"); err == nil {
-				_ = c.Close()
+			if c, e := icmp.ListenPacket("ip4:icmp", "0.0.0.0"); e == nil {
+				conn = c
 				mode = "icmp"
 			}
 		}
+		if conn == nil {
+			conn, err = icmp.ListenPacket("udp4", "0.0.0.0")
+			mode = "udp"
+		}
+
+		pingMutex.Lock()
 		pingMode = mode
-		slog.Info("Initializing ping engine", "mode", pingMode)
-
-		pingSendCh = make(chan *PingEnt, 1000)
 		randGen = rand.New(rand.NewSource(time.Now().UnixNano()))
+		if err != nil || conn == nil {
+			pingActive = false
+			pingInitErr = err
+			pingMutex.Unlock()
+			slog.Error("Ping listen packet failed; ping engine inactive", "mode", mode, "err", err)
+			return
+		}
+		pingSendCh = make(chan *PingEnt, 1000)
 		pingActive = true
+		pingInitErr = nil
+		pingMutex.Unlock()
 
-		go pingBackend(context.Background())
+		slog.Info("Initializing ping engine", "mode", mode)
+		go pingBackend(context.Background(), conn)
 	})
 }
 
@@ -144,6 +161,21 @@ func DoPing(ip string, timeout, retry, size, ttl int) *PingEnt {
 	}
 
 	pe := newPingEnt(ip, timeout, retry, size, ttl)
+	pingMutex.Lock()
+	active := pingActive
+	initErr := pingInitErr
+	ch := pingSendCh
+	pingMutex.Unlock()
+	if !active || ch == nil {
+		pe.Stat = PingOtherError
+		if initErr != nil {
+			pe.Error = fmt.Errorf("ping engine inactive: %w", initErr)
+		} else {
+			pe.Error = fmt.Errorf("ping engine inactive")
+		}
+		return pe
+	}
+
 	var err error
 	if pe.ipaddr, err = net.ResolveIPAddr("ip4", ip); err != nil {
 		pe.Stat = PingOtherError
@@ -151,20 +183,40 @@ func DoPing(ip string, timeout, retry, size, ttl int) *PingEnt {
 		return pe
 	}
 
+	waitTimeout := time.Duration(timeout*(retry+1)+2) * time.Second
+	timer := time.NewTimer(waitTimeout)
+	defer timer.Stop()
+
 	select {
-	case pingSendCh <- pe:
-		<-pe.done
-	case <-time.After(time.Duration(timeout*(retry+1)+2) * time.Second):
+	case ch <- pe:
+		select {
+		case <-pe.done:
+			return pe
+		case <-timer.C:
+			return &PingEnt{
+				Target: ip,
+				Stat:   PingTimeout,
+				Error:  fmt.Errorf("timeout waiting for ping response"),
+			}
+		}
+	case <-timer.C:
 		pe.Stat = PingTimeout
 		pe.Error = fmt.Errorf("timeout waiting for ping engine")
+		return pe
 	}
-
-	return pe
 }
 
 // SendPing sends an asynchronous ping without waiting for response.
 func SendPing(ip string, size, ttl int) {
 	EnsureStarted()
+
+	pingMutex.Lock()
+	active := pingActive
+	ch := pingSendCh
+	pingMutex.Unlock()
+	if !active || ch == nil {
+		return
+	}
 
 	if size <= 0 {
 		size = 64
@@ -181,7 +233,7 @@ func SendPing(ip string, size, ttl int) {
 	}
 
 	select {
-	case pingSendCh <- pe:
+	case ch <- pe:
 	default:
 	}
 }
@@ -251,30 +303,13 @@ func (p *PingEnt) sendICMP(conn *icmp.PacketConn) error {
 	return nil
 }
 
-func pingBackend(ctx context.Context) {
+func pingBackend(ctx context.Context, conn *icmp.PacketConn) {
 	slog.Info("Starting ping backend service", "mode", pingMode)
 	timer := time.NewTicker(200 * time.Millisecond)
 	defer timer.Stop()
+	defer conn.Close()
 
 	pingMap := make(map[int64]*PingEnt)
-	netProto := "ip4:icmp"
-	if pingMode == "udp" {
-		netProto = "udp4"
-	}
-
-	conn, err := icmp.ListenPacket(netProto, "0.0.0.0")
-	if err != nil {
-		// Fallback to udp4 if ip4:icmp failed
-		if netProto != "udp4" {
-			pingMode = "udp"
-			conn, err = icmp.ListenPacket("udp4", "0.0.0.0")
-		}
-		if err != nil {
-			slog.Error("Ping listen packet failed", "err", err)
-			return
-		}
-	}
-	defer conn.Close()
 
 	if conn.IPv4PacketConn() != nil {
 		_ = conn.IPv4PacketConn().SetControlMessage(ipv4.FlagTTL, true)
