@@ -155,3 +155,28 @@ func TestDiscover_SkipNonExistentIP(t *testing.T) {
 	}
 }
 
+func TestCheckWebInfo_RejectsInvalidIP(t *testing.T) {
+	engine := &Engine{}
+	ctx := context.Background()
+
+	invalidTargets := []string{
+		"",
+		"example.com",
+		"127.0.0.1:8080/admin",
+		"127.0.0.1#evil",
+		"http://127.0.0.1",
+	}
+
+	for _, target := range invalidTargets {
+		dent := &discoverInfoEnt{
+			IP:         target,
+			ServerList: map[string]bool{"http": true, "https": true},
+		}
+		engine.checkWebInfo(ctx, dent, 1)
+		if dent.HTTPServer != "" || dent.HTTPTitle != "" || dent.HTTPBody != "" {
+			t.Errorf("expected no HTTP info for invalid target %q, got server=%q title=%q", target, dent.HTTPServer, dent.HTTPTitle)
+		}
+	}
+}
+
+

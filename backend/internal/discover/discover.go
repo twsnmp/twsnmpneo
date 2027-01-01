@@ -10,6 +10,7 @@ import (
 	"math/rand"
 	"net"
 	"net/http"
+	"net/netip"
 	"regexp"
 	"sort"
 	"strconv"
@@ -834,6 +835,17 @@ func (e *Engine) checkWebInfo(ctx context.Context, dent *discoverInfoEnt, timeou
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	addr, err := netip.ParseAddr(strings.TrimSpace(dent.IP))
+	if err != nil {
+		return
+	}
+	addr = addr.Unmap()
+	targetIP := addr.String()
+	hostHeader := targetIP
+	if addr.Is6() {
+		hostHeader = "[" + targetIP + "]"
+	}
+
 	schemes := []string{}
 	if dent.ServerList["http"] {
 		schemes = append(schemes, "http")
@@ -845,15 +857,28 @@ func (e *Engine) checkWebInfo(ctx context.Context, dent *discoverInfoEnt, timeou
 		return
 	}
 
+	dialer := &net.Dialer{
+		Timeout: time.Duration(timeoutSec) * time.Second,
+	}
 	tr := &http.Transport{
 		DisableKeepAlives: true,
 		IdleConnTimeout:   10 * time.Second,
 		TLSClientConfig:   &tls.Config{InsecureSkipVerify: true},
+		DialContext: func(dialCtx context.Context, _, dialAddr string) (net.Conn, error) {
+			_, port, splitErr := net.SplitHostPort(dialAddr)
+			if splitErr != nil || (port != "80" && port != "443") {
+				return nil, fmt.Errorf("disallowed discovery web port: %s", port)
+			}
+			return dialer.DialContext(dialCtx, "tcp", net.JoinHostPort(targetIP, port))
+		},
 	}
 	defer tr.CloseIdleConnections()
 	client := &http.Client{
 		Timeout:   time.Duration(timeoutSec) * time.Second,
 		Transport: tr,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
 	}
 
 	for _, scheme := range schemes {
@@ -867,11 +892,20 @@ func (e *Engine) checkWebInfo(ctx context.Context, dent *discoverInfoEnt, timeou
 		}
 		e.mu.Unlock()
 
-		url := fmt.Sprintf("%s://%s", scheme, dent.IP)
-		req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
+		var reqURL string
+		switch scheme {
+		case "http":
+			reqURL = "http://localhost/"
+		case "https":
+			reqURL = "https://localhost/"
+		default:
+			continue
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL, nil)
 		if err != nil {
 			continue
 		}
+		req.Host = hostHeader
 		req.Header.Set("User-Agent", "Mozilla/5.0 (compatible; TWSNMP-NEO/1.0)")
 		resp, err := client.Do(req)
 		if err != nil {
@@ -885,6 +919,9 @@ func (e *Engine) checkWebInfo(ctx context.Context, dent *discoverInfoEnt, timeou
 		matches := titleRegex.FindStringSubmatch(dent.HTTPBody)
 		if len(matches) > 1 {
 			dent.HTTPTitle = strings.TrimSpace(matches[1])
+		}
+		if resp.StatusCode >= http.StatusMultipleChoices && resp.StatusCode < http.StatusBadRequest && dent.HTTPTitle == "" {
+			continue
 		}
 		break
 	}
