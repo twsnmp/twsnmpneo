@@ -500,7 +500,7 @@
         {/if}
 
         <!-- Basic Model Metadata -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
             <label for="calib-vendor" class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
               {$_("network.customModelVendor")}
@@ -538,20 +538,6 @@
               <option value="router">Router</option>
               <option value="firewall">Firewall</option>
             </select>
-          </div>
-          <div>
-            <label for="calib-aspect" class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-              {$_("network.customModelAspect")}
-            </label>
-            <input
-              id="calib-aspect"
-              type="number"
-              step="0.1"
-              min="1"
-              max="25"
-              bind:value={draft.aspectRatio}
-              class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100"
-            />
           </div>
         </div>
 

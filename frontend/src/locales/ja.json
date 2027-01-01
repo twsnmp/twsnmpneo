@@ -1159,7 +1159,6 @@
     "customModelVendor": "ベンダー",
     "customModelName": "機種名",
     "customModelCategory": "カテゴリ",
-    "customModelAspect": "アスペクト比 (幅/高)",
     "customModelNameRequired": "機種名を入力してください",
     "calibSelectImage": "パネル画像を選択",
     "calibClearImage": "画像をクリア",

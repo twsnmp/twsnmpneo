@@ -1159,7 +1159,6 @@
     "customModelVendor": "Vendor",
     "customModelName": "Model Name",
     "customModelCategory": "Category",
-    "customModelAspect": "Aspect Ratio (W/H)",
     "customModelNameRequired": "Model name is required",
     "calibSelectImage": "Select Panel Image",
     "calibClearImage": "Clear Image",
