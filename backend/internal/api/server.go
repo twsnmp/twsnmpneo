@@ -2135,12 +2135,16 @@ func NewServer(cfg Config) (*Server, error) {
 			if err := cfg.Store.SaveLine(c.Request().Context(), &l); err != nil {
 				return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			}
+			topology.RefreshUnmanagedNetworksForLine(c.Request().Context(), cfg.Store, &l)
 			_ = cfg.Store.AddEventLog(c.Request().Context(), &datastore.EventLogEnt{
 				Time:  time.Now().UnixNano(),
 				Type:  "user",
 				Level: "info",
 				Event: fmt.Sprintf(i18n.Trans("Update line %s - %s"), l.NodeID1, l.NodeID2),
 			})
+			if updated, err := cfg.Store.GetLine(c.Request().Context(), l.ID); err == nil && updated != nil {
+				return c.JSON(http.StatusOK, updated)
+			}
 			return c.JSON(http.StatusOK, &l)
 		})
 		apiGroup.DELETE("/lines/:id", func(c echo.Context) error {
@@ -2153,6 +2157,7 @@ func NewServer(cfg Config) (*Server, error) {
 			if err := cfg.Store.DeleteLine(c.Request().Context(), id); err != nil {
 				return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			}
+			topology.RefreshUnmanagedNetworksForLine(c.Request().Context(), cfg.Store, line)
 			_ = cfg.Store.AddEventLog(c.Request().Context(), &datastore.EventLogEnt{
 				Time:  time.Now().UnixNano(),
 				Type:  "user",
@@ -2418,6 +2423,11 @@ func NewServer(cfg Config) (*Server, error) {
 					n.Error = ""
 				}
 			}
+			if n.Unmanaged && len(n.Ports) > 0 {
+				_ = topology.CheckUnmanagedNetworkPortState(c.Request().Context(), cfg.Store, &n, 2, 0)
+			} else if n.Unmanaged && n.IP == "" {
+				n.Error = ""
+			}
 			if n.Name == "" && n.IP != "" {
 				n.Name = n.IP
 			}
@@ -2462,25 +2472,7 @@ func NewServer(cfg Config) (*Server, error) {
 				return c.JSON(http.StatusNotFound, map[string]string{"error": "network not found"})
 			}
 			if nw.Unmanaged {
-				if nw.IP == "" {
-					nw.Error = "network has no IP address"
-					for i := range nw.Ports {
-						nw.Ports[i].State = "unknown"
-					}
-				} else {
-					result := ping.DoPing(nw.IP, 2, 1, 64, 64)
-					if result.Stat == ping.PingOK {
-						nw.Error = ""
-						for i := range nw.Ports {
-							nw.Ports[i].State = "up"
-						}
-					} else {
-						nw.Error = "Ping No Response"
-						for i := range nw.Ports {
-							nw.Ports[i].State = "down"
-						}
-					}
-				}
+				_ = topology.CheckUnmanagedNetworkPortState(c.Request().Context(), cfg.Store, nw, 2, 1)
 			} else {
 				if len(nw.Ports) > 0 {
 					if err := topology.CheckNetworkPortState(c.Request().Context(), nw, 3, 1); err != nil {

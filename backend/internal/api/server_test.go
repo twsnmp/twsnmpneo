@@ -975,11 +975,30 @@ func TestAPIServer_MapAndLayoutEndpoints(t *testing.T) {
 	if rec.Code != http.StatusBadRequest {
 		t.Errorf("POST /api/tools/gnmi/capabilities without node_id returned %d, want %d", rec.Code, http.StatusBadRequest)
 	}
+	if err := bStore.SaveNode(ctx, &datastore.NodeEnt{
+		ID: "unmanaged-peer", Name: "Unmanaged peer", IP: "192.168.100.10", State: "normal",
+	}); err != nil {
+		t.Fatalf("save peer node: %v", err)
+	}
+	if err := bStore.SavePolling(ctx, &datastore.PollingEnt{
+		ID: "unmanaged-peer-ping", NodeID: "unmanaged-peer", Name: "PING", Type: "ping", State: "normal",
+	}); err != nil {
+		t.Fatalf("save peer polling: %v", err)
+	}
 	if err := bStore.SaveNetwork(ctx, &datastore.NetworkEnt{
 		ID: "unmanaged-check", Name: "Unmanaged check", Unmanaged: true,
-		Ports: []datastore.PortEnt{{ID: "p1", Name: "Port 1", State: "down"}},
+		Ports: []datastore.PortEnt{
+			{ID: "p1", Name: "Port 1", State: "down"},
+			{ID: "p2", Name: "Port 2", State: "down"},
+		},
 	}); err != nil {
 		t.Fatalf("save unmanaged network: %v", err)
+	}
+	if err := bStore.SaveLine(ctx, &datastore.LineEnt{
+		ID: "unmanaged-line-1", NodeID1: "NET:unmanaged-check", PollingID1: "p2",
+		NodeID2: "unmanaged-peer", PollingID2: "unmanaged-peer-ping",
+	}); err != nil {
+		t.Fatalf("save unmanaged line: %v", err)
 	}
 	req = httptest.NewRequest(http.MethodPost, "/api/networks/unmanaged-check/check", nil)
 	rec = httptest.NewRecorder()
@@ -991,8 +1010,8 @@ func TestAPIServer_MapAndLayoutEndpoints(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &checkedNetwork); err != nil {
 		t.Fatalf("decode checked network: %v", err)
 	}
-	if checkedNetwork.Error == "" || checkedNetwork.Ports[0].State != "unknown" {
-		t.Errorf("no-IP unmanaged network check = error %q, port state %q; want saved error and unknown port", checkedNetwork.Error, checkedNetwork.Ports[0].State)
+	if checkedNetwork.Error != "" || checkedNetwork.Ports[0].State != "unknown" || checkedNetwork.Ports[1].State != "normal" {
+		t.Errorf("no-IP unmanaged network check = error %q, port states (%q, %q); want empty error and (unknown, normal)", checkedNetwork.Error, checkedNetwork.Ports[0].State, checkedNetwork.Ports[1].State)
 	}
 	posReqBody := `[{"ID":"pos-node-1","X":150,"Y":250}]`
 	req = httptest.NewRequest(http.MethodPost, "/api/nodes/positions", strings.NewReader(posReqBody))

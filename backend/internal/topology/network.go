@@ -373,27 +373,123 @@ func UpdateNetworkPorts(ctx context.Context, store datastore.DataStore, nw *data
 	return nil
 }
 
+// CheckUnmanagedNetworkPortState updates port states for an unmanaged NetworkEnt
+// following TWSNMP FC/FK behavior: optional PING reachability check when IP is set,
+// then inheriting connected peer polling/port states (or "up" between unmanaged hubs).
+func CheckUnmanagedNetworkPortState(ctx context.Context, store datastore.DataStore, nw *datastore.NetworkEnt, timeoutSec, retries int) error {
+	if nw == nil {
+		return fmt.Errorf("network is nil")
+	}
+	if nw.IP != "" {
+		result := ping.DoPing(nw.IP, timeoutSec, retries, 64, 64)
+		if result.Stat != ping.PingOK {
+			nw.Error = "Ping No Response"
+			for i := range nw.Ports {
+				nw.Ports[i].State = "down"
+			}
+			return nil
+		}
+	}
+	nw.Error = ""
+	for i := range nw.Ports {
+		nw.Ports[i].State = "unknown"
+	}
+	if store == nil {
+		return nil
+	}
+	netEndpoint := "NET:" + nw.ID
+	store.ForEachLines(func(l *datastore.LineEnt) bool {
+		if l == nil || strings.EqualFold(l.Status, "rejected") {
+			return true
+		}
+		if l.NodeID1 == netEndpoint {
+			for i := range nw.Ports {
+				if nw.Ports[i].ID == l.PollingID1 {
+					nw.Ports[i].State = resolveUnmanagedPortState(ctx, store, l.NodeID2, l.PollingID2)
+				}
+			}
+		} else if l.NodeID2 == netEndpoint {
+			for i := range nw.Ports {
+				if nw.Ports[i].ID == l.PollingID2 {
+					nw.Ports[i].State = resolveUnmanagedPortState(ctx, store, l.NodeID1, l.PollingID1)
+				}
+			}
+		}
+		return true
+	})
+	return nil
+}
+
+func resolveUnmanagedPortState(ctx context.Context, store datastore.DataStore, nodeID, pollingID string) string {
+	st := "unknown"
+	if strings.HasPrefix(nodeID, "NET:") {
+		otherID := strings.TrimPrefix(nodeID, "NET:")
+		if other, err := store.GetNetwork(ctx, otherID); err == nil && other != nil {
+			if other.Unmanaged {
+				if other.Error != "" {
+					return "down"
+				}
+				return "up"
+			}
+			if other.Error != "" {
+				return "high"
+			}
+			for _, p := range other.Ports {
+				if p.ID == pollingID {
+					if p.State != "" {
+						return p.State
+					}
+					break
+				}
+			}
+		}
+		return st
+	}
+	if pollingID != "" {
+		if poll, err := store.GetPolling(ctx, pollingID); err == nil && poll != nil && poll.State != "" {
+			return poll.State
+		}
+	} else if nodeID != "" {
+		if node, err := store.GetNode(ctx, nodeID); err == nil && node != nil && node.State != "" {
+			return node.State
+		}
+	}
+	return st
+}
+
+// RefreshUnmanagedNetworksForLine immediately recalculates and saves port states
+// for any unmanaged networks attached to the given line.
+func RefreshUnmanagedNetworksForLine(ctx context.Context, store datastore.DataStore, line *datastore.LineEnt) {
+	if store == nil || line == nil {
+		return
+	}
+	seen := make(map[string]struct{}, 2)
+	for _, ep := range []string{line.NodeID1, line.NodeID2} {
+		if !strings.HasPrefix(ep, "NET:") {
+			continue
+		}
+		netID := strings.TrimPrefix(ep, "NET:")
+		if _, dup := seen[netID]; dup {
+			continue
+		}
+		seen[netID] = struct{}{}
+		nw, err := store.GetNetwork(ctx, netID)
+		if err != nil || nw == nil || !nw.Unmanaged || len(nw.Ports) == 0 {
+			continue
+		}
+		if err := CheckUnmanagedNetworkPortState(ctx, store, nw, 2, 0); err == nil {
+			_ = store.SaveNetwork(ctx, nw)
+		}
+	}
+}
+
 // CheckNetworkPortState polls and updates port link states for a NetworkEnt.
 func CheckNetworkPortState(ctx context.Context, nw *datastore.NetworkEnt, timeoutSec, retries int) error {
 	if nw == nil {
 		return fmt.Errorf("network is nil")
 	}
 	if nw.Unmanaged {
-		if nw.IP != "" {
-			result := ping.DoPing(nw.IP, timeoutSec, retries, 64, 64)
-			if result.Stat == ping.PingOK {
-				nw.Error = ""
-				for i := range nw.Ports {
-					nw.Ports[i].State = "up"
-				}
-			} else {
-				nw.Error = "Ping No Response"
-				for i := range nw.Ports {
-					nw.Ports[i].State = "down"
-				}
-			}
-		}
-		return nil
+		return CheckUnmanagedNetworkPortState(ctx, nil, nw, timeoutSec, retries)
 	}
 
 	if nw.IP == "" || len(nw.Ports) == 0 {
@@ -503,7 +599,7 @@ func StartNetworkBackend(ctx context.Context, store datastore.DataStore) {
 					continue
 				}
 				for _, nw := range nets {
-					if nw.IP == "" {
+					if !nw.Unmanaged && nw.IP == "" {
 						continue
 					}
 					// If managed and ports are missing, try discovering ports
@@ -523,7 +619,11 @@ func StartNetworkBackend(ctx context.Context, store datastore.DataStore) {
 						}
 						prevErr := nw.Error
 
-						_ = CheckNetworkPortState(ctx, nw, 2, 0)
+						if nw.Unmanaged {
+							_ = CheckUnmanagedNetworkPortState(ctx, store, nw, 2, 0)
+						} else {
+							_ = CheckNetworkPortState(ctx, nw, 2, 0)
+						}
 
 						// Save only if state or error changed
 						changed := prevErr != nw.Error

@@ -253,7 +253,7 @@
       ports.push({
         id: `port-${i + 1}`,
         name: `#${i + 1}`,
-        state: "down",
+        state: "unknown",
         x: x,
         y: y,
       });
