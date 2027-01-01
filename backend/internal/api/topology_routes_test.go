@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/twsnmp/twsnmpneo/backend/internal/api"
@@ -96,5 +97,55 @@ func TestTopologyHTTPRoutes(t *testing.T) {
 	}
 	if diffResp.Diff.Summary.AddedNodes != 1 || diffResp.Diff.Summary.AddedLinks != 1 {
 		t.Fatalf("expected 1 added node and 1 added link, got %+v", diffResp.Diff.Summary)
+	}
+
+	// 5. POST /api/nwdiag
+	req = httptest.NewRequest(http.MethodPost, "/api/nwdiag", bytes.NewBufferString(`{"PrefixLen":24,"IncludeLineBridges":true}`))
+	req.Header.Set("Content-Type", "application/json")
+	rec = httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for POST /api/nwdiag, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var nwModel topology.NwdiagModel
+	if err := json.Unmarshal(rec.Body.Bytes(), &nwModel); err != nil {
+		t.Fatalf("unmarshal nwdiag model: %v", err)
+	}
+	if nwModel.TotalSubnets != 2 || nwModel.TotalNodes != 3 {
+		t.Fatalf("unexpected nwdiag summary: subnets=%d nodes=%d", nwModel.TotalSubnets, nwModel.TotalNodes)
+	}
+	if !strings.Contains(nwModel.PlantUML, "nwdiag {") {
+		t.Fatalf("expected PlantUML output in nwdiag model: %s", nwModel.PlantUML)
+	}
+
+	// 6. POST /api/nwdiag/render
+	nwModel.Subnets[0].Name = "DMZ_Custom"
+	renderBody, _ := json.Marshal(nwModel)
+	req = httptest.NewRequest(http.MethodPost, "/api/nwdiag/render", bytes.NewReader(renderBody))
+	req.Header.Set("Content-Type", "application/json")
+	rec = httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for POST /api/nwdiag/render, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var renderResp struct {
+		PlantUML string `json:"plantuml"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &renderResp); err != nil {
+		t.Fatalf("unmarshal render response: %v", err)
+	}
+	if !strings.Contains(renderResp.PlantUML, "network DMZ_Custom {") {
+		t.Fatalf("expected customized subnet name in rendered PlantUML: %s", renderResp.PlantUML)
+	}
+
+	// 7. GET /api/topology?format=plantuml
+	req = httptest.NewRequest(http.MethodGet, "/api/topology?format=plantuml", nil)
+	rec = httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for GET /api/topology?format=plantuml, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if !strings.HasPrefix(rec.Body.String(), "@startuml\n") {
+		t.Fatalf("expected @startuml prefix, got: %s", rec.Body.String())
 	}
 }

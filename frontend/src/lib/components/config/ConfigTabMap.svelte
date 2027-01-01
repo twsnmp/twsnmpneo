@@ -3,6 +3,7 @@
     uploadBackImage,
     deleteBackImage,
     fetchTopologyNetJSON,
+    fetchTopologyPlantUML,
     fetchTopologySnapshots,
     createTopologySnapshot,
     deleteTopologySnapshot,
@@ -181,6 +182,28 @@
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
       topologyStatusMsg = $_("config.netjsonDownloaded");
+    } catch (e: any) {
+      onError?.(e?.message || String(e));
+    } finally {
+      topologyBusy = false;
+    }
+  };
+
+  const handleDownloadPlantUML = async () => {
+    topologyBusy = true;
+    topologyStatusMsg = "";
+    try {
+      const puml = await fetchTopologyPlantUML();
+      const blob = new Blob([puml], { type: "text/plain;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `twsnmp-topology-nwdiag-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.puml`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      topologyStatusMsg = $_("config.plantumlDownloaded") || "PlantUML (nwdiag) をダウンロードしました。";
     } catch (e: any) {
       onError?.(e?.message || String(e));
     } finally {
@@ -653,6 +676,16 @@
       >
         <Download class="w-3.5 h-3.5" />
         <span>{$_('config.netjsonDownloadBtn')}</span>
+      </button>
+
+      <button
+        type="button"
+        onclick={handleDownloadPlantUML}
+        disabled={topologyBusy}
+        class="inline-flex items-center gap-1.5 rounded-xl border border-cyan-300 dark:border-cyan-800/60 bg-cyan-50 dark:bg-cyan-950/40 px-3.5 py-2 text-xs font-bold text-cyan-800 dark:text-cyan-300 hover:bg-cyan-100 dark:hover:bg-cyan-900/40 transition-colors cursor-pointer disabled:opacity-40"
+      >
+        <Download class="w-3.5 h-3.5" />
+        <span>{$_('config.plantumlDownloadBtn') || 'PlantUML (nwdiag) をダウンロード'}</span>
       </button>
 
       <div class="flex items-center gap-1.5">

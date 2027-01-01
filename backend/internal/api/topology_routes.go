@@ -63,6 +63,30 @@ func buildCurrentNetJSON(ctx context.Context, store datastore.DataStore, include
 	return topology.BuildNetJSON(nodes, networks, lines, pollings, mapName, includeMetrics), nil
 }
 
+func buildCurrentNwdiag(ctx context.Context, store datastore.DataStore, opts topology.NwdiagOptions) (*topology.NwdiagModel, error) {
+	nodes, err := store.ListNodes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	networks, err := store.ListNetworks(ctx)
+	if err != nil {
+		return nil, err
+	}
+	lines, err := store.ListLines(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var arps []*datastore.ArpEnt
+	if opts.IncludeARP {
+		arps, _ = store.LoadArpTable(ctx)
+	}
+	mapName := "TWSNMP NEO"
+	if conf, err := store.GetMapConf(ctx); err == nil && conf != nil && conf.MapName != "" {
+		mapName = conf.MapName
+	}
+	return topology.BuildNwdiagModel(nodes, networks, lines, arps, mapName, opts), nil
+}
+
 func registerTopologyRoutes(apiGroup *echo.Group, store datastore.DataStore) {
 	if store == nil {
 		return
@@ -90,6 +114,36 @@ func registerTopologyRoutes(apiGroup *echo.Group, store datastore.DataStore) {
 				return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			}
 			return c.JSON(http.StatusOK, graph)
+		}
+
+		if format == "plantuml" || format == "nwdiag" {
+			opts := topology.DefaultNwdiagOptions()
+			if c.QueryParam("prefix_len") == "16" {
+				opts.PrefixLen = 16
+			}
+			if strings.EqualFold(c.QueryParam("group_by_vlan"), "true") || c.QueryParam("group_by_vlan") == "1" {
+				opts.GroupByVLAN = true
+			}
+			if strings.EqualFold(c.QueryParam("include_arp"), "true") || c.QueryParam("include_arp") == "1" {
+				opts.IncludeARP = true
+			}
+			if strings.EqualFold(c.QueryParam("include_line_bridges"), "false") || c.QueryParam("include_line_bridges") == "0" {
+				opts.IncludeLineBridges = false
+			}
+			if strings.EqualFold(c.QueryParam("collapse_leaf_ranges"), "false") || c.QueryParam("collapse_leaf_ranges") == "0" {
+				opts.CollapseLeafRanges = false
+			}
+			if strings.EqualFold(c.QueryParam("short_ip"), "false") || c.QueryParam("short_ip") == "0" {
+				opts.ShortIP = false
+			}
+			model, err := buildCurrentNwdiag(ctx, store, opts)
+			if err != nil {
+				return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			}
+			if format == "plantuml" {
+				return c.String(http.StatusOK, model.PlantUML)
+			}
+			return c.JSON(http.StatusOK, model)
 		}
 
 		nodes, err := store.ListNodes(ctx)
@@ -439,6 +493,32 @@ func registerTopologyRoutes(apiGroup *echo.Group, store datastore.DataStore) {
 			"explanation": explanation,
 			"confidence":  req.Link.Confidence,
 			"score":       req.Link.ConfidenceScore,
+		})
+	})
+
+	// POST /api/nwdiag - Build nwdiag subnet model and PlantUML source from current topology
+	apiGroup.POST("/nwdiag", func(c echo.Context) error {
+		opts := topology.DefaultNwdiagOptions()
+		if c.Request().Body != nil && c.Request().ContentLength != 0 {
+			if err := c.Bind(&opts); err != nil {
+				return c.JSON(http.StatusBadRequest, map[string]string{"error": err.Error()})
+			}
+		}
+		model, err := buildCurrentNwdiag(c.Request().Context(), store, opts)
+		if err != nil {
+			return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		}
+		return c.JSON(http.StatusOK, model)
+	})
+
+	// POST /api/nwdiag/render - Re-render PlantUML syntax from a user-customized NwdiagModel
+	apiGroup.POST("/nwdiag/render", func(c echo.Context) error {
+		var model topology.NwdiagModel
+		if err := c.Bind(&model); err != nil {
+			return c.JSON(http.StatusBadRequest, map[string]string{"error": err.Error()})
+		}
+		return c.JSON(http.StatusOK, map[string]string{
+			"plantuml": topology.RenderNwdiagPlantUML(&model),
 		})
 	})
 }

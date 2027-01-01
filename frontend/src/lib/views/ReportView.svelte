@@ -27,6 +27,7 @@
     Layers,
     Bot,
     GitCompareArrows,
+    Workflow,
   } from "@lucide/svelte";
   import {
     fetchNodes,
@@ -68,6 +69,7 @@
   import OTelReport from "./reports/OTelReport.svelte";
   import AgentReport from "./reports/AgentReport.svelte";
   import CorrelationReport from "./reports/CorrelationReport.svelte";
+  import NwdiagReport from "./reports/NwdiagReport.svelte";
 
   type ReportCategory =
     | "device"
@@ -90,7 +92,8 @@
     | "mqtt"
     | "otel"
     | "ai"
-    | "correlation";
+    | "correlation"
+    | "nwdiag";
 
   let activeReport = $state<ReportCategory>("device");
   let activeReportRef = $state<any>(null);
@@ -203,6 +206,7 @@
     { id: "otel", name: $_("report.tabOtel") || "OpenTelemetry", icon: Layers },
     { id: "ai", name: $_("report.tabAi"), icon: Sparkles },
     { id: "correlation", name: $_("Correlation.title"), icon: GitCompareArrows },
+    { id: "nwdiag", name: $_("report.tabNwdiag") || "ネットワーク構成図", icon: Workflow },
   ]);
 
   const loadCategoryData = async (category: ReportCategory = activeReport, force = false) => {
@@ -413,14 +417,16 @@
             <span>{$_("report.btnAddPolling")}</span>
           </button>
         {/if}
-        <button
-          type="button"
-          onclick={exportCSV}
-          class="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-600 to-emerald-600 hover:from-cyan-500 hover:to-emerald-500 px-4 py-1.5 text-xs font-bold text-white shadow-md shadow-cyan-600/30 transition-all cursor-pointer"
-        >
-          <Download class="h-3.5 w-3.5" />
-          <span>{$_("report.btnExportCsv")}</span>
-        </button>
+        {#if activeReport !== "nwdiag"}
+          <button
+            type="button"
+            onclick={exportCSV}
+            class="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-600 to-emerald-600 hover:from-cyan-500 hover:to-emerald-500 px-4 py-1.5 text-xs font-bold text-white shadow-md shadow-cyan-600/30 transition-all cursor-pointer"
+          >
+            <Download class="h-3.5 w-3.5" />
+            <span>{$_("report.btnExportCsv")}</span>
+          </button>
+        {/if}
         {#if hasClearSupport && !authStore.isReadonly}
           <button
             type="button"
@@ -598,6 +604,11 @@
       />
     {:else if activeReport === "correlation"}
       <CorrelationReport
+        bind:this={activeReportRef}
+        {searchQuery}
+      />
+    {:else if activeReport === "nwdiag"}
+      <NwdiagReport
         bind:this={activeReportRef}
         {searchQuery}
       />

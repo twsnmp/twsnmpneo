@@ -45,9 +45,12 @@ type NodeEnt struct {
 	State        string `json:"State"`
 	X            int    `json:"X"`
 	Y            int    `json:"Y"`
-	IP           string `json:"IP"`
-	MAC          string `json:"MAC"`
-	Vendor       string `json:"Vendor"`
+	IP           string   `json:"IP"`
+	AltIPs       []string `json:"AltIPs,omitempty"`
+	MAC          string   `json:"MAC"`
+	Vendor       string   `json:"Vendor"`
+	Role         string   `json:"Role,omitempty"`
+	VLAN         int      `json:"VLAN,omitempty"`
 	SnmpMode     string   `json:"SnmpMode"`
 	Community    string   `json:"Community"`
 	SnmpUser     string   `json:"SnmpUser,omitempty"`
@@ -259,7 +262,10 @@ type NetworkEnt struct {
 	Name          string    `json:"Name"`
 	Descr         string    `json:"Descr"`
 	IP            string    `json:"IP"`
+	AltIPs        []string  `json:"AltIPs,omitempty"`
 	NodeID        string    `json:"NodeID,omitempty"`
+	Role          string    `json:"Role,omitempty"`
+	VLAN          int       `json:"VLAN,omitempty"`
 	SnmpMode      string    `json:"SnmpMode"`
 	Community     string    `json:"Community"`
 	SnmpUser      string    `json:"SnmpUser,omitempty"`

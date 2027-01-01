@@ -5053,6 +5053,114 @@ export interface TopologyDiffResp {
   diff: TopologyDiff;
 }
 
+export interface NwdiagOptions {
+  PrefixLen?: number;
+  GroupByVLAN?: boolean;
+  IncludeARP?: boolean;
+  IncludeLineBridges?: boolean;
+  CollapseLeafRanges?: boolean;
+  CollapseThreshold?: number;
+  ShortIP?: boolean;
+}
+
+export interface NwdiagNode {
+  ID: string;
+  PlantID: string;
+  Name: string;
+  Kind: string;
+  Role: string;
+  State: string;
+  PrimaryIP: string;
+  MAC: string;
+  Vendor: string;
+  VLAN: number;
+  Descr: string;
+  SubnetIDs: string[];
+  IsBridge: boolean;
+}
+
+export interface NwdiagMember {
+  NodeID: string;
+  PlantID: string;
+  Name: string;
+  IP: string;
+  ShortIP: string;
+  Inferred: boolean;
+  IsBridge: boolean;
+  Role: string;
+  State: string;
+  Kind: string;
+}
+
+export interface NwdiagCollapsedGroup {
+  ID: string;
+  PlantID: string;
+  Label: string;
+  AddressRange: string;
+  Count: number;
+  IPs: string[];
+  Kind: string;
+}
+
+export interface NwdiagSubnet {
+  ID: string;
+  PlantID: string;
+  Name: string;
+  CIDR: string;
+  VLAN: number;
+  Color: string;
+  BorderColor: string;
+  Hidden: boolean;
+  Members: NwdiagMember[];
+  Collapsed: NwdiagCollapsedGroup[];
+}
+
+export interface NwdiagModel {
+  Title: string;
+  Subnets: NwdiagSubnet[];
+  Nodes: Record<string, NwdiagNode>;
+  PlantUML: string;
+  TotalNodes: number;
+  TotalSubnets: number;
+  TotalBridges: number;
+}
+
+export async function fetchNwdiagModel(opts: NwdiagOptions = {}): Promise<NwdiagModel> {
+  const res = await apiFetch(`${API_BASE}/nwdiag`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(opts),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || `Failed to fetch nwdiag model: ${res.statusText}`);
+  }
+  return await res.json();
+}
+
+export async function renderNwdiagPlantUML(model: NwdiagModel): Promise<string> {
+  const res = await apiFetch(`${API_BASE}/nwdiag/render`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(model),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || `Failed to render PlantUML: ${res.statusText}`);
+  }
+  const data = await res.json();
+  return data.plantuml || "";
+}
+
+export async function fetchTopologyPlantUML(): Promise<string> {
+  const res = await apiFetch(`${API_BASE}/topology?format=plantuml`);
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || `Failed to fetch PlantUML topology: ${res.statusText}`);
+  }
+  return await res.text();
+}
+
 export async function fetchTopologyNetJSON(includeMetrics = true): Promise<Record<string, unknown>> {
   const res = await apiFetch(`${API_BASE}/topology?format=netjson&include_metrics=${includeMetrics ? "true" : "false"}`);
   if (!res.ok) {

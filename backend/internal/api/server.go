@@ -286,7 +286,8 @@ func NewServer(cfg Config) (*Server, error) {
 							strings.HasPrefix(reqPath, "/api/ai/polling") ||
 							strings.HasPrefix(reqPath, "/api/ai/mib") ||
 							strings.HasPrefix(reqPath, "/api/ai/explain") ||
-							strings.HasPrefix(reqPath, "/api/correlation/")
+							strings.HasPrefix(reqPath, "/api/correlation/") ||
+							strings.HasPrefix(reqPath, "/api/nwdiag")
 						if !isAllowed {
 							return c.JSON(http.StatusForbidden, map[string]string{"error": "permission denied: read-only user cannot perform write operations"})
 						}
@@ -310,7 +311,8 @@ func NewServer(cfg Config) (*Server, error) {
 						strings.HasPrefix(reqPath, "/api/ai/polling") ||
 						strings.HasPrefix(reqPath, "/api/ai/mib") ||
 						strings.HasPrefix(reqPath, "/api/ai/explain") ||
-						strings.HasPrefix(reqPath, "/api/correlation/")
+						strings.HasPrefix(reqPath, "/api/correlation/") ||
+						strings.HasPrefix(reqPath, "/api/nwdiag")
 					if !allowedOnStandby {
 						return c.JSON(http.StatusConflict, map[string]string{
 							"error": i18n.Trans("standby mode: write operations are disabled on the standby node"),
